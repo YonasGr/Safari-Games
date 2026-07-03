@@ -54,12 +54,22 @@ echo "✅ Dependencies installed"
 if grep -q "^FIREBASE_PROJECT_ID=your-firebase-project-id" .env 2>/dev/null; then
     echo "⚠️  FIREBASE_PROJECT_ID still has its placeholder value in .env"
 fi
-if [ -f "firebase-service-account.json" ]; then
-    echo "✅ Found firebase-service-account.json"
+
+FIREBASE_CREDENTIALS_FILE=$(grep -E "^[[:space:]]*FIREBASE_CREDENTIALS_FILE=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+FIREBASE_CREDENTIALS_BASE64=$(grep -E "^[[:space:]]*FIREBASE_CREDENTIALS_BASE64=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
+
+if [ -n "$FIREBASE_CREDENTIALS_FILE" ]; then
+    if [ -f "$FIREBASE_CREDENTIALS_FILE" ]; then
+        echo "✅ Found Firebase credentials file: $FIREBASE_CREDENTIALS_FILE"
+    else
+        echo "⚠️  FIREBASE_CREDENTIALS_FILE is set but file not found: $FIREBASE_CREDENTIALS_FILE"
+    fi
+elif [ -n "$FIREBASE_CREDENTIALS_BASE64" ]; then
+    echo "✅ FIREBASE_CREDENTIALS_BASE64 is set in .env"
 else
-    echo "⚠️  firebase-service-account.json not found in project root."
-    echo "   Download it from Firebase console -> Project settings -> Service accounts,"
-    echo "   or set FIREBASE_CREDENTIALS_BASE64 in .env instead."
+    echo "⚠️  Firebase credentials are not configured in .env."
+    echo "   Set FIREBASE_CREDENTIALS_FILE to a JSON key path, or"
+    echo "   set FIREBASE_CREDENTIALS_BASE64 to the base64-encoded key."
 fi
 
 echo ""

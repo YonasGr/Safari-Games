@@ -5,6 +5,7 @@ Handles the chat commands and hands off actual gameplay to the Mini App
 (the FastAPI-served frontend at `/app`), which talks to the same Firestore
 data as this bot via `PlayerRepository`.
 """
+import asyncio
 import logging
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
@@ -37,7 +38,9 @@ class EthioBingoBot:
 
     def setup(self):
         """Build the bot application and register handlers."""
-        self.app = Application.builder().token(settings.telegram_bot_token).build()
+        # PTB Updater has compatibility issues on Python 3.14, so we build the
+        # Application without an Updater and run a small async polling loop.
+        self.app = Application.builder().token(settings.telegram_bot_token).updater(None).build()
 
         self.app.add_handler(CommandHandler("start", self.start_command))
         self.app.add_handler(CommandHandler("help", self.help_command))
@@ -182,7 +185,32 @@ Good luck! 🍀
     def run(self):
         """Run the bot with long-polling."""
         logger.info("Starting Ethio Bingo Bot...")
-        self.app.run_polling(allowed_updates=Update.ALL_TYPES)
+        asyncio.run(self._run_polling_without_updater())
+
+    async def _run_polling_without_updater(self):
+        if self.app is None:
+            raise RuntimeError("Bot app is not initialized. Call setup() first.")
+
+        await self.app.initialize()
+        await self.app.start()
+        offset = None
+
+        try:
+            # Ensure getUpdates can be used even if a webhook was configured before.
+            await self.app.bot.delete_webhook(drop_pending_updates=False)
+
+            while True:
+                updates = await self.app.bot.get_updates(
+                    offset=offset,
+                    timeout=30,
+                    allowed_updates=Update.ALL_TYPES,
+                )
+                for update in updates:
+                    offset = update.update_id + 1
+                    await self.app.update_queue.put(update)
+        finally:
+            await self.app.stop()
+            await self.app.shutdown()
 
 
 bot = EthioBingoBot()
