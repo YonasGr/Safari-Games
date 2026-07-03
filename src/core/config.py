@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     public_base_url: Optional[str] = None
     # If set, the bot runs with a webhook instead of long-polling.
     telegram_webhook_secret: Optional[str] = None
+    telegram_game_short_name: Optional[str] = "bingo"
 
     # --- Firebase / Firestore ------------------------------------------
     # Firebase project id (visible in the Firebase console, Project settings).
