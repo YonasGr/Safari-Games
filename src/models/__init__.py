@@ -1,4 +1,4 @@
 """Models package initialization"""
-from .database import Base, Player, GameRoom, Card, DrawLog, Claim
+from .schemas import Player, GameRoom, Card, DrawLog, Claim
 
-__all__ = ["Base", "Player", "GameRoom", "Card", "DrawLog", "Claim"]
+__all__ = ["Player", "GameRoom", "Card", "DrawLog", "Claim"]

@@ -1,113 +1,105 @@
 #!/bin/bash
 # Quick Start Script for Ethio Bingo
+# Sets up a local Python environment. Persistence is Cloud Firestore, so
+# there is no local database or cache to install - you just need a
+# Firebase project and service-account key (see README.md).
+
+set -e
 
 echo "🎉 Ethio Bingo - Quick Start Setup"
-echo "=================================="
+echo "==================================="
 echo ""
 
-# Check if .env exists
+# --- .env file ---------------------------------------------------------
 if [ ! -f .env ]; then
     echo "📝 Creating .env file from template..."
     cp .env.example .env
-    echo "✅ .env file created. Please edit it with your configuration:"
-    echo "   - TELEGRAM_BOT_TOKEN (required)"
-    echo "   - TELEGRAM_WEBHOOK_URL (required for production)"
-    echo "   - SECRET_KEY (auto-generated if not set)"
-    echo "   - JWT_SECRET_KEY (auto-generated if not set)"
+    echo "✅ .env created. Edit it with your configuration before continuing:"
+    echo "   - TELEGRAM_BOT_TOKEN      (from @BotFather)"
+    echo "   - FIREBASE_PROJECT_ID     (Firebase console -> Project settings)"
+    echo "   - FIREBASE_CREDENTIALS_FILE or FIREBASE_CREDENTIALS_BASE64"
+    echo "   - PUBLIC_BASE_URL         (your deployed URL, or an ngrok tunnel)"
+    echo ""
+    echo "See README.md 'Firebase setup' for step-by-step instructions."
     echo ""
 fi
 
-# Check Python version
+# --- Python version check -----------------------------------------------
 PYTHON_VERSION=$(python3 --version 2>&1 | grep -oP '\d+\.\d+')
-REQUIRED_VERSION="3.9"
+REQUIRED_VERSION="3.10"
 
-if [ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" != "$REQUIRED_VERSION" ]; then 
-    echo "❌ Python 3.9+ is required. Current version: $PYTHON_VERSION"
+if [ "$(printf '%s\n' "$REQUIRED_VERSION" "$PYTHON_VERSION" | sort -V | head -n1)" != "$REQUIRED_VERSION" ]; then
+    echo "❌ Python 3.10+ is required. Current version: $PYTHON_VERSION"
     exit 1
 fi
-
 echo "✅ Python version: $PYTHON_VERSION"
 
-# Create virtual environment if it doesn't exist
+# --- Virtual environment -------------------------------------------------
 if [ ! -d "venv" ]; then
     echo "📦 Creating virtual environment..."
     python3 -m venv venv
     echo "✅ Virtual environment created"
 fi
 
-# Activate virtual environment
 echo "🔄 Activating virtual environment..."
+# shellcheck disable=SC1091
 source venv/bin/activate
 
-# Install dependencies
 echo "📥 Installing dependencies..."
 pip install -q --upgrade pip
 pip install -q -r requirements.txt
 echo "✅ Dependencies installed"
 
-# Check if PostgreSQL is available
-if command -v psql &> /dev/null; then
-    echo "✅ PostgreSQL found"
+# --- Firebase credentials sanity check -----------------------------------
+if grep -q "^FIREBASE_PROJECT_ID=your-firebase-project-id" .env 2>/dev/null; then
+    echo "⚠️  FIREBASE_PROJECT_ID still has its placeholder value in .env"
+fi
+if [ -f "firebase-service-account.json" ]; then
+    echo "✅ Found firebase-service-account.json"
 else
-    echo "⚠️  PostgreSQL not found. Please install PostgreSQL 12+"
-    echo "   Ubuntu/Debian: sudo apt-get install postgresql"
-    echo "   macOS: brew install postgresql"
+    echo "⚠️  firebase-service-account.json not found in project root."
+    echo "   Download it from Firebase console -> Project settings -> Service accounts,"
+    echo "   or set FIREBASE_CREDENTIALS_BASE64 in .env instead."
 fi
 
-# Check if Redis is available
-if command -v redis-cli &> /dev/null; then
-    if redis-cli ping &> /dev/null; then
-        echo "✅ Redis is running"
-    else
-        echo "⚠️  Redis is installed but not running"
-        echo "   Start with: sudo systemctl start redis"
-    fi
-else
-    echo "⚠️  Redis not found. Please install Redis 6+"
-    echo "   Ubuntu/Debian: sudo apt-get install redis-server"
-    echo "   macOS: brew install redis"
-fi
-
-# Ask user what they want to do
 echo ""
 echo "What would you like to do?"
-echo "1. Setup database"
-echo "2. Run tests"
-echo "3. Start development server"
-echo "4. Start production server (Docker)"
+echo "1. Run tests"
+echo "2. Start development server (API)"
+echo "3. Start the Telegram bot"
+echo "4. Start both (bot + API) with Docker Compose"
 echo "5. Exit"
 echo ""
-read -p "Enter your choice (1-5): " choice
+read -rp "Enter your choice (1-5): " choice
 
 case $choice in
     1)
         echo ""
-        echo "🗄️  Setting up database..."
-        python3 -c "from src.core.database import init_db; init_db(); print('✅ Database initialized successfully!')"
-        ;;
-    2)
-        echo ""
         echo "🧪 Running tests..."
         pytest -v
         ;;
+    2)
+        echo ""
+        echo "🚀 Starting development API server..."
+        echo "   Press Ctrl+C to stop"
+        python3 main.py api
+        ;;
     3)
         echo ""
-        echo "🚀 Starting development server..."
-        echo "   Make sure PostgreSQL and Redis are running!"
+        echo "🤖 Starting the Telegram bot..."
         echo "   Press Ctrl+C to stop"
-        echo ""
-        python3 main.py
+        python3 main.py bot
         ;;
     4)
         echo ""
-        if command -v docker-compose &> /dev/null; then
+        if command -v docker &> /dev/null; then
             echo "🐳 Starting with Docker Compose..."
-            docker-compose up -d
+            docker compose up --build -d
             echo "✅ Services started!"
-            echo "   View logs: docker-compose logs -f"
-            echo "   Stop: docker-compose down"
+            echo "   View logs: docker compose logs -f"
+            echo "   Stop: docker compose down"
         else
-            echo "❌ Docker Compose not found. Please install Docker and Docker Compose"
+            echo "❌ Docker not found. Please install Docker Desktop / Docker Engine."
         fi
         ;;
     5)
@@ -122,7 +114,7 @@ esac
 
 echo ""
 echo "📖 For more information, see:"
-echo "   - ETHIO_BINGO_GUIDE.md - Complete user guide"
-echo "   - DEPLOYMENT.md - Production deployment guide"
-echo "   - README.md - Original specification"
+echo "   - README.md          - Setup, local dev, and how the app works"
+echo "   - DEPLOYMENT.md       - Deploying to Render/Railway/Fly.io/Cloud Run"
+echo "   - API_REFERENCE.md    - REST + WebSocket API reference"
 echo ""

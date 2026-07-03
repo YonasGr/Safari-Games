@@ -1,49 +1,62 @@
 """
-Ethio Bingo - Configuration Management
+Application configuration.
+
+All configuration is provided via environment variables (or a local .env
+file when developing). See `.env.example` for the full list of variables
+and README.md for a guided setup (Telegram bot token + Firebase project).
 """
-from pydantic_settings import BaseSettings
+from functools import lru_cache
 from typing import Optional
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings"""
-    
-    # Telegram Bot
+    """Application settings, loaded from environment variables / .env"""
+
+    # --- Telegram Bot -------------------------------------------------
     telegram_bot_token: str
-    telegram_webhook_url: Optional[str] = None
-    
-    # Database
-    database_url: str
-    
-    # Redis
-    redis_host: str = "localhost"
-    redis_port: int = 6379
-    redis_db: int = 0
-    redis_password: Optional[str] = None
-    
-    # Application
+    # Public HTTPS URL where this app is reachable (Render/Railway/Fly/etc).
+    # Used to build the Telegram Mini App link and (optionally) the webhook.
+    public_base_url: Optional[str] = None
+    # If set, the bot runs with a webhook instead of long-polling.
+    telegram_webhook_secret: Optional[str] = None
+
+    # --- Firebase / Firestore ------------------------------------------
+    # Firebase project id (visible in the Firebase console, Project settings).
+    firebase_project_id: str
+    # Path to a service-account JSON key file. Used for local development.
+    firebase_credentials_file: Optional[str] = None
+    # Base64-encoded contents of a service-account JSON key. Preferred for
+    # hosting platforms (Render, Railway, Fly.io, Cloud Run, etc.) where
+    # storing a file is inconvenient - just paste the encoded value as an
+    # environment variable secret.
+    firebase_credentials_base64: Optional[str] = None
+
+    # --- Application -----------------------------------------------------
     secret_key: str
     app_env: str = "development"
     debug: bool = False
-    
-    # Game Configuration
+
+    # --- Game configuration ------------------------------------------------
     max_players_per_room: int = 100
     default_draw_interval: int = 5
     auto_mark_enabled: bool = True
-    
-    # Security
-    jwt_secret_key: str
-    jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 1440
-    
-    # Server
+
+    # --- Server --------------------------------------------------------
     host: str = "0.0.0.0"
     port: int = 8000
-    workers: int = 4
-    
-    class Config:
-        env_file = ".env"
-        case_sensitive = False
+
+    model_config = SettingsConfigDict(env_file=".env", case_sensitive=False, extra="ignore")
 
 
-settings = Settings()
+@lru_cache
+def get_settings() -> "Settings":
+    """Cached settings accessor - use this instead of instantiating Settings()
+    directly so tests / scripts can import config without requiring every
+    environment variable to already be set."""
+    return Settings()
+
+
+# Convenience module-level instance used throughout the codebase.
+settings = get_settings()

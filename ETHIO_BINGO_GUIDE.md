@@ -1,467 +1,139 @@
-# 🎉 Ethio Bingo - Telegram Bot Game
+# 🎉 Ethio Bingo - How to Play & Host
 
-A scalable, real-time multiplayer Bingo game built as a Telegram Mini App with support for 75-ball and 90-ball variants.
+A real-time multiplayer Bingo game delivered as a Telegram Mini App, with
+75-ball and 90-ball variants.
 
-![Python](https://img.shields.io/badge/python-3.9+-blue.svg)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-green.svg)
-![Telegram](https://img.shields.io/badge/Telegram-Bot-blue.svg)
+![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-green.svg)
+![Firestore](https://img.shields.io/badge/database-Cloud%20Firestore-orange.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
+
+> Looking for developer setup, architecture, or the API? See
+> [README.md](README.md), [API_REFERENCE.md](API_REFERENCE.md), and
+> [DEPLOYMENT.md](DEPLOYMENT.md). This guide is about *playing and hosting*
+> games once the bot is running.
 
 ## ✨ Features
 
-### Core Features
-- **Multiple Game Variants**: Support for 75-ball and 90-ball Bingo
-- **Real-time Multiplayer**: WebSocket-based real-time game updates
-- **Telegram Integration**: Seamless integration as a Telegram Mini App
-- **Scalable Architecture**: Redis-based pub/sub for handling hundreds of concurrent players
-- **Secure RNG**: Cryptographically secure random number generation with audit trails
-- **Pattern Matching**: Multiple winning patterns (lines, diagonals, four corners, full house)
-- **Auto-marking**: Automatic number marking on cards
-- **Responsive UI**: Mobile-first design optimized for Telegram
+- **Two variants**: 75-ball (5x5, US-style) and 90-ball (3x9, UK-style)
+- **Real-time play**: numbers are called live over WebSocket, no refreshing
+- **Multiple winning patterns**: lines, four corners, full house, and more
+- **Auto-marking**: your card marks itself as numbers are called
+- **Server-verified claims**: the server double-checks every "Bingo!" claim
+  against its own record of called numbers, so nobody can fake a win
+- **Auditable draws**: every room's random draw order is seeded and hashed,
+  so a finished game's fairness can be independently verified
 
-### Game Features
-- Create private rooms or join public games
-- Host controls for game management
-- Multiple cards per player support
-- Real-time number drawing
-- Instant claim verification
-- Winner announcements
-- Game audit logs
+## 📱 Setting up the bot (for the person running it)
 
-## 🏗️ Architecture
+1. **Create the bot**: message [@BotFather](https://t.me/botfather) on
+   Telegram, send `/newbot`, and follow the prompts to get a bot token.
+2. **Deploy the app** (see [README.md](README.md) for local dev or
+   [DEPLOYMENT.md](DEPLOYMENT.md) for hosting it publicly) so you have a
+   public HTTPS URL.
+3. **Point the bot's Menu Button at the Mini App**: send `/mybots` to
+   BotFather -> select your bot -> *Bot Settings* -> *Menu Button* -> set
+   the Web App URL to `https://<your-domain>/app`.
+4. **(Optional) Set the command list** so Telegram shows autocomplete.
+   Send this to BotFather via `/setcommands`:
+   ```
+   start - Start the bot
+   play - Quick play
+   create - Create new game room
+   join - Join game with code
+   help - Get help and instructions
+   ```
 
-### Technology Stack
+## 🎮 How to play
 
-**Backend:**
-- Python 3.9+
-- FastAPI for REST API and WebSocket
-- SQLAlchemy for ORM
-- PostgreSQL for persistent storage
-- Redis for caching and pub/sub
-- python-telegram-bot for Telegram integration
+### Creating a game (host)
 
-**Frontend:**
-- HTML5/CSS3/JavaScript (Vanilla)
-- Telegram Web App SDK
-- WebSocket for real-time updates
-- Responsive design for mobile
+1. Open a chat with the bot and send `/create`.
+2. Choose 75-ball or 90-ball.
+3. Tap the button to open the Mini App - your room is created and you get
+   a short room code to share.
+4. Wait for friends to join, then tap **Start** when ready.
 
-### System Architecture
+### Joining a game
 
-```
-┌─────────────┐
-│   Telegram  │
-│     Bot     │
-└──────┬──────┘
-       │
-       ├──────────────┐
-       │              │
-┌──────▼──────┐  ┌───▼────────┐
-│  FastAPI    │  │  Mini App  │
-│   Server    │◄─┤ (Frontend) │
-└──────┬──────┘  └────────────┘
-       │
-       ├──────────────┬──────────────┐
-       │              │              │
-┌──────▼──────┐ ┌────▼─────┐  ┌────▼─────┐
-│ PostgreSQL  │ │  Redis   │  │WebSocket │
-└─────────────┘ └──────────┘  └──────────┘
-```
+1. Get a room code from the host.
+2. Send `/join <room_code>` to the bot, or just tap the Mini App button and
+   enter the code there.
+3. You'll receive your card(s) immediately; wait for the host to start.
 
-## 🚀 Getting Started
+### Playing a round
 
-### Prerequisites
+1. Numbers are called automatically (or manually, if the host disabled
+   auto-draw) and shown at the top of the screen.
+2. Matching numbers on your card are marked for you automatically.
+3. Once you believe you've completed the room's winning pattern, tap
+   **BINGO!**
+4. The server checks your card against every number it actually called -
+   if it's a genuine win, everyone sees the result instantly.
 
-- Python 3.9 or higher
-- PostgreSQL 12+
-- Redis 6+
-- Telegram Bot Token (from @BotFather)
+### Winning patterns
 
-### Installation
-
-1. **Clone the repository**
-```bash
-git clone https://github.com/YonasGr/bingo.git
-cd bingo
-```
-
-2. **Create virtual environment**
-```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
-
-3. **Install dependencies**
-```bash
-pip install -r requirements.txt
-```
-
-4. **Setup PostgreSQL database**
-```bash
-# Create database
-createdb ethio_bingo
-
-# Or using psql
-psql -U postgres
-CREATE DATABASE ethio_bingo;
-\q
-```
-
-5. **Setup Redis**
-```bash
-# Install Redis (Ubuntu/Debian)
-sudo apt-get install redis-server
-sudo systemctl start redis
-
-# Or using Docker
-docker run -d -p 6379:6379 redis:latest
-```
-
-6. **Configure environment variables**
-```bash
-cp .env.example .env
-# Edit .env with your configuration
-nano .env
-```
-
-Required environment variables:
-```env
-TELEGRAM_BOT_TOKEN=your_bot_token_here
-TELEGRAM_WEBHOOK_URL=https://your-domain.com
-DATABASE_URL=postgresql://user:password@localhost:5432/ethio_bingo
-REDIS_HOST=localhost
-REDIS_PORT=6379
-SECRET_KEY=your-secret-key-here
-JWT_SECRET_KEY=your-jwt-secret-here
-```
-
-7. **Initialize database**
-```bash
-python -c "from src.core.database import init_db; init_db()"
-```
-
-8. **Run the application**
-```bash
-# Run both bot and API server
-python main.py
-
-# Or run separately:
-# Bot only
-python main.py bot
-
-# API only
-python main.py api
-```
-
-## 📱 Telegram Bot Setup
-
-### 1. Create a Telegram Bot
-
-1. Open Telegram and search for [@BotFather](https://t.me/botfather)
-2. Send `/newbot` command
-3. Follow the instructions to create your bot
-4. Copy the bot token
-
-### 2. Configure Mini App
-
-1. Send `/mybots` to BotFather
-2. Select your bot
-3. Choose "Bot Settings" → "Menu Button"
-4. Set the Web App URL: `https://your-domain.com/app`
-
-### 3. Set Bot Commands
-
-Send to BotFather:
-```
-/setcommands
-
-start - Start the bot
-play - Quick play
-create - Create new game room
-join - Join game with code
-help - Get help and instructions
-```
-
-## 🎮 How to Play
-
-### Creating a Game
-
-1. Start a chat with your bot in Telegram
-2. Send `/create` command
-3. Choose game variant (75-ball or 90-ball)
-4. Configure game settings in the Mini App
-5. Share the room code with friends
-6. Start the game when ready
-
-### Joining a Game
-
-1. Receive a room code from a friend
-2. Send `/join [room_code]` to the bot
-3. Tap to open the game
-4. Wait for the host to start
-
-### Playing
-
-1. Watch as numbers are called automatically
-2. Numbers are auto-marked on your card
-3. Complete the required pattern first
-4. Tap "BINGO!" to claim your win
-5. Server verifies your claim instantly
-
-## 🔧 Configuration
-
-### Game Settings
-
-Edit `src/core/config.py` or use environment variables:
-
-```python
-# Maximum players per room
-MAX_PLAYERS_PER_ROOM = 100
-
-# Time between number draws (seconds)
-DEFAULT_DRAW_INTERVAL = 5
-
-# Auto-mark numbers on cards
-AUTO_MARK_ENABLED = True
-```
-
-### Patterns
-
-Available winning patterns (75-ball):
-- Horizontal lines
-- Vertical lines
-- Diagonal lines
+**75-ball:**
+- Horizontal line, vertical line, diagonal line
 - Four corners
-- Full house
+- Full house (entire card)
 
-90-ball patterns:
+**90-ball:**
 - One line
 - Two lines
-- Full house
+- Full house (all 15 numbers)
 
-## 🧪 Testing
+The host picks the active pattern when creating the room.
 
-Run the test suite:
+## 🔧 Game configuration
 
-```bash
-# Run all tests
-pytest
+Hosts creating a room via the API/Mini App can configure:
 
-# Run with coverage
-pytest --cov=src
+| Setting | Description | Default |
+|---|---|---|
+| `variant` | `"75"` or `"90"` | `"75"` |
+| `cards_per_player` | How many cards each player gets | `1` |
+| `pattern` | Winning pattern id (see above) | `horizontal_line` |
+| `auto_draw` | Whether numbers call themselves on a timer | `true` |
+| `draw_interval` | Seconds between automatic draws | `5` |
 
-# Run specific test file
-pytest src/tests/test_game_service.py -v
-```
+Server-wide defaults (`MAX_PLAYERS_PER_ROOM`, `DEFAULT_DRAW_INTERVAL`,
+`AUTO_MARK_ENABLED`) live in environment variables - see `.env.example`.
 
-## 📊 Performance & Scalability
+## 🔒 Fairness & security
 
-### Design Considerations
+- Card values and the draw order are generated with `secrets.SystemRandom`
+  (a cryptographically secure RNG), not Python's default `random`.
+- The draw order is a seeded Fisher-Yates shuffle; the seed and full draw
+  sequence are stored per room and hashed once the game finishes, so
+  anyone can verify no numbers were reordered after the fact.
+- Claims are validated entirely server-side against Firestore's record of
+  `called_numbers` - a client can never "invent" a win.
 
-- **Horizontal Scaling**: Stateless API design allows multiple server instances
-- **Redis Pub/Sub**: Handles real-time message broadcasting across servers
-- **Connection Pooling**: Database connection pooling for efficient resource usage
-- **WebSocket Management**: Efficient connection management with automatic cleanup
-- **Caching**: Redis caching for frequently accessed data
+## 🆘 Troubleshooting
 
-### Load Testing
+- **Bot doesn't respond** - confirm `TELEGRAM_BOT_TOKEN` is correct and the
+  bot process (`python main.py bot`) is actually running; check its logs.
+- **"Open Ethio Bingo" button does nothing / wrong page** - check
+  `PUBLIC_BASE_URL` matches your real deployed URL exactly (including
+  `https://`, no trailing slash).
+- **Room not found after creating it** - make sure the API and bot point at
+  the *same* Firebase project (`FIREBASE_PROJECT_ID`); a mismatch is the
+  most common cause of "it worked a second ago" bugs.
+- **Numbers not updating live** - the browser's WebSocket connection may
+  have dropped; refreshing the Mini App reconnects it.
 
-The system is designed to handle:
-- 100+ concurrent players per room
-- 1000+ simultaneous WebSocket connections
-- Sub-second claim verification
-- Minimal latency for number broadcasting
+For developer-facing issues (setup, deployment, contributing), see
+[README.md](README.md), [DEPLOYMENT.md](DEPLOYMENT.md), and
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
-### Optimization Tips
+## 🗺️ Roadmap ideas
 
-1. **Database**: Use connection pooling and proper indexing
-2. **Redis**: Use Redis Cluster for high availability
-3. **API**: Deploy behind a load balancer (nginx, HAProxy)
-4. **CDN**: Serve static assets via CDN
-5. **Monitoring**: Use application monitoring (Prometheus, Grafana)
-
-## 🔒 Security Features
-
-- **Cryptographic RNG**: Uses Python's `secrets` module for secure randomization
-- **Audit Trails**: Complete draw logs with hash chains
-- **Claim Verification**: Server-side validation prevents cheating
-- **Rate Limiting**: Prevents spam and abuse
-- **Input Validation**: All inputs validated with Pydantic
-- **JWT Authentication**: Secure token-based authentication
-
-## 📁 Project Structure
-
-```
-bingo/
-├── src/
-│   ├── api/
-│   │   ├── __init__.py
-│   │   └── main.py           # FastAPI application
-│   ├── bot/
-│   │   ├── __init__.py
-│   │   └── telegram_bot.py   # Telegram bot
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── config.py         # Configuration
-│   │   ├── database.py       # Database setup
-│   │   └── redis.py          # Redis client
-│   ├── models/
-│   │   ├── __init__.py
-│   │   └── database.py       # SQLAlchemy models
-│   ├── services/
-│   │   ├── __init__.py
-│   │   └── game_service.py   # Game logic
-│   ├── static/
-│   │   ├── css/
-│   │   │   └── style.css     # Styles
-│   │   └── js/
-│   │       └── app.js        # Frontend JS
-│   ├── templates/
-│   │   └── index.html        # Mini App HTML
-│   └── tests/
-│       ├── __init__.py
-│       └── test_game_service.py
-├── .env.example              # Example environment file
-├── .gitignore
-├── main.py                   # Main entry point
-├── requirements.txt          # Python dependencies
-└── README.md                 # This file
-```
-
-## 🛠️ Development
-
-### Code Style
-
-The project follows PEP 8 guidelines. Use the provided formatters:
-
-```bash
-# Format code
-black src/
-
-# Lint code
-flake8 src/
-
-# Type checking
-mypy src/
-```
-
-### Adding New Features
-
-1. Create feature branch: `git checkout -b feature/new-feature`
-2. Implement changes with tests
-3. Ensure all tests pass: `pytest`
-4. Format code: `black src/`
-5. Submit pull request
-
-## 🚀 Deployment
-
-### Production Deployment
-
-1. **Using Docker** (Recommended)
-```bash
-# Build image
-docker build -t ethio-bingo .
-
-# Run with docker-compose
-docker-compose up -d
-```
-
-2. **Using Systemd**
-```bash
-# Create systemd service
-sudo nano /etc/systemd/system/ethio-bingo.service
-
-# Enable and start
-sudo systemctl enable ethio-bingo
-sudo systemctl start ethio-bingo
-```
-
-3. **Using Supervisor**
-```bash
-# Install supervisor
-sudo apt-get install supervisor
-
-# Configure in /etc/supervisor/conf.d/ethio-bingo.conf
-```
-
-### Webhook Setup (Production)
-
-For production, use webhooks instead of polling:
-
-```python
-from src.bot.telegram_bot import bot
-
-# Set webhook
-bot.app.bot.set_webhook(
-    url=f"{settings.telegram_webhook_url}/webhook",
-    allowed_updates=Update.ALL_TYPES
-)
-```
-
-## 📝 API Documentation
-
-Once running, access the interactive API documentation at:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
-
-### Main Endpoints
-
-- `POST /api/rooms` - Create game room
-- `GET /api/rooms/{room_id}` - Get room details
-- `POST /api/rooms/{room_id}/join` - Join room
-- `POST /api/rooms/{room_id}/start` - Start game
-- `POST /api/rooms/{room_id}/draw` - Draw number
-- `POST /api/rooms/{room_id}/claim` - Claim bingo
-- `WS /ws/{room_id}` - WebSocket connection
-
-## 🤝 Contributing
-
-Contributions are welcome! Please:
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes with tests
-4. Ensure all tests pass
-5. Submit a pull request
-
-## 📄 License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- Telegram Bot API for excellent documentation
-- FastAPI for the amazing web framework
-- The open-source community
-
-## 📞 Support
-
-For issues, questions, or suggestions:
-- Open an issue on GitHub
-- Contact: [your-email@example.com]
-
-## 🗺️ Roadmap
-
-### Phase 2 Features
-- [ ] User profiles and statistics
-- [ ] Leaderboards
-- [ ] Prize system
-- [ ] Custom card themes
-- [ ] Sound effects
-- [ ] Multiple simultaneous games
-- [ ] Tournament mode
-- [ ] Social features (chat, emoji reactions)
-- [ ] Payment integration
-- [ ] Admin dashboard
-
-### Phase 3 Features
-- [ ] Mobile native apps (iOS/Android)
-- [ ] Voice announcements
-- [ ] Advanced analytics
-- [ ] Machine learning for fraud detection
-- [ ] Multi-language support
-- [ ] Blockchain integration for provably fair games
+- Player profiles, statistics, and leaderboards
+- Prize/tournament modes
+- Custom card themes and sound effects
+- Multi-language support
 
 ---
 
-Made with ❤️ for the Bingo community
+Made with ❤️ for the Bingo community.

@@ -7,7 +7,15 @@ Production: `https://yourdomain.com`
 
 ## Authentication
 
-Currently using Telegram user authentication. Future versions will include JWT tokens.
+Currently using Telegram user authentication (the Mini App passes the
+Telegram-provided `player_id`). Future versions will include JWT tokens.
+
+## Data store
+
+All endpoints below are backed by Cloud Firestore (see
+[README.md](README.md) and [DEPLOYMENT.md](DEPLOYMENT.md)). This is purely
+an implementation detail - the request/response shapes documented here
+haven't changed.
 
 ## REST API Endpoints
 
@@ -405,18 +413,20 @@ const claimResponse = await fetch(
 
 ## Changelog
 
+### Version 2.0.0
+- Persistence migrated from PostgreSQL + Redis to Cloud Firestore
+  (endpoint contracts below are unchanged)
+- Added a per-room audit log (seed + draw sequence + final hash)
+- Business logic extracted into `RoomService` for reuse/testability
+
 ### Version 1.0.0 (Phase 1)
-- Initial release
-- Basic game functionality
-- REST API endpoints
-- WebSocket real-time updates
-- 75-ball and 90-ball support
-- Pattern verification
+- Initial release: REST API, WebSocket real-time updates, 75-ball and
+  90-ball support, pattern verification
 
 ### Future Versions
-- Version 1.1.0: User authentication, statistics
-- Version 1.2.0: Leaderboards, achievements
-- Version 2.0.0: Tournament mode, prizes
+- User authentication, statistics
+- Leaderboards, achievements
+- Tournament mode, prizes
 
 ## Support
 

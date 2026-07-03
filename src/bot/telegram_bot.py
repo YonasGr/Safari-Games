@@ -1,60 +1,72 @@
 """
-Ethio Bingo Telegram Bot
+Ethio Bingo Telegram Bot.
+
+Handles the chat commands and hands off actual gameplay to the Mini App
+(the FastAPI-served frontend at `/app`), which talks to the same Firestore
+data as this bot via `PlayerRepository`.
 """
 import logging
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
-from src.core.config import settings
-from src.core.database import get_db
-from src.models import Player
-from sqlalchemy.orm import Session
 
-# Configure logging
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update, WebAppInfo
+from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes
+
+from src.core.config import settings
+from src.repositories import PlayerRepository
+
 logging.basicConfig(
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    level=logging.INFO
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
 
 
 class EthioBingoBot:
-    """Main Telegram Bot class"""
-    
+    """Main Telegram Bot class."""
+
     def __init__(self):
-        self.app = None
-    
+        self.app: Application | None = None
+        self._players: PlayerRepository | None = None
+
+    @property
+    def players(self) -> PlayerRepository:
+        # Created lazily so importing this module never requires live
+        # Firestore credentials (useful for tests/tooling).
+        if self._players is None:
+            self._players = PlayerRepository()
+        return self._players
+
     def setup(self):
-        """Setup bot application"""
+        """Build the bot application and register handlers."""
         self.app = Application.builder().token(settings.telegram_bot_token).build()
-        
-        # Register handlers
+
         self.app.add_handler(CommandHandler("start", self.start_command))
         self.app.add_handler(CommandHandler("help", self.help_command))
         self.app.add_handler(CommandHandler("play", self.play_command))
         self.app.add_handler(CommandHandler("create", self.create_room_command))
         self.app.add_handler(CommandHandler("join", self.join_room_command))
         self.app.add_handler(CallbackQueryHandler(self.button_callback))
-    
+
+    def _web_app_url(self, path: str = "/app", **params) -> str:
+        base = (settings.public_base_url or "").rstrip("/")
+        url = f"{base}{path}"
+        if params:
+            query = "&".join(f"{k}={v}" for k, v in params.items())
+            url = f"{url}?{query}"
+        return url
+
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle /start command"""
+        """Handle /start - registers the player in Firestore if new."""
         user = update.effective_user
-        
-        # Register or get player
-        with get_db() as db:
-            player = db.query(Player).filter(Player.telegram_id == str(user.id)).first()
-            if not player:
-                player = Player(
-                    telegram_id=str(user.id),
-                    display_name=user.full_name or user.username or f"Player{user.id}",
-                    avatar_url=None
-                )
-                db.add(player)
-                db.commit()
-        
+
+        await self.players.get_or_create(
+            telegram_id=str(user.id),
+            display_name=user.full_name or user.username or f"Player{user.id}",
+        )
+
         welcome_text = f"""
 🎉 *Welcome to Ethio Bingo!* 🎉
 
-Hello {user.first_name}! 
+Hello {user.first_name}!
 
 Ethio Bingo is an exciting multiplayer Bingo game where you can:
 • Play classic 75-ball or 90-ball Bingo
@@ -70,22 +82,16 @@ Ethio Bingo is an exciting multiplayer Bingo game where you can:
 
 Ready to play? Tap the button below!
 """
-        
         keyboard = [
             [InlineKeyboardButton("🎮 Play Now", callback_data="play_now")],
             [InlineKeyboardButton("🏠 Create Room", callback_data="create_room")],
-            [InlineKeyboardButton("❓ Help", callback_data="help")]
+            [InlineKeyboardButton("❓ Help", callback_data="help")],
         ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
         await update.message.reply_text(
-            welcome_text,
-            parse_mode='Markdown',
-            reply_markup=reply_markup
+            welcome_text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard)
         )
-    
+
     async def help_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle /help command"""
         help_text = """
 📖 *Ethio Bingo - How to Play*
 
@@ -114,71 +120,47 @@ Ready to play? Tap the button below!
 
 Good luck! 🍀
 """
-        await update.message.reply_text(help_text, parse_mode='Markdown')
-    
+        await update.message.reply_text(help_text, parse_mode="Markdown")
+
     async def play_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle /play command - open mini app"""
-        # Create web app button
-        web_app_url = f"{settings.telegram_webhook_url}/app"
-        
-        keyboard = [
-            [InlineKeyboardButton(
-                "🎮 Open Ethio Bingo",
-                web_app=WebAppInfo(url=web_app_url)
-            )]
-        ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
+        """Open the Mini App."""
+        keyboard = [[InlineKeyboardButton("🎮 Open Ethio Bingo", web_app=WebAppInfo(url=self._web_app_url()))]]
         await update.message.reply_text(
             "🎮 *Ready to Play!*\n\nTap the button below to open Ethio Bingo game:",
-            parse_mode='Markdown',
-            reply_markup=reply_markup
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
         )
-    
+
     async def create_room_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle /create command"""
         keyboard = [
             [InlineKeyboardButton("75-Ball Game", callback_data="create_75")],
-            [InlineKeyboardButton("90-Ball Game", callback_data="create_90")]
+            [InlineKeyboardButton("90-Ball Game", callback_data="create_90")],
         ]
-        reply_markup = InlineKeyboardMarkup(keyboard)
-        
         await update.message.reply_text(
             "🏠 *Create New Game Room*\n\nSelect game type:",
-            parse_mode='Markdown',
-            reply_markup=reply_markup
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
         )
-    
+
     async def join_room_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle /join [code] command"""
-        if context.args and len(context.args) > 0:
+        if context.args:
             room_code = context.args[0]
-            # Open mini app with room code
-            web_app_url = f"{settings.telegram_webhook_url}/app?room={room_code}"
-            
-            keyboard = [
-                [InlineKeyboardButton(
-                    f"🚪 Join Room {room_code}",
-                    web_app=WebAppInfo(url=web_app_url)
-                )]
-            ]
-            reply_markup = InlineKeyboardMarkup(keyboard)
-            
+            keyboard = [[InlineKeyboardButton(
+                f"🚪 Join Room {room_code}",
+                web_app=WebAppInfo(url=self._web_app_url(room=room_code)),
+            )]]
             await update.message.reply_text(
                 f"🚪 *Join Game Room*\n\nRoom Code: `{room_code}`\n\nTap to join:",
-                parse_mode='Markdown',
-                reply_markup=reply_markup
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup(keyboard),
             )
         else:
-            await update.message.reply_text(
-                "❌ Please provide a room code.\n\nUsage: /join [room_code]"
-            )
-    
+            await update.message.reply_text("❌ Please provide a room code.\n\nUsage: /join [room_code]")
+
     async def button_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Handle button callbacks"""
         query = update.callback_query
         await query.answer()
-        
+
         if query.data == "play_now":
             await self.play_command(query, context)
         elif query.data == "create_room":
@@ -187,27 +169,20 @@ Good luck! 🍀
             await self.help_command(query, context)
         elif query.data.startswith("create_"):
             variant = query.data.replace("create_", "")
-            web_app_url = f"{settings.telegram_webhook_url}/app?action=create&variant={variant}"
-            
-            keyboard = [
-                [InlineKeyboardButton(
-                    f"🎮 Create {variant.upper()}-Ball Room",
-                    web_app=WebAppInfo(url=web_app_url)
-                )]
-            ]
-            reply_markup = InlineKeyboardMarkup(keyboard)
-            
+            keyboard = [[InlineKeyboardButton(
+                f"🎮 Create {variant.upper()}-Ball Room",
+                web_app=WebAppInfo(url=self._web_app_url(action="create", variant=variant)),
+            )]]
             await query.message.reply_text(
                 f"🏠 *Creating {variant.upper()}-Ball Game*\n\nTap to configure and start:",
-                parse_mode='Markdown',
-                reply_markup=reply_markup
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup(keyboard),
             )
-    
+
     def run(self):
-        """Run the bot"""
+        """Run the bot with long-polling."""
         logger.info("Starting Ethio Bingo Bot...")
         self.app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
-# Create bot instance
 bot = EthioBingoBot()

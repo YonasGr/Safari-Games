@@ -1,0 +1,36 @@
+"""Firestore repository for players."""
+from typing import Optional
+
+from src.models.schemas import Player, utcnow
+from src.repositories.base import BaseRepository
+
+
+class PlayerRepository(BaseRepository):
+    collection_name = "players"
+
+    async def get_by_id(self, player_id: str) -> Optional[Player]:
+        doc = await self.collection.document(player_id).get()
+        if not doc.exists:
+            return None
+        return Player(**doc.to_dict())
+
+    async def get_by_telegram_id(self, telegram_id: str) -> Optional[Player]:
+        query = self.collection.where("telegram_id", "==", telegram_id).limit(1)
+        docs = [d async for d in query.stream()]
+        if not docs:
+            return None
+        return Player(**docs[0].to_dict())
+
+    async def create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
+        player = Player(telegram_id=telegram_id, display_name=display_name, avatar_url=avatar_url)
+        await self.collection.document(player.id).set(player.model_dump())
+        return player
+
+    async def get_or_create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
+        existing = await self.get_by_telegram_id(telegram_id)
+        if existing:
+            return existing
+        return await self.create(telegram_id, display_name, avatar_url)
+
+    async def touch(self, player_id: str) -> None:
+        await self.collection.document(player_id).update({"updated_at": utcnow()})

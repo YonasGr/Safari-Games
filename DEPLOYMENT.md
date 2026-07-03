@@ -1,333 +1,185 @@
-# Deployment Guide for Ethio Bingo
+# Deployment Guide
 
-## Prerequisites
+Ethio Bingo has no local database to run - all game state lives in Cloud
+Firestore, a fully-managed service. Deploying the app is therefore just
+"run the Python process somewhere with the right environment variables."
+This guide covers the Firebase setup (once) and three common hosting
+options.
 
-- VPS or cloud server (1GB+ RAM recommended)
-- Domain name with SSL certificate
-- Telegram Bot Token
-- Docker and Docker Compose (recommended)
+## 1. One-time Firebase setup
 
-## Option 1: Docker Deployment (Recommended)
+1. Go to the [Firebase console](https://console.firebase.google.com/) and
+   click **Add project** (you can attach it to an existing Google Cloud
+   project, or let Firebase create one).
+2. Once the project is created, open **Build -> Firestore Database** and
+   click **Create database**. Choose *Production mode* and pick a region
+   close to your users.
+3. Open **Project settings -> Service accounts** and click
+   **Generate new private key**. This downloads a JSON file - treat it
+   like a password. You'll use it as either:
+   - `FIREBASE_CREDENTIALS_FILE` (a mounted/uploaded file path), or
+   - `FIREBASE_CREDENTIALS_BASE64` (the file's contents, base64-encoded,
+     pasted as a single environment variable - the easiest option on most
+     PaaS platforms).
 
-### 1. Prepare Server
+   To base64-encode the file:
+   ```bash
+   base64 -w0 firebase-service-account.json   # Linux
+   base64 -i firebase-service-account.json    # macOS
+   ```
+4. Note your **Project ID** (Project settings -> General) - this is
+   `FIREBASE_PROJECT_ID`.
 
-```bash
-# Update system
-sudo apt-get update && sudo apt-get upgrade -y
+That's the entire database setup. No schema migrations, no connection
+pool tuning, no server to patch.
 
-# Install Docker
-curl -fsSL https://get.docker.com -o get-docker.sh
-sudo sh get-docker.sh
+### Firestore security rules
 
-# Install Docker Compose
-sudo curl -L "https://github.com/docker/compose/releases/latest/download/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose
-sudo chmod +x /usr/local/bin/docker-compose
-```
+The app talks to Firestore using the Admin SDK / service account, which
+bypasses security rules entirely, so the defaults are fine. If you ever
+add direct client-side Firestore access, lock the collections down first
+(Build -> Firestore Database -> Rules).
 
-### 2. Clone and Configure
+### Recommended composite indexes
 
-```bash
-# Clone repository
-git clone https://github.com/YonasGr/bingo.git
-cd bingo
+Firestore creates single-field indexes automatically. The app also
+queries `cards` by `room_id` + `owner_id` together; Firestore will show a
+console link to auto-create that composite index the first time the
+query runs in production - just click it once.
 
-# Create .env file
-cp .env.example .env
-nano .env
-```
+## 2. Get a Telegram bot token
 
-Configure your .env:
-```env
-TELEGRAM_BOT_TOKEN=your_actual_bot_token
-TELEGRAM_WEBHOOK_URL=https://yourdomain.com
-SECRET_KEY=$(openssl rand -hex 32)
-JWT_SECRET_KEY=$(openssl rand -hex 32)
-```
+Message [@BotFather](https://t.me/BotFather) on Telegram, run `/newbot`,
+and follow the prompts. You'll get a token like
+`123456789:AAExampleTokenValue`. That's `TELEGRAM_BOT_TOKEN`.
 
-### 3. Deploy
+## 3. Choose a hosting platform
 
-```bash
-# Build and start services
-docker-compose up -d
+The app is a standard Python/FastAPI process (plus an optional
+long-polling bot process); any platform that runs a Docker container or a
+Python buildpack works. Three good, generous-free-tier options:
 
-# Check logs
-docker-compose logs -f
+### Option A: Render (simplest)
 
-# Initialize database
-docker-compose exec app python -c "from src.core.database import init_db; init_db()"
-```
+1. Push this repo to GitHub.
+2. In Render, **New -> Web Service**, connect the repo.
+3. Environment: **Docker** (Render will use the included `Dockerfile`).
+4. Add the environment variables from `.env.example` under
+   **Environment**, using your real values (paste the service-account
+   JSON as `FIREBASE_CREDENTIALS_BASE64`).
+5. Set `PUBLIC_BASE_URL` to the `.onrender.com` URL Render assigns you
+   (or a custom domain once attached).
+6. Deploy. Render gives you HTTPS automatically.
+7. For the Telegram bot process, add a second service: **New -> Background
+   Worker**, same repo/image, start command `python main.py bot`, same
+   environment variables.
 
-### 4. Setup Nginx Reverse Proxy
+### Option B: Railway
 
-```bash
-sudo apt-get install nginx certbot python3-certbot-nginx
+1. **New Project -> Deploy from GitHub repo**.
+2. Railway auto-detects the `Dockerfile`. Add the same environment
+   variables under **Variables**.
+3. Under **Settings -> Networking**, generate a public domain; use it as
+   `PUBLIC_BASE_URL`.
+4. Add a second service from the same repo with start command
+   `python main.py bot` for the Telegram bot.
 
-# Create nginx config
-sudo nano /etc/nginx/sites-available/ethio-bingo
-```
-
-Nginx configuration:
-```nginx
-server {
-    listen 80;
-    server_name yourdomain.com;
-
-    location / {
-        proxy_pass http://localhost:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location /ws {
-        proxy_pass http://localhost:8000;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
-    }
-}
-```
+### Option C: Fly.io
 
 ```bash
-# Enable site
-sudo ln -s /etc/nginx/sites-available/ethio-bingo /etc/nginx/sites-enabled/
-sudo nginx -t
-sudo systemctl restart nginx
-
-# Setup SSL
-sudo certbot --nginx -d yourdomain.com
+fly launch --no-deploy        # generates fly.toml from the Dockerfile
+fly secrets set \
+  TELEGRAM_BOT_TOKEN=... \
+  FIREBASE_PROJECT_ID=... \
+  FIREBASE_CREDENTIALS_BASE64=... \
+  SECRET_KEY=... \
+  PUBLIC_BASE_URL=https://your-app.fly.dev
+fly deploy
 ```
+Run the bot as a second Fly "process group" (add a `[processes]` block in
+`fly.toml` mapping `bot = "python main.py bot"` and `api = "python main.py
+api"`), or run a second small VM with `fly machine run` using the bot
+command.
 
-## Option 2: Manual Deployment
+### Option D: Google Cloud Run
 
-### 1. Prepare Server
+Since you're already using a Google Cloud project for Firestore, Cloud
+Run is a natural fit and can use the project's Application Default
+Credentials instead of a service-account key:
 
 ```bash
-# Install dependencies
-sudo apt-get update
-sudo apt-get install -y python3.9 python3-pip python3-venv postgresql redis-server nginx
-
-# Create user
-sudo useradd -m -s /bin/bash bingo
-sudo su - bingo
+gcloud run deploy ethio-bingo-api \
+  --source . \
+  --region us-central1 \
+  --allow-unauthenticated \
+  --set-env-vars TELEGRAM_BOT_TOKEN=...,FIREBASE_PROJECT_ID=...,SECRET_KEY=...,PUBLIC_BASE_URL=https://ethio-bingo-api-xyz.a.run.app
 ```
+Leave `FIREBASE_CREDENTIALS_FILE` / `FIREBASE_CREDENTIALS_BASE64` unset -
+Cloud Run's default service account already has access to Firestore in
+the same project (grant it the **Cloud Datastore User** role if it
+doesn't). Deploy the bot the same way with
+`--command python,--args main.py,bot` and no public ingress needed
+(`--no-allow-unauthenticated`).
 
-### 2. Setup Application
+## 4. Telegram webhook vs. polling
+
+By default (`python main.py bot`) the bot uses long-polling, which needs
+no public endpoint and works everywhere out of the box - this is the
+simplest option and what the commands above assume. If you'd rather use
+webhooks (lower latency, no idle polling connection), see the
+[python-telegram-bot webhook docs](https://docs.python-telegram-bot.org/)
+and point Telegram at `https://<PUBLIC_BASE_URL>/telegram/webhook`
+(you'll need to add that route - it isn't included by default since
+polling is sufficient for most deployments of this size).
+
+## 5. Verifying the deployment
 
 ```bash
-# Clone repository
-git clone https://github.com/YonasGr/bingo.git
-cd bingo
-
-# Create virtual environment
-python3 -m venv venv
-source venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
+curl https://<your-domain>/health
+# {"status": "healthy", "timestamp": "..."}
 ```
 
-### 3. Setup Database
+Then open your bot in Telegram and send `/start`. If Firestore
+credentials are wrong, the API will fail fast on startup - check your
+platform's logs for a `DefaultCredentialsError` or `PermissionDenied`,
+which almost always means `FIREBASE_PROJECT_ID` or the credentials
+variable is missing/incorrect.
 
-```bash
-# Create PostgreSQL user and database
-sudo -u postgres psql
-CREATE USER bingo_user WITH PASSWORD 'secure_password';
-CREATE DATABASE ethio_bingo OWNER bingo_user;
-\q
+## 6. Updating a deployment
 
-# Initialize database
-python -c "from src.core.database import init_db; init_db()"
-```
+All three platforms above redeploy automatically on `git push` to your
+connected branch (Render/Railway) or on `fly deploy` / `gcloud run
+deploy`. There's no database migration step to run - Firestore is
+schemaless, so new fields just start appearing in new documents.
 
-### 4. Setup Systemd Service
+## 7. Scaling notes
 
-Create `/etc/systemd/system/ethio-bingo.service`:
+- **API/WebSocket service**: safe to run multiple instances behind a load
+  balancer for HTTP traffic. WebSocket broadcasts are currently
+  in-process (matching the original design), so players in the same room
+  should be routed to the same instance for real-time updates - use
+  sticky sessions, or scale to a single instance per region for small/
+  medium deployments. A future enhancement would move broadcast to a
+  pub/sub layer (e.g. Firestore listeners or Cloud Pub/Sub) to support
+  fully stateless horizontal scaling.
+- **Bot process**: run exactly one long-polling instance (Telegram
+  rejects concurrent polling connections for the same token). If you need
+  multiple instances, switch to webhooks instead.
+- **Firestore**: scales automatically; no capacity planning needed for
+  typical Bingo room traffic.
 
-```ini
-[Unit]
-Description=Ethio Bingo Telegram Bot
-After=network.target postgresql.service redis.service
+## 8. Cost
 
-[Service]
-Type=simple
-User=bingo
-WorkingDirectory=/home/bingo/bingo
-Environment="PATH=/home/bingo/bingo/venv/bin"
-EnvironmentFile=/home/bingo/bingo/.env
-ExecStart=/home/bingo/bingo/venv/bin/python main.py
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
-# Enable and start service
-sudo systemctl daemon-reload
-sudo systemctl enable ethio-bingo
-sudo systemctl start ethio-bingo
-sudo systemctl status ethio-bingo
-```
-
-## Post-Deployment
-
-### 1. Configure Telegram Webhook
-
-```python
-# Run this once to set webhook
-from telegram import Bot
-bot = Bot(token="YOUR_BOT_TOKEN")
-bot.set_webhook(url="https://yourdomain.com/webhook")
-```
-
-### 2. Monitoring
-
-```bash
-# View logs
-docker-compose logs -f app  # Docker
-sudo journalctl -u ethio-bingo -f  # Systemd
-
-# Check service status
-docker-compose ps  # Docker
-sudo systemctl status ethio-bingo  # Systemd
-```
-
-### 3. Backup
-
-```bash
-# Backup database
-docker-compose exec postgres pg_dump -U bingo_user ethio_bingo > backup.sql
-
-# Or manually
-pg_dump -U bingo_user -h localhost ethio_bingo > backup.sql
-```
-
-### 4. Updates
-
-```bash
-# Docker
-git pull
-docker-compose build
-docker-compose up -d
-
-# Manual
-git pull
-source venv/bin/activate
-pip install -r requirements.txt
-sudo systemctl restart ethio-bingo
-```
-
-## Performance Tuning
-
-### PostgreSQL
-
-Edit `/etc/postgresql/*/main/postgresql.conf`:
-```
-shared_buffers = 256MB
-effective_cache_size = 1GB
-maintenance_work_mem = 64MB
-checkpoint_completion_target = 0.9
-wal_buffers = 16MB
-default_statistics_target = 100
-random_page_cost = 1.1
-effective_io_concurrency = 200
-work_mem = 2621kB
-min_wal_size = 1GB
-max_wal_size = 4GB
-```
-
-### Redis
-
-Edit `/etc/redis/redis.conf`:
-```
-maxmemory 256mb
-maxmemory-policy allkeys-lru
-```
-
-### Application
-
-Increase workers in production:
-```env
-WORKERS=4  # Number of CPU cores
-```
-
-## Security Checklist
-
-- [ ] Change all default passwords
-- [ ] Setup firewall (ufw)
-- [ ] Enable SSL/TLS
-- [ ] Use strong SECRET_KEY and JWT_SECRET_KEY
-- [ ] Regular backups
-- [ ] Keep system updated
-- [ ] Monitor logs for suspicious activity
-- [ ] Use fail2ban for brute force protection
-- [ ] Restrict database access
-- [ ] Use environment variables for secrets
-
-## Troubleshooting
-
-### Bot not responding
-```bash
-# Check logs
-docker-compose logs app
-# Verify webhook
-curl https://api.telegram.org/bot<TOKEN>/getWebhookInfo
-```
-
-### Database connection issues
-```bash
-# Check PostgreSQL
-docker-compose exec postgres psql -U bingo_user -d ethio_bingo
-# Test connection
-telnet localhost 5432
-```
-
-### WebSocket connection fails
-```bash
-# Check nginx config
-sudo nginx -t
-# Verify WebSocket headers in nginx config
-```
-
-### High memory usage
-```bash
-# Check Redis memory
-docker-compose exec redis redis-cli INFO memory
-# Clear Redis cache if needed
-docker-compose exec redis redis-cli FLUSHDB
-```
-
-## Scaling
-
-### Horizontal Scaling
-
-1. Use a load balancer (nginx, HAProxy)
-2. Deploy multiple app instances
-3. Use Redis for shared state
-4. Implement sticky sessions for WebSocket
-
-### Vertical Scaling
-
-1. Increase server resources (CPU, RAM)
-2. Optimize database queries
-3. Add database indexes
-4. Use Redis caching extensively
-
-## Support
-
-For deployment issues:
-- Check logs first
-- Review documentation
-- Open GitHub issue
-- Contact support
+- Firestore's free tier (50K reads / 20K writes / 20K deletes per day) is
+  generous for casual/small-scale play; a single game room with a dozen
+  players and a fast draw interval uses a handful of writes per number
+  called.
+- Render/Railway/Fly.io all have free or low-cost tiers suitable for a
+  hobby deployment; check current pricing on each platform before
+  committing to production traffic.
 
 ---
 
-**Security Note**: Never commit .env files or secrets to version control!
+**Security note:** never commit `.env`, `firebase-service-account.json`,
+or any real credentials to version control. `.gitignore` already excludes
+these files.

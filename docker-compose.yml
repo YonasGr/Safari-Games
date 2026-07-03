@@ -1,55 +1,33 @@
-version: '3.8'
+# Local container testing for Ethio Bingo.
+#
+# There are no local database containers anymore - both services connect
+# straight to your Cloud Firestore project using the credentials in `.env`.
+# This compose file is purely a convenience for running the app the same
+# way it will run in production; Firestore itself is fully managed by
+# Google and requires no container of its own.
+#
+# Usage:
+#   cp .env.example .env   # then fill in the real values
+#   docker compose up --build
 
 services:
-  postgres:
-    image: postgres:14-alpine
-    environment:
-      POSTGRES_DB: ethio_bingo
-      POSTGRES_USER: bingo_user
-      POSTGRES_PASSWORD: bingo_password
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U bingo_user"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  redis:
-    image: redis:7-alpine
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
-  app:
+  api:
     build: .
+    command: ["python", "main.py", "api"]
     ports:
       - "8000:8000"
-    environment:
-      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN}
-      - TELEGRAM_WEBHOOK_URL=${TELEGRAM_WEBHOOK_URL}
-      - DATABASE_URL=postgresql://bingo_user:bingo_password@postgres:5432/ethio_bingo
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
-      - SECRET_KEY=${SECRET_KEY}
-      - JWT_SECRET_KEY=${JWT_SECRET_KEY}
-      - APP_ENV=production
-      - DEBUG=False
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      # Only needed if you're using FIREBASE_CREDENTIALS_FILE locally.
+      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
     restart: unless-stopped
 
-volumes:
-  postgres_data:
-  redis_data:
+  bot:
+    build: .
+    command: ["python", "main.py", "bot"]
+    env_file:
+      - .env
+    volumes:
+      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
+    restart: unless-stopped
