@@ -1,8 +1,10 @@
 // Ethio Bingo - Main Application JavaScript
 
 // Initialize Telegram Web App
-const tg = window.Telegram.WebApp;
-tg.expand();
+const tg = window.Telegram?.WebApp || null;
+if (tg) {
+    tg.expand();
+}
 
 // Application State
 const state = {
@@ -18,17 +20,39 @@ const state = {
 // API Base URL
 const API_BASE = window.location.origin;
 
+function alertUser(message) {
+    if (tg?.showAlert) {
+        tg.showAlert(message);
+        return;
+    }
+    // Browser fallback for non-Telegram opens.
+    alert(message);
+}
+
+function getLocalPlayerId() {
+    const key = 'ethio_bingo_player_id';
+    const existing = localStorage.getItem(key);
+    if (existing) {
+        return existing;
+    }
+    const generated = `web_${crypto.randomUUID()}`;
+    localStorage.setItem(key, generated);
+    return generated;
+}
+
 // Initialize Application
 async function init() {
     try {
         // Get Telegram user data
-        const user = tg.initDataUnsafe.user;
+        const user = tg?.initDataUnsafe?.user;
         if (user) {
             state.playerId = `tg_${user.id}`;
+        } else {
+            state.playerId = getLocalPlayerId();
         }
         
         // Apply Telegram theme
-        if (tg.colorScheme === 'dark') {
+        if (tg?.colorScheme === 'dark') {
             document.body.classList.add('telegram-dark');
         }
         
@@ -53,7 +77,7 @@ async function init() {
         hideScreen('loading-screen');
     } catch (error) {
         console.error('Initialization error:', error);
-        tg.showAlert('Failed to initialize app. Please try again.');
+        alertUser('Failed to initialize app. Please try again.');
     }
 }
 
@@ -110,10 +134,10 @@ async function createRoom(variant = '75') {
         // Join the created room
         await joinRoom(state.roomId);
         
-        tg.showAlert(`Room created! Code: ${data.room_code}`);
+        alertUser(`Room created! Code: ${data.room_code}`);
     } catch (error) {
         console.error('Create room error:', error);
-        tg.showAlert('Failed to create room');
+        alertUser('Failed to create room');
     }
 }
 
@@ -124,7 +148,7 @@ async function joinRoomByCode(roomCode) {
         await joinRoom(roomCode);
     } catch (error) {
         console.error('Join room error:', error);
-        tg.showAlert('Failed to join room');
+        alertUser('Failed to join room');
     }
 }
 
@@ -167,7 +191,7 @@ async function startGame() {
         }
     } catch (error) {
         console.error('Start game error:', error);
-        tg.showAlert('Failed to start game');
+        alertUser('Failed to start game');
     }
 }
 
@@ -310,7 +334,7 @@ function autoMarkCard(number) {
     if (updated) {
         renderCard(state.currentCard);
         // Vibrate for feedback
-        if (tg.HapticFeedback) {
+        if (tg?.HapticFeedback) {
             tg.HapticFeedback.impactOccurred('light');
         }
     }
@@ -351,14 +375,14 @@ async function claimBingo() {
         const data = await response.json();
         
         if (data.valid) {
-            tg.HapticFeedback?.notificationOccurred('success');
+            tg?.HapticFeedback?.notificationOccurred('success');
         } else {
-            tg.HapticFeedback?.notificationOccurred('error');
-            tg.showAlert(data.message);
+            tg?.HapticFeedback?.notificationOccurred('error');
+            alertUser(data.message);
         }
     } catch (error) {
         console.error('Claim error:', error);
-        tg.showAlert('Failed to submit claim');
+        alertUser('Failed to submit claim');
     }
 }
 
