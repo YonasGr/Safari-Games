@@ -3,6 +3,7 @@
 // Initialize Telegram Web App
 const tg = window.Telegram?.WebApp || null;
 if (tg) {
+    tg.ready();
     tg.expand();
 }
 
