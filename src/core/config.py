@@ -42,7 +42,31 @@ class Settings(BaseSettings):
     # --- Game configuration ------------------------------------------------
     max_players_per_room: int = 100
     default_draw_interval: int = 5
-    auto_mark_enabled: bool = True
+    auto_mark_enabled: bool = False  # players mark their own cards; the bot never auto-marks
+    game_stake_amount: int = 10  # ETB cost to join one round
+    free_credit_amount: int = 20  # ETB granted once to first-time players
+    min_players_to_start: int = 2
+    lobby_countdown_seconds: int = 30  # time players get to pick cartelas before auto-start
+
+    # --- Admin / payments -----------------------------------------------
+    # Telegram numeric user IDs allowed to approve top-ups / view reports.
+    # Comma-separated in the env var, e.g. ADMIN_TELEGRAM_IDS=111111,222222
+    admin_telegram_ids: str = ""
+    # Chat ID (group/channel the admins are in) where top-up screenshots and
+    # end-of-round reports are forwarded. If unset, falls back to DMing each
+    # id in admin_telegram_ids individually.
+    admin_chat_id: Optional[str] = None
+    # Comma-separated list of payment method names shown to players when
+    # topping up, e.g. "Telebirr,CBE Birr,Awash Bank"
+    payment_methods: str = "Telebirr,CBE Birr,Awash Bank"
+
+    @property
+    def admin_ids(self) -> list[int]:
+        return [int(x) for x in self.admin_telegram_ids.split(",") if x.strip().isdigit()]
+
+    @property
+    def payment_method_list(self) -> list[str]:
+        return [m.strip() for m in self.payment_methods.split(",") if m.strip()]
 
     # --- Server --------------------------------------------------------
     host: str = "0.0.0.0"

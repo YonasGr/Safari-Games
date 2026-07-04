@@ -3,8 +3,6 @@
 // Error Handling
 window.onerror = function(msg, url, lineNo, columnNo, error) {
     console.error('Global Error:', msg, 'at', url, 'line', lineNo);
-    // Show on screen for mobile debugging if needed
-    // alert('Error: ' + msg + '\nLine: ' + lineNo);
     return false;
 };
 
@@ -13,18 +11,19 @@ const tg = window.Telegram?.WebApp || null;
 
 // Application State
 const state = {
-    roomId: null,
     playerId: null,
-    cards: [],
+    roomId: null,
     currentCard: null,
     calledNumbers: [],
-    isHost: false,
+    session: null,
     ws: null,
-    pingInterval: null
+    pingInterval: null,
+    countdownTimer: null,
 };
 
-// API Base URL
 const API_BASE = window.location.origin;
+const CARTELA_MIN = 1;
+const CARTELA_MAX = 100;
 
 function alertUser(message) {
     console.log('Alerting user:', message);
@@ -57,97 +56,60 @@ function getLocalPlayerId() {
 
 // Screen Management
 function showScreen(screenId) {
-    console.log('Showing screen:', screenId);
     const screens = document.querySelectorAll('.screen');
     screens.forEach(screen => {
         screen.classList.remove('active');
-        screen.style.display = 'none'; // Extra safety
+        screen.style.display = 'none';
     });
-
     const target = document.getElementById(screenId);
     if (target) {
         target.classList.add('active');
-        target.style.display = 'block'; // Ensure it's visible
-    } else {
-        console.error('Screen not found:', screenId);
+        target.style.display = 'block';
     }
 }
 
-function hideScreen(screenId) {
-    console.log('Hiding screen:', screenId);
-    const screen = document.getElementById(screenId);
-    if (screen) {
-        screen.classList.remove('active');
-        screen.style.display = 'none';
-    }
+// ---------------------------------------------------------------------------
+// Number call-out sound: spoken "B 17" style announcement via the Web
+// Speech API, so no audio asset files are needed.
+// ---------------------------------------------------------------------------
+function letterFor(num) {
+    if (num <= 15) return 'B';
+    if (num <= 30) return 'I';
+    if (num <= 45) return 'N';
+    if (num <= 60) return 'G';
+    return 'O';
 }
 
-// Event Listeners Setup
-function setupEventListeners() {
-    console.log('Setting up event listeners...');
-    const btnCreate = document.getElementById('btn-create');
-    if (btnCreate) btnCreate.onclick = () => createRoom('75');
-
-    const btnQuickPlay = document.getElementById('btn-quick-play');
-    if (btnQuickPlay) btnQuickPlay.onclick = quickPlay;
-
-    const btnStart = document.getElementById('btn-start');
-    if (btnStart) btnStart.onclick = startGame;
-
-    const btnClaim = document.getElementById('btn-claim');
-    if (btnClaim) btnClaim.onclick = claimBingo;
-
-    const btnNewGame = document.getElementById('btn-new-game');
-    if (btnNewGame) btnNewGame.onclick = () => {
-        location.reload();
-    };
+function announceNumber(num) {
+    try {
+        if (!('speechSynthesis' in window)) return;
+        const utter = new SpeechSynthesisUtterance(`${letterFor(num)} ${num}`);
+        utter.rate = 0.9;
+        window.speechSynthesis.cancel(); // don't queue up if calls come fast
+        window.speechSynthesis.speak(utter);
+    } catch (e) {
+        console.warn('Speech synthesis unavailable', e);
+    }
 }
 
 // Initialize Application
 async function init() {
     try {
-        console.log('Init started');
-
         if (tg) {
             tg.ready();
             tg.expand();
         }
 
-        // Immediately show lobby if we are not doing a specific action
-        const urlParams = new URLSearchParams(window.location.search);
-        const action = urlParams.get('action');
-        const roomCode = urlParams.get('room');
-        const variant = urlParams.get('variant') || '75';
-
-        if (!action && !roomCode) {
-            showScreen('lobby-screen');
-        }
-
-        // Setup Player ID
         const user = tg?.initDataUnsafe?.user;
-        if (user) {
-            state.playerId = `tg_${user.id}`;
-        } else {
-            state.playerId = getLocalPlayerId();
-        }
-        
-        // Apply theme
+        state.playerId = user ? `tg_${user.id}` : getLocalPlayerId();
+
         if (tg?.colorScheme === 'dark') {
             document.body.classList.add('telegram-dark');
         }
-        
+
         setupEventListeners();
-        
-        // Handle actions
-        if (action === 'create') {
-            showScreen('lobby-screen');
-            await createRoom(variant);
-        } else if (roomCode) {
-            showScreen('lobby-screen');
-            await joinRoomByCode(roomCode);
-        }
-        
-        console.log('Init finished');
+        await refreshWallet();
+        await loadSession();
     } catch (error) {
         console.error('Init error:', error);
         showScreen('lobby-screen');
@@ -155,109 +117,158 @@ async function init() {
     }
 }
 
-// Room Management
-async function createRoom(variant = '75') {
-    try {
-        const response = await fetch(`${API_BASE}/api/rooms`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                variant: variant,
-                cards_per_player: 1,
-                pattern: 'horizontal_line',
-                auto_draw: true,
-                draw_interval: 5,
-                player_id: state.playerId
-            })
-        });
-        
-        if (!response.ok) throw new Error('Create room failed');
+function setupEventListeners() {
+    const btnClaim = document.getElementById('btn-claim');
+    if (btnClaim) btnClaim.onclick = claimBingo;
 
-        const data = await response.json();
-        state.roomId = data.room_id;
-        state.isHost = true;
-        
-        document.getElementById('room-code').textContent = data.room_code;
-        document.getElementById('room-variant').textContent = `${variant}-Ball`;
-        document.getElementById('room-pattern').textContent = 'Horizontal Line';
-        document.getElementById('room-info').style.display = 'block';
-        document.getElementById('btn-start').style.display = 'block';
-        
-        await joinRoom(state.roomId);
-    } catch (error) {
-        console.error('Create room error:', error);
-        alertUser('Failed to create room.');
-    }
-}
-
-async function joinRoomByCode(roomCode) {
-    try {
-        await joinRoom(roomCode);
-    } catch (error) {
-        console.error('Join room error:', error);
-        alertUser('Room not found.');
-    }
-}
-
-async function joinRoom(roomId) {
-    try {
-        const response = await fetch(`${API_BASE}/api/rooms/${roomId}/join`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ player_id: state.playerId })
-        });
-        
-        if (!response.ok) throw new Error('Join room failed');
-
-        const data = await response.json();
-        state.cards = data.cards;
-        state.currentCard = data.cards[0];
-        state.roomId = roomId;
-        
-        connectWebSocket(roomId);
+    const btnNewGame = document.getElementById('btn-new-game');
+    if (btnNewGame) btnNewGame.onclick = () => {
         showScreen('lobby-screen');
-    } catch (error) {
-        console.error('Join room error:', error);
-        throw error;
+        loadSession();
+    };
+}
+
+async function refreshWallet() {
+    try {
+        const res = await fetch(`${API_BASE}/api/wallet/${state.playerId}`);
+        const data = await res.json();
+        const el = document.getElementById('wallet-balance');
+        if (el) el.textContent = data.balance;
+    } catch (e) {
+        console.error('Wallet fetch error', e);
     }
 }
 
-async function quickPlay() {
-    await createRoom('75');
-    setTimeout(() => startGame(), 1000);
-}
+// ---------------------------------------------------------------------------
+// Session (the single global round)
+// ---------------------------------------------------------------------------
 
-async function startGame() {
+async function loadSession() {
     try {
-        const response = await fetch(`${API_BASE}/api/rooms/${state.roomId}/start`, {
-            method: 'POST'
-        });
-        
-        if (response.ok) {
-            showGameScreen();
+        const res = await fetch(`${API_BASE}/api/session`);
+        const session = await res.json();
+        state.session = session;
+        state.roomId = session.id;
+
+        document.getElementById('stake-amount').textContent = session.stake_amount;
+        renderPlayers(session.players);
+
+        connectWebSocket(session.id);
+
+        if (session.state === 'running') {
+            // Do we already have a card in this round? (e.g. reloaded page)
+            const cardRes = await fetch(`${API_BASE}/api/session/${session.id}/my-card?player_id=${encodeURIComponent(state.playerId)}`);
+            const cardData = await cardRes.json();
+            if (cardData.card) {
+                state.currentCard = cardData.card;
+                state.calledNumbers = session.called_numbers || [];
+                showGameScreen();
+                return;
+            }
+            showSpectateView(session);
+        } else {
+            showLobbyWaiting(session);
         }
     } catch (error) {
-        console.error('Start game error:', error);
-        alertUser('Failed to start game.');
+        console.error('Load session error:', error);
+        showScreen('lobby-screen');
     }
 }
 
+function showScreen_lobby() { showScreen('lobby-screen'); }
+
+function showLobbyWaiting(session) {
+    showScreen('lobby-screen');
+    document.getElementById('lobby-waiting').style.display = 'block';
+    document.getElementById('lobby-spectate').style.display = 'none';
+    renderCartelaGrid(session.taken_cartelas || []);
+}
+
+function showSpectateView(session) {
+    showScreen('lobby-screen');
+    document.getElementById('lobby-waiting').style.display = 'none';
+    document.getElementById('lobby-spectate').style.display = 'block';
+    const strip = document.getElementById('spectate-called-strip');
+    if (strip) {
+        strip.innerHTML = '';
+        (session.called_numbers || []).forEach(n => addCalledChip(strip, n));
+    }
+}
+
+function renderCartelaGrid(taken) {
+    const grid = document.getElementById('cartela-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (let n = CARTELA_MIN; n <= CARTELA_MAX; n++) {
+        const btn = document.createElement('button');
+        btn.className = 'cartela-btn';
+        btn.textContent = n;
+        if (taken.includes(n)) {
+            btn.classList.add('taken');
+            btn.disabled = true;
+        } else {
+            btn.onclick = () => selectCartela(n);
+        }
+        grid.appendChild(btn);
+    }
+}
+
+function renderPlayers(players) {
+    const container = document.getElementById('players-container');
+    const count = document.getElementById('player-count');
+    if (count) count.textContent = (players || []).length;
+    if (!container) return;
+    container.innerHTML = '';
+    (players || []).forEach(p => {
+        const el = document.createElement('div');
+        el.className = 'player-item';
+        el.innerHTML = `<div class="player-avatar">${(p.name || '?').charAt(0).toUpperCase()}</div><div>${p.name} (#${p.cartela_number})</div>`;
+        container.appendChild(el);
+    });
+}
+
+async function selectCartela(cartelaNumber) {
+    try {
+        const res = await fetch(`${API_BASE}/api/session/${state.roomId}/select-cartela`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ player_id: state.playerId, cartela_number: cartelaNumber }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            alertUser(data.detail || 'Could not select that cartela.');
+            return;
+        }
+        state.currentCard = data.card;
+        await refreshWallet();
+        document.getElementById('lobby-status').textContent =
+            `You picked cartela #${cartelaNumber}. Waiting for the round to start...`;
+        renderCartelaGrid(data.room.taken_cartelas || []);
+        renderPlayers((state.session && state.session.players) || []);
+    } catch (error) {
+        console.error('Select cartela error:', error);
+        alertUser('Failed to select cartela.');
+    }
+}
+
+// ---------------------------------------------------------------------------
 // WebSocket
+// ---------------------------------------------------------------------------
+
 function connectWebSocket(roomId) {
     const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${wsProtocol}//${window.location.host}/ws/${roomId}`;
-    
+
     if (state.ws) state.ws.close();
     state.ws = new WebSocket(wsUrl);
-    
+
     state.ws.onopen = () => console.log('WS Connected');
     state.ws.onmessage = (e) => {
         try {
-            const msg = JSON.parse(e.data);
-            handleWebSocketMessage(msg);
+            handleWebSocketMessage(JSON.parse(e.data));
         } catch (err) {}
     };
-    
+
     if (state.pingInterval) clearInterval(state.pingInterval);
     state.pingInterval = setInterval(() => {
         if (state.ws && state.ws.readyState === WebSocket.OPEN) {
@@ -268,20 +279,66 @@ function connectWebSocket(roomId) {
 
 function handleWebSocketMessage(msg) {
     switch (msg.type) {
-        case 'game_started': showGameScreen(); break;
+        case 'countdown_started':
+            startCountdownBanner(msg.seconds);
+            break;
+        case 'player_joined':
+            document.getElementById('lobby-status').textContent =
+                `${msg.player.name} joined with cartela #${msg.player.cartela_number}. Prize pool: ${msg.prize_pool} ETB`;
+            renderCartelaGrid(msg.taken_cartelas || []);
+            break;
+        case 'round_cancelled':
+            alertUser(msg.message);
+            loadSession();
+            break;
+        case 'game_started':
+            if (state.currentCard) {
+                showGameScreen();
+            } else {
+                showSpectateView(state.session || {});
+            }
+            break;
         case 'number_drawn':
             addCalledNumber(msg.number);
             updateLastNumber(msg.number);
-            autoMarkCard(msg.number);
+            announceNumber(msg.number);
+            if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
             break;
-        case 'claim_result': handleClaimResult(msg); break;
-        case 'player_joined': addPlayerToList(msg.player); break;
+        case 'claim_result':
+            handleClaimResult(msg);
+            break;
     }
 }
 
+function startCountdownBanner(seconds) {
+    const statusEl = document.getElementById('lobby-status');
+    if (state.countdownTimer) clearInterval(state.countdownTimer);
+    let remaining = seconds;
+    const tick = () => {
+        if (statusEl) statusEl.textContent = `Round starts in ${remaining}s if enough players have joined...`;
+        remaining -= 1;
+        if (remaining < 0) clearInterval(state.countdownTimer);
+    };
+    tick();
+    state.countdownTimer = setInterval(tick, 1000);
+}
+
+// ---------------------------------------------------------------------------
+// Game screen - manual marking only, the bot never auto-marks a cell
+// ---------------------------------------------------------------------------
+
 function showGameScreen() {
     showScreen('game-screen');
+    document.getElementById('my-cartela-number').textContent = state.currentCard.cartela_number;
     renderCard(state.currentCard);
+    const strip = document.getElementById('called-numbers-strip');
+    if (strip) {
+        strip.innerHTML = '';
+        (state.calledNumbers || []).forEach(n => addCalledChip(strip, n));
+        const counter = document.getElementById('numbers-called');
+        if (counter) counter.textContent = state.calledNumbers.length;
+        if (state.calledNumbers.length) updateLastNumber(state.calledNumbers[state.calledNumbers.length - 1]);
+    }
 }
 
 function renderCard(card) {
@@ -289,37 +346,36 @@ function renderCard(card) {
     if (!container || !card) return;
     container.innerHTML = '';
 
-    const variant = card.variant || '75';
     const cardDiv = document.createElement('div');
     cardDiv.className = 'bingo-card';
-    
-    if (variant === '75') {
-        const header = document.createElement('div');
-        header.className = 'card-header';
-        ['B', 'I', 'N', 'G', 'O'].forEach(l => {
-            const el = document.createElement('div');
-            el.className = 'card-column-label';
-            el.textContent = l;
-            header.appendChild(el);
-        });
-        cardDiv.appendChild(header);
-    }
-    
+
+    const header = document.createElement('div');
+    header.className = 'card-header';
+    ['B', 'I', 'N', 'G', 'O'].forEach(l => {
+        const el = document.createElement('div');
+        el.className = 'card-column-label';
+        el.textContent = l;
+        header.appendChild(el);
+    });
+    cardDiv.appendChild(header);
+
     const grid = document.createElement('div');
-    grid.className = `card-grid card-grid-${variant}`;
-    
-    card.grid.forEach((row, ri) => {
-        row.forEach((cell, ci) => {
+    grid.className = 'card-grid card-grid-75';
+
+    card.grid.forEach((row) => {
+        row.forEach((cell) => {
             const el = document.createElement('div');
             el.className = 'card-cell';
             if (cell.free) {
+                // The center cell shows the player's own cartela number,
+                // not a generic "FREE" label, and always counts as marked.
                 el.classList.add('free');
-                el.textContent = 'FREE';
-            } else if (cell.value === null) {
-                el.classList.add('blank');
+                el.textContent = cell.value;
             } else {
                 el.textContent = cell.value;
                 if (cell.marked) el.classList.add('marked');
+                // Players mark their own cards - the bot never does this
+                // automatically, even if the number was already called.
                 el.onclick = () => {
                     cell.marked = !cell.marked;
                     renderCard(card);
@@ -328,48 +384,38 @@ function renderCard(card) {
             grid.appendChild(el);
         });
     });
-    
+
     cardDiv.appendChild(grid);
     container.appendChild(cardDiv);
 }
 
-function autoMarkCard(num) {
-    if (!state.currentCard) return;
-    let up = false;
-    state.currentCard.grid.forEach(r => r.forEach(c => {
-        if (c.value === num && !c.marked) { c.marked = true; up = true; }
-    }));
-    if (up) {
-        renderCard(state.currentCard);
-        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
-    }
+function addCalledChip(strip, num) {
+    const el = document.createElement('div');
+    el.className = 'called-number-chip';
+    el.textContent = `${letterFor(num)}${num}`;
+    strip.appendChild(el);
+    strip.scrollLeft = strip.scrollWidth;
 }
 
 function addCalledNumber(num) {
     state.calledNumbers.push(num);
     const strip = document.getElementById('called-numbers-strip');
-    if (strip) {
-        const el = document.createElement('div');
-        el.className = 'called-number-chip';
-        el.textContent = num;
-        strip.appendChild(el);
-        strip.scrollLeft = strip.scrollWidth;
-    }
+    if (strip) addCalledChip(strip, num);
     const counter = document.getElementById('numbers-called');
     if (counter) counter.textContent = state.calledNumbers.length;
 }
 
 function updateLastNumber(num) {
     const el = document.getElementById('last-number');
-    if (el) el.textContent = num;
+    if (el) el.textContent = `${letterFor(num)}-${num}`;
 }
 
 async function claimBingo() {
     try {
-        const response = await fetch(`${API_BASE}/api/rooms/${state.roomId}/claim`, {
+        const response = await fetch(`${API_BASE}/api/session/${state.roomId}/claim`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ player_id: state.playerId, card_id: state.currentCard.id })
+            body: JSON.stringify({ player_id: state.playerId, card_id: state.currentCard.id }),
         });
         const data = await response.json();
         if (data.valid) {
@@ -384,20 +430,21 @@ async function claimBingo() {
 }
 
 function handleClaimResult(msg) {
-    if (msg.valid) {
-        const el = document.getElementById('winner-message');
-        if (el) el.textContent = msg.player_id === state.playerId ? 'You won!' : 'Another player won.';
-        showScreen('winner-screen');
+    if (!msg.valid) {
+        if (msg.player_id === state.playerId) alertUser(msg.message);
+        return;
     }
-}
-
-function addPlayerToList(p) {
-    const container = document.getElementById('players-container');
-    if (!container) return;
-    const el = document.createElement('div');
-    el.className = 'player-item';
-    el.innerHTML = `<div class="player-avatar">${p.name.charAt(0).toUpperCase()}</div><div>${p.name}</div>`;
-    container.appendChild(el);
+    const titleEl = document.getElementById('winner-title');
+    const msgEl = document.getElementById('winner-message');
+    if (msg.player_id === state.playerId) {
+        if (titleEl) titleEl.textContent = '🎊 BINGO! You won! 🎊';
+        if (msgEl) msgEl.textContent = `Payout: ${msg.payout} ETB has been added to your wallet.`;
+        refreshWallet();
+    } else {
+        if (titleEl) titleEl.textContent = '🎉 Round over';
+        if (msgEl) msgEl.textContent = 'Another player got Bingo first. Better luck in the next round!';
+    }
+    showScreen('winner-screen');
 }
 
 // Start App

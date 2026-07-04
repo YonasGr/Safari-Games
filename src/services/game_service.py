@@ -9,15 +9,64 @@ from secrets import SystemRandom
 secure_random = SystemRandom()
 
 
+#: Cartela numbers players can choose from when joining a round.
+CARTELA_MIN = 1
+CARTELA_MAX = 100
+
+
 class CardGenerator:
     """Generate bingo cards for different variants"""
-    
+
+    @staticmethod
+    def generate_cartela_card(cartela_number: int) -> List[List[Dict[str, Any]]]:
+        """
+        Generate a 75-ball bingo card (5x5 grid) for a specific cartela
+        number (1-100), Ethiopian-hall style: the layout is *deterministic*,
+        so cartela #42 always produces exactly the same 24 numbers arranged
+        the same way for every player, every game, forever. The center cell
+        holds the cartela number itself (instead of a plain "FREE" label)
+        and always counts as pre-marked, matching how physical cartelas work.
+
+        Columns: B(1-15), I(16-30), N(31-45), G(46-60), O(61-75)
+        """
+        if not (CARTELA_MIN <= cartela_number <= CARTELA_MAX):
+            raise ValueError(f"cartela_number must be between {CARTELA_MIN} and {CARTELA_MAX}")
+
+        # Deterministic RNG seeded purely by the cartela number - NOT the
+        # secure RNG, since we need the exact same output every time this
+        # number is chosen. Determinism here is a feature, not a fairness
+        # risk: the layout is fixed before the round starts and the actual
+        # ball draw (DrawEngine) is still cryptographically random.
+        rng = random.Random(f"cartela-{cartela_number}")
+
+        column_ranges = [
+            (1, 15),   # B
+            (16, 30),  # I
+            (31, 45),  # N
+            (46, 60),  # G
+            (61, 75),  # O
+        ]
+
+        card: List[List[Dict[str, Any]]] = [[None] * 5 for _ in range(5)]
+        for col in range(5):
+            min_val, max_val = column_ranges[col]
+            pool = list(range(min_val, max_val + 1))
+            rng.shuffle(pool)
+            values = pool[:5]
+            for row in range(5):
+                if row == 2 and col == 2:
+                    continue  # center handled below
+                card[row][col] = {"value": values[row], "marked": False, "free": False}
+
+        card[2][2] = {"value": cartela_number, "marked": True, "free": True}
+        return card
+
     @staticmethod
     def generate_75_ball_card() -> List[List[Dict[str, Any]]]:
         """
-        Generate a 75-ball bingo card (5x5 grid)
-        Columns: B(1-15), I(16-30), N(31-45), G(46-60), O(61-75)
-        Center is FREE
+        Generate a random (non-cartela) 75-ball bingo card. Kept for tests
+        and any non-stake casual mode; live global games use
+        `generate_cartela_card` instead so every player picks their number.
         """
         card = []
         column_ranges = [
@@ -117,8 +166,12 @@ class CardGenerator:
         return card
     
     @staticmethod
-    def generate_card(variant: str = "75") -> List[List[Dict[str, Any]]]:
-        """Generate card based on variant"""
+    def generate_card(variant: str = "75", cartela_number: Optional[int] = None) -> List[List[Dict[str, Any]]]:
+        """Generate card based on variant. Pass `cartela_number` for the
+        live global game (recommended) to get the deterministic, chosen
+        layout; omit it only for legacy/random-card testing."""
+        if cartela_number is not None:
+            return CardGenerator.generate_cartela_card(cartela_number)
         if variant == "90":
             return CardGenerator.generate_90_ball_card()
         else:
@@ -204,16 +257,25 @@ class PatternVerifier:
     @staticmethod
     def _verify_75_ball_pattern(card: List[List[Dict[str, Any]]], pattern_name: str) -> bool:
         """Verify 75-ball pattern"""
-        if pattern_name not in PatternVerifier.PATTERNS_75:
+        if pattern_name == "any_line":
+            # Default winning rule for the live global game: any full row,
+            # any full column, or either diagonal (through the center
+            # cartela-number cell) - whichever the player completes first.
+            combined = (
+                PatternVerifier.PATTERNS_75["horizontal_line"]
+                + PatternVerifier.PATTERNS_75["vertical_line"]
+                + PatternVerifier.PATTERNS_75["diagonal"]
+            )
+        elif pattern_name in PatternVerifier.PATTERNS_75:
+            combined = PatternVerifier.PATTERNS_75[pattern_name]
+        else:
             return False
-        
-        patterns = PatternVerifier.PATTERNS_75[pattern_name]
-        
+
         # Create marked mask from card
         marked_mask = [[1 if cell["marked"] else 0 for cell in row] for row in card]
-        
+
         # Check if any pattern matches
-        for pattern in patterns:
+        for pattern in combined:
             match = True
             for row in range(5):
                 for col in range(5):
@@ -224,7 +286,7 @@ class PatternVerifier:
                     break
             if match:
                 return True
-        
+
         return False
     
     @staticmethod

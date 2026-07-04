@@ -1,15 +1,29 @@
 """
-Room service - the business logic for creating rooms, joining, drawing
+Room service - the business logic for the live global Bingo session:
+finding/creating the single active round, letting players pick a cartela
+number (which both charges their stake and generates their card), drawing
 numbers, and verifying claims. Kept separate from the FastAPI routes so it
 can be unit-tested and reused (e.g. from the Telegram bot) without needing
 an HTTP request.
+
+Only ONE round is ever active at a time (state "waiting" or "running").
+Anyone who wants to join while a round is running has to wait for it to
+finish; `get_or_create_waiting_session` is how callers always find "the"
+current global game.
 """
 from datetime import datetime, timezone
-from typing import List, Optional, Tuple
+from typing import Optional, Tuple
 
+from src.core.config import settings
 from src.models.schemas import Card, Claim, GameRoom
 from src.repositories import CardRepository, ClaimRepository, DrawLogRepository, RoomRepository
 from src.services.game_service import CardGenerator, DrawEngine, PatternVerifier
+from src.services.wallet_service import InsufficientBalanceError, WalletService
+
+# Fraction of the collected stakes paid out to the winner; the remainder is
+# the house cut the admins keep (this is a gamble product, not a pooled
+# pot-only split). Easy to tune during testing.
+PAYOUT_RATIO = 0.8
 
 
 class RoomNotFoundError(Exception):
@@ -20,6 +34,10 @@ class InvalidStateError(Exception):
     pass
 
 
+class CartelaTakenError(Exception):
+    pass
+
+
 class RoomService:
     def __init__(
         self,
@@ -27,41 +45,51 @@ class RoomService:
         card_repo: Optional[CardRepository] = None,
         claim_repo: Optional[ClaimRepository] = None,
         draw_log_repo: Optional[DrawLogRepository] = None,
+        wallet_service: Optional[WalletService] = None,
     ):
         self.rooms = room_repo or RoomRepository()
         self.cards = card_repo or CardRepository()
         self.claims = claim_repo or ClaimRepository()
         self.draw_logs = draw_log_repo or DrawLogRepository()
+        self.wallets = wallet_service or WalletService()
 
-    async def create_room(
-        self,
-        host_id: str,
-        variant: str = "75",
-        cards_per_player: int = 1,
-        pattern: str = "horizontal_line",
-        auto_draw: bool = True,
-        draw_interval: int = 5,
-    ) -> GameRoom:
-        min_num, max_num = (1, 90) if variant == "90" else (1, 75)
-        draw_pool, seed = DrawEngine.initialize_draw_pool(min_num, max_num)
+    # ------------------------------------------------------------------
+    # Global session lookup / creation
+    # ------------------------------------------------------------------
 
+    async def _new_waiting_room(self) -> GameRoom:
+        draw_pool, seed = DrawEngine.initialize_draw_pool(1, 75)
         room = GameRoom(
-            host_id=host_id,
-            variant=variant,
-            number_range_min=min_num,
-            number_range_max=max_num,
-            cards_per_player=cards_per_player,
-            pattern={"id": pattern, "variant": variant},
-            state="lobby",
+            host_id=None,
+            variant="75",
+            number_range_min=1,
+            number_range_max=75,
+            cards_per_player=1,
+            pattern={"id": "any_line", "variant": "75"},
+            state="waiting",
             called_numbers=[],
             draw_pool=draw_pool,
             winners=[],
-            draw_interval=draw_interval,
-            auto_draw=auto_draw,
+            draw_interval=settings.default_draw_interval,
+            auto_draw=True,
+            stake_amount=settings.game_stake_amount,
+            prize_pool=0,
+            taken_cartelas=[],
+            min_players_to_start=settings.min_players_to_start,
+            countdown_seconds=settings.lobby_countdown_seconds,
         )
         await self.rooms.create(room)
         await self.draw_logs.create_for_room(room.id, seed)
         return room
+
+    async def get_or_create_waiting_session(self) -> GameRoom:
+        """Return the current global session players should see: the
+        active round if one is waiting/running, otherwise a brand new
+        waiting round."""
+        latest = await self.rooms.get_latest()
+        if latest and latest.state in ("waiting", "running"):
+            return latest
+        return await self._new_waiting_room()
 
     async def get_room(self, room_id: str) -> GameRoom:
         room = await self.rooms.get(room_id)
@@ -69,23 +97,64 @@ class RoomService:
             raise RoomNotFoundError(room_id)
         return room
 
-    async def join_room(self, room_id: str, player_id: str) -> Tuple[GameRoom, List[Card]]:
+    # ------------------------------------------------------------------
+    # Joining - picking a cartela number costs the stake
+    # ------------------------------------------------------------------
+
+    async def select_cartela(self, room_id: str, player_id: str, cartela_number: int) -> Tuple[GameRoom, Card]:
         room = await self.get_room(room_id)
-        if room.state != "lobby":
-            raise InvalidStateError("Room is not in lobby state")
+        if room.state != "waiting":
+            raise InvalidStateError("Round is not accepting new players right now")
+        if cartela_number in room.taken_cartelas:
+            raise CartelaTakenError(f"Cartela #{cartela_number} is already taken this round")
 
-        cards: List[Card] = []
-        for _ in range(room.cards_per_player):
-            grid = CardGenerator.generate_card(room.variant)
-            card = Card(room_id=room_id, owner_id=player_id, variant=room.variant, grid=grid)
-            await self.cards.create(card)
-            cards.append(card)
+        # Charge the stake first - if the player can't afford it, nothing
+        # else happens (raises InsufficientBalanceError to the caller).
+        await self.wallets.debit_for_stake(player_id, room.stake_amount, room_id)
 
-        return room, cards
+        grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number)
+        card = Card(
+            room_id=room_id,
+            owner_id=player_id,
+            variant=room.variant,
+            cartela_number=cartela_number,
+            grid=grid,
+        )
+        await self.cards.create(card)
+
+        taken = room.taken_cartelas + [cartela_number]
+        prize_pool = room.prize_pool + room.stake_amount
+        await self.rooms.update(room_id, {"taken_cartelas": taken, "prize_pool": prize_pool})
+        room.taken_cartelas = taken
+        room.prize_pool = prize_pool
+
+        return room, card
+
+    async def cancel_round(self, room_id: str) -> GameRoom:
+        """Not enough players joined during the countdown - refund every
+        stake collected so far and reset the round back to `waiting` with
+        an empty board so people can start picking cartelas again."""
+        room = await self.get_room(room_id)
+        cards = await self.cards.list_by_room(room_id)
+        for card in cards:
+            await self.wallets.refund_stake(card.owner_id, room.stake_amount, room_id)
+
+        await self.rooms.update(
+            room_id,
+            {"taken_cartelas": [], "prize_pool": 0, "state": "waiting"},
+        )
+        room.taken_cartelas = []
+        room.prize_pool = 0
+        room.state = "waiting"
+        return room
+
+    # ------------------------------------------------------------------
+    # Running the round
+    # ------------------------------------------------------------------
 
     async def start_game(self, room_id: str) -> GameRoom:
         room = await self.get_room(room_id)
-        if room.state != "lobby":
+        if room.state != "waiting":
             raise InvalidStateError("Game already started")
         await self.rooms.update(room_id, {"state": "running"})
         room.state = "running"
@@ -111,13 +180,14 @@ class RoomService:
 
         return number, len(called_numbers)
 
-    async def claim_bingo(self, room_id: str, player_id: str, card_id: str) -> Tuple[bool, str, Claim]:
+    async def claim_bingo(self, room_id: str, player_id: str, card_id: str) -> Tuple[bool, str, Claim, int]:
+        """Returns (is_valid, message, claim, payout_amount)."""
         room = await self.get_room(room_id)
         card = await self.cards.get(card_id)
         if not card:
             raise RoomNotFoundError(f"Card {card_id} not found")
 
-        pattern_name = room.pattern.get("id", "horizontal_line")
+        pattern_name = room.pattern.get("id", "any_line")
         is_valid, message = PatternVerifier.verify_claim(
             card.grid, room.called_numbers, pattern_name, room.variant
         )
@@ -133,14 +203,23 @@ class RoomService:
         )
         await self.claims.create(claim)
 
+        payout = 0
         if is_valid:
+            payout = round(room.prize_pool * PAYOUT_RATIO)
             winners = room.winners + [
-                {"player_id": player_id, "card_id": card_id, "timestamp": datetime.now(timezone.utc).isoformat()}
+                {
+                    "player_id": player_id,
+                    "card_id": card_id,
+                    "cartela_number": card.cartela_number,
+                    "payout": payout,
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                }
             ]
             await self.rooms.update(room_id, {"winners": winners, "state": "finished"})
+            await self.wallets.credit_payout(player_id, payout, room_id)
 
             draw_log = await self.draw_logs.get_by_room(room_id)
             if draw_log:
                 await self.draw_logs.finalize(draw_log.id)
 
-        return is_valid, message, claim
+        return is_valid, message, claim, payout

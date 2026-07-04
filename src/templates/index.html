@@ -15,29 +15,35 @@
             <p>Loading Ethio Bingo...</p>
         </div>
 
-        <!-- Lobby Screen -->
+        <!-- Lobby / Cartela Picker Screen -->
         <div id="lobby-screen" class="screen">
             <header>
                 <h1>🎉 Ethio Bingo</h1>
-                <p class="subtitle">Ready to play?</p>
+                <p class="subtitle">The live global round - everyone plays together!</p>
             </header>
-            
+
             <div class="container">
-                <div class="room-info" id="room-info" style="display: none;">
-                    <h3>Room: <span id="room-code"></span></h3>
-                    <p>Variant: <span id="room-variant"></span></p>
-                    <p>Pattern: <span id="room-pattern"></span></p>
+                <div class="wallet-bar">
+                    <span>💰 Balance: <strong id="wallet-balance">-</strong> ETB</span>
+                    <span>🎯 Entry: <strong id="stake-amount">-</strong> ETB</span>
+                </div>
+
+                <div id="lobby-waiting" class="lobby-panel">
+                    <h3>Pick your cartela number</h3>
+                    <p class="hint">This is your board's fixed layout AND your center free space - choose wisely, it's yours every time you play it!</p>
+                    <div id="cartela-grid" class="cartela-grid"></div>
+                    <p class="hint" id="lobby-status">Waiting for players to join...</p>
+                </div>
+
+                <div id="lobby-spectate" class="lobby-panel" style="display:none;">
+                    <h3>🔴 A round is already in progress</h3>
+                    <p>Please wait for it to finish - you'll be able to pick a cartela for the next round automatically.</p>
+                    <div id="spectate-called-strip" class="called-numbers-strip"></div>
                 </div>
 
                 <div class="players-list" id="players-list">
-                    <h3>Players</h3>
+                    <h3>Players in this round (<span id="player-count">0</span>)</h3>
                     <div id="players-container"></div>
-                </div>
-
-                <div class="actions">
-                    <button id="btn-create" class="btn btn-primary">Create Room</button>
-                    <button id="btn-quick-play" class="btn btn-secondary">Quick Play</button>
-                    <button id="btn-start" class="btn btn-success" style="display: none;">Start Game</button>
                 </div>
             </div>
         </div>
@@ -51,11 +57,13 @@
                 </div>
                 <div class="game-stats">
                     <div>Numbers: <span id="numbers-called">0</span></div>
-                    <div>Pattern: <span id="current-pattern">Line</span></div>
+                    <div>Cartela: #<span id="my-cartela-number">-</span></div>
                 </div>
             </header>
 
             <div class="called-numbers-strip" id="called-numbers-strip"></div>
+
+            <p class="hint center-hint">Tap the numbers on YOUR card as they're called - the bot won't mark them for you!</p>
 
             <div class="card-container" id="card-container">
                 <!-- Bingo card will be rendered here -->
@@ -69,9 +77,9 @@
         <!-- Winner Screen -->
         <div id="winner-screen" class="screen">
             <div class="winner-content">
-                <h1>🎊 BINGO! 🎊</h1>
+                <h1 id="winner-title">🎊 BINGO! 🎊</h1>
                 <p class="winner-message" id="winner-message"></p>
-                <button id="btn-new-game" class="btn btn-primary">New Game</button>
+                <button id="btn-new-game" class="btn btn-primary">Back to Lobby</button>
             </div>
         </div>
     </div>

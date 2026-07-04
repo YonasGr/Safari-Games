@@ -34,3 +34,17 @@ class PlayerRepository(BaseRepository):
 
     async def touch(self, player_id: str) -> None:
         await self.collection.document(player_id).update({"updated_at": utcnow()})
+
+    async def update(self, player_id: str, fields: dict) -> None:
+        fields = {**fields, "updated_at": utcnow()}
+        await self.collection.document(player_id).update(fields)
+
+    async def set_contact(self, player_id: str, phone_number: str) -> None:
+        await self.update(
+            player_id, {"phone_number": phone_number, "registration_state": "pending_name"}
+        )
+
+    async def set_payment_name(self, player_id: str, payment_name: str) -> None:
+        await self.update(
+            player_id, {"payment_name": payment_name, "registration_state": "complete"}
+        )

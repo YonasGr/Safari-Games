@@ -9,6 +9,8 @@ from .claim_repository import ClaimRepository
 from .draw_log_repository import DrawLogRepository
 from .player_repository import PlayerRepository
 from .room_repository import RoomRepository
+from .transaction_repository import TransactionRepository
+from .wallet_repository import WalletRepository
 
 __all__ = [
     "PlayerRepository",
@@ -16,4 +18,6 @@ __all__ = [
     "CardRepository",
     "ClaimRepository",
     "DrawLogRepository",
+    "WalletRepository",
+    "TransactionRepository",
 ]
