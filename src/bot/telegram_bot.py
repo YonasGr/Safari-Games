@@ -14,9 +14,11 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
+    MenuButtonWebApp,
     ReplyKeyboardMarkup,
     ReplyKeyboardRemove,
     Update,
+    WebAppInfo,
 )
 from telegram.ext import (
     Application,
@@ -351,7 +353,9 @@ class EthioBingoBot:
             )
             return
 
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Open Ethio Bingo", url=self._game_url())]])
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("🎮 Open Ethio Bingo", web_app=WebAppInfo(url=self._game_url()))
+        ]])
         await message.reply_text(
             "🎮 Tap below to open the game. If a round is already running, you'll see it live and can "
             "join the next one; otherwise pick your cartela number to join now!",
@@ -486,6 +490,16 @@ Good luck! 🍀
         offset = None
 
         try:
+            # Make the persistent Menu Button (bottom-left icon) open the
+            # real Mini App WebView too, not just the /play button.
+            if settings.public_base_url:
+                try:
+                    await self.app.bot.set_chat_menu_button(
+                        menu_button=MenuButtonWebApp(text="Play", web_app=WebAppInfo(url=self._game_url()))
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Failed to set chat menu button")
+
             # Ensure getUpdates can be used even if a webhook was configured before.
             await self.app.bot.delete_webhook(drop_pending_updates=False)
 
