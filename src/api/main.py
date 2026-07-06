@@ -1,5 +1,5 @@
 """
-FastAPI application for Ethio Bingo.
+FastAPI application for Safari Bingo.
 
 Serves the REST API, WebSocket real-time updates, and the Telegram Mini
 App frontend. All persistence goes through `RoomService` / `WalletService`,
@@ -97,12 +97,12 @@ def get_wallet_service() -> WalletService:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_firebase()
-    logger.info("Ethio Bingo API starting up")
+    logger.info("Safari Bingo API starting up")
     yield
-    logger.info("Ethio Bingo API shutting down")
+    logger.info("Safari Bingo API shutting down")
 
 
-app = FastAPI(title="Ethio Bingo API", version="3.0.0", lifespan=lifespan)
+app = FastAPI(title="Safari Bingo API", version="3.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -118,7 +118,7 @@ templates = Jinja2Templates(directory="src/templates")
 
 @app.get("/")
 async def root():
-    return {"message": "Ethio Bingo API", "version": "3.0.0"}
+    return {"message": "Safari Bingo API", "version": "3.0.0"}
 
 
 @app.get("/health")

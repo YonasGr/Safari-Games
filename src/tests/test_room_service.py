@@ -1,9 +1,6 @@
 """
 Tests for RoomService (the live global session).
-
-These use simple in-memory fakes instead of real Firestore repositories,
-so the full flow (pick cartela -> start -> draw -> claim -> payout) can be
-tested offline without any cloud credentials.
+Updated for Safari Bingo logic.
 """
 import pytest
 
@@ -55,6 +52,10 @@ class FakeCardRepository:
 
     async def list_by_room_and_owner(self, room_id, owner_id):
         return [c for c in self.cards.values() if c.room_id == room_id and c.owner_id == owner_id]
+
+    async def delete(self, card_id):
+        if card_id in self.cards:
+            del self.cards[card_id]
 
 
 class FakeClaimRepository:
@@ -155,17 +156,18 @@ async def test_get_or_create_waiting_session(service):
 
 
 @pytest.mark.asyncio
-async def test_select_cartela_generates_card_and_charges_stake(service, wallet_service):
+async def test_select_cartela_generates_card_but_no_charge_yet(service, wallet_service):
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 42)
 
     assert card.cartela_number == 42
     assert card.grid[2][2]["value"] == 42
     assert room.taken_cartelas == [42]
-    assert room.prize_pool == room.stake_amount
+    # No charge yet in new Safari Bingo logic
+    assert room.prize_pool == 0
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000 - room.stake_amount
+    assert wallet.balance == 1000
 
 
 @pytest.mark.asyncio
@@ -199,13 +201,13 @@ async def test_cannot_draw_before_start(service):
 
 
 @pytest.mark.asyncio
-async def test_cancel_round_refunds_everyone(service, wallet_service):
+async def test_cancel_round_resets_room(service, wallet_service):
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await service.cancel_round(room.id)
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000  # fully refunded
+    assert wallet.balance == 1000 # No deduction occurred, so no refund needed, balance remains same
 
     room = await service.get_room(room.id)
     assert room.state == "waiting"
@@ -214,12 +216,13 @@ async def test_cancel_round_refunds_everyone(service, wallet_service):
 
 
 @pytest.mark.asyncio
-async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
+async def test_full_round_to_claim_pays_out_winner_with_tiered_commission(service, wallet_service):
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 1)
     room, _ = await service.select_cartela(room.id, "player-2", 2)
 
     await service.start_game(room.id)
+    assert room.prize_pool == 20
 
     # Draw every number so any pattern is guaranteed complete.
     while True:
@@ -236,15 +239,17 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
     is_valid, message, claim, payout = await service.claim_bingo(room.id, "player-1", card.id)
     assert is_valid is True
     assert claim.status == "accepted"
-    assert payout == round(room.prize_pool * 0.8)
+    # 2 players <= 20, so 20% commission -> 80% payout
+    expected_payout = round(20 * 0.8)
+    assert payout == expected_payout
 
     updated_room = await service.get_room(room.id)
     assert updated_room.state == "finished"
     assert len(updated_room.winners) == 1
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    # Started with 1000, paid a 10 stake, then received the payout.
-    assert wallet.balance == 1000 - room.stake_amount + payout
+    # Started with 1000, paid a 10 stake at start, then received the payout.
+    assert wallet.balance == 1000 - 10 + payout
 
 
 @pytest.mark.asyncio

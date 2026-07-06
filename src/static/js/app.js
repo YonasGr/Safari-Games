@@ -1,4 +1,4 @@
-// Ethio Bingo - Main Application JavaScript
+// Safari Bingo - Main Application JavaScript
 
 // Error Handling
 window.onerror = function(msg, url, lineNo, columnNo, error) {
@@ -113,7 +113,7 @@ async function init() {
     } catch (error) {
         console.error('Init error:', error);
         showScreen('lobby-screen');
-        alertUser('Welcome to Ethio Bingo!');
+        alertUser('Welcome to Safari Bingo!');
     }
 }
 

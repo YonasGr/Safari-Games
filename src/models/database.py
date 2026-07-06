@@ -1,5 +1,5 @@
 """
-Database Models for Ethio Bingo
+Database Models for Safari Bingo
 """
 from sqlalchemy import Column, String, Integer, Boolean, DateTime, JSON, ForeignKey, Float
 from sqlalchemy.ext.declarative import declarative_base

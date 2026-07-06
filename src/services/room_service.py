@@ -1,29 +1,14 @@
 """
-Room service - the business logic for the live global Bingo session:
-finding/creating the single active round, letting players pick a cartela
-number (which both charges their stake and generates their card), drawing
-numbers, and verifying claims. Kept separate from the FastAPI routes so it
-can be unit-tested and reused (e.g. from the Telegram bot) without needing
-an HTTP request.
-
-Only ONE round is ever active at a time (state "waiting" or "running").
-Anyone who wants to join while a round is running has to wait for it to
-finish; `get_or_create_waiting_session` is how callers always find "the"
-current global game.
+Room service - the business logic for the live global Safari Bingo session.
 """
 from datetime import datetime, timezone
-from typing import Optional, Tuple
+from typing import Optional, Tuple, List
 
 from src.core.config import settings
 from src.models.schemas import Card, Claim, GameRoom
 from src.repositories import CardRepository, ClaimRepository, DrawLogRepository, RoomRepository
 from src.services.game_service import CardGenerator, DrawEngine, PatternVerifier
 from src.services.wallet_service import InsufficientBalanceError, WalletService
-
-# Fraction of the collected stakes paid out to the winner; the remainder is
-# the house cut the admins keep (this is a gamble product, not a pooled
-# pot-only split). Easy to tune during testing.
-PAYOUT_RATIO = 0.8
 
 
 class RoomNotFoundError(Exception):
@@ -52,6 +37,19 @@ class RoomService:
         self.claims = claim_repo or ClaimRepository()
         self.draw_logs = draw_log_repo or DrawLogRepository()
         self.wallets = wallet_service or WalletService()
+
+    def get_payout_ratio(self, player_count: int) -> float:
+        """
+        <= 20 players: 20% commission (80% payout)
+        21-40 players: 25% commission (75% payout)
+        > 40 players: 30% commission (70% payout)
+        """
+        if player_count <= 20:
+            return 0.80
+        elif player_count <= 40:
+            return 0.75
+        else:
+            return 0.70
 
     # ------------------------------------------------------------------
     # Global session lookup / creation
@@ -83,9 +81,6 @@ class RoomService:
         return room
 
     async def get_or_create_waiting_session(self) -> GameRoom:
-        """Return the current global session players should see: the
-        active round if one is waiting/running, otherwise a brand new
-        waiting round."""
         latest = await self.rooms.get_latest()
         if latest and latest.state in ("waiting", "running"):
             return latest
@@ -98,7 +93,7 @@ class RoomService:
         return room
 
     # ------------------------------------------------------------------
-    # Joining - picking a cartela number costs the stake
+    # Joining - picking a cartela number
     # ------------------------------------------------------------------
 
     async def select_cartela(self, room_id: str, player_id: str, cartela_number: int) -> Tuple[GameRoom, Card]:
@@ -108,9 +103,10 @@ class RoomService:
         if cartela_number in room.taken_cartelas:
             raise CartelaTakenError(f"Cartela #{cartela_number} is already taken this round")
 
-        # Charge the stake first - if the player can't afford it, nothing
-        # else happens (raises InsufficientBalanceError to the caller).
-        await self.wallets.debit_for_stake(player_id, room.stake_amount, room_id)
+        # In Safari Bingo, we check balance but don't deduct until game starts
+        wallet = await self.wallets.get_or_create_wallet(player_id)
+        if (wallet.balance + wallet.bonus_balance) < room.stake_amount:
+            raise InsufficientBalanceError("Insufficient funds to join")
 
         grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number)
         card = Card(
@@ -123,29 +119,19 @@ class RoomService:
         await self.cards.create(card)
 
         taken = room.taken_cartelas + [cartela_number]
-        prize_pool = room.prize_pool + room.stake_amount
-        await self.rooms.update(room_id, {"taken_cartelas": taken, "prize_pool": prize_pool})
+        # Prize pool remains 0 until start_game
+        await self.rooms.update(room_id, {"taken_cartelas": taken})
         room.taken_cartelas = taken
-        room.prize_pool = prize_pool
 
         return room, card
 
     async def cancel_round(self, room_id: str) -> GameRoom:
-        """Not enough players joined during the countdown - refund every
-        stake collected so far and reset the round back to `waiting` with
-        an empty board so people can start picking cartelas again."""
-        room = await self.get_room(room_id)
-        cards = await self.cards.list_by_room(room_id)
-        for card in cards:
-            await self.wallets.refund_stake(card.owner_id, room.stake_amount, room_id)
-
+        """Resets the room. Since stakes weren't deducted, no refunds needed."""
         await self.rooms.update(
             room_id,
             {"taken_cartelas": [], "prize_pool": 0, "state": "waiting"},
         )
-        room.taken_cartelas = []
-        room.prize_pool = 0
-        room.state = "waiting"
+        room = await self.get_room(room_id)
         return room
 
     # ------------------------------------------------------------------
@@ -156,12 +142,39 @@ class RoomService:
         room = await self.get_room(room_id)
         if room.state != "waiting":
             raise InvalidStateError("Game already started")
-        await self.rooms.update(room_id, {"state": "running"})
+
+        cards = await self.cards.list_by_room(room_id)
+        prize_pool = 0
+        valid_taken = []
+
+        for card in cards:
+            try:
+                await self.wallets.debit_for_stake(card.owner_id, room.stake_amount, room_id)
+                prize_pool += room.stake_amount
+                valid_taken.append(card.cartela_number)
+            except InsufficientBalanceError:
+                # Remove card if they can no longer afford it at start time
+                await self.cards.delete(card.id)
+
+        if not valid_taken:
+            # Revert to waiting if no one could pay
+            await self.rooms.update(room_id, {"state": "waiting", "taken_cartelas": [], "prize_pool": 0})
+            room.state = "waiting"
+            room.taken_cartelas = []
+            room.prize_pool = 0
+            return room
+
+        await self.rooms.update(room_id, {
+            "state": "running",
+            "prize_pool": prize_pool,
+            "taken_cartelas": valid_taken
+        })
         room.state = "running"
+        room.prize_pool = prize_pool
+        room.taken_cartelas = valid_taken
         return room
 
     async def draw_number(self, room_id: str) -> Tuple[Optional[int], int]:
-        """Draw the next number for a room. Returns (number, sequence)."""
         room = await self.get_room(room_id)
         if room.state != "running":
             raise InvalidStateError("Game not running")
@@ -181,7 +194,6 @@ class RoomService:
         return number, len(called_numbers)
 
     async def claim_bingo(self, room_id: str, player_id: str, card_id: str) -> Tuple[bool, str, Claim, int]:
-        """Returns (is_valid, message, claim, payout_amount)."""
         room = await self.get_room(room_id)
         card = await self.cards.get(card_id)
         if not card:
@@ -205,7 +217,10 @@ class RoomService:
 
         payout = 0
         if is_valid:
-            payout = round(room.prize_pool * PAYOUT_RATIO)
+            # Use Tiered Commission for Payout
+            ratio = self.get_payout_ratio(len(room.taken_cartelas))
+            payout = round(room.prize_pool * ratio)
+
             winners = room.winners + [
                 {
                     "player_id": player_id,

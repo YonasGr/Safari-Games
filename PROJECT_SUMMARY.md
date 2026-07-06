@@ -1,7 +1,7 @@
-# 🎉 Ethio Bingo - Project Summary
+# 🎉 Safari Bingo - Project Summary
 
 ## Overview
-Ethio Bingo is a multiplayer Bingo game delivered as a Telegram Mini App.
+Safari Bingo is a multiplayer Bingo game delivered as a Telegram Mini App.
 It supports both 75-ball and 90-ball variants with real-time gameplay,
 server-verified claims, and an auditable RNG. All persistent state lives
 in Cloud Firestore, so there is no database server to install, patch, or

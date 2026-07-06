@@ -1,12 +1,12 @@
 #!/bin/bash
-# Quick Start Script for Ethio Bingo
+# Quick Start Script for Safari Bingo
 # Sets up a local Python environment. Persistence is Cloud Firestore, so
 # there is no local database or cache to install - you just need a
 # Firebase project and service-account key (see README.md).
 
 set -e
 
-echo "🎉 Ethio Bingo - Quick Start Setup"
+echo "🎉 Safari Bingo - Quick Start Setup"
 echo "==================================="
 echo ""
 

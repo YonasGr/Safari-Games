@@ -1,4 +1,4 @@
-# 🎉 Ethio Bingo
+# 🎉 Safari Bingo
 
 A real-time multiplayer Bingo game built as a **Telegram Mini App**, with
 75-ball and 90-ball variants, server-verified claims, and an auditable

@@ -1,4 +1,4 @@
-# API Reference - Ethio Bingo
+# API Reference - Safari Bingo
 
 ## Base URL
 

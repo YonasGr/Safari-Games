@@ -1,6 +1,6 @@
-# Contributing to Ethio Bingo
+# Contributing to Safari Bingo
 
-Thank you for your interest in contributing to Ethio Bingo! This document provides guidelines for contributing to the project.
+Thank you for your interest in contributing to Safari Bingo! This document provides guidelines for contributing to the project.
 
 ## Code of Conduct
 

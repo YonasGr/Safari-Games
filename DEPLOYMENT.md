@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Ethio Bingo has no local database to run - all game state lives in Cloud
+Safari Bingo has no local database to run - all game state lives in Cloud
 Firestore, a fully-managed service. Deploying the app is therefore just
 "run the Python process somewhere with the right environment variables."
 This guide covers the Firebase setup (once) and three common hosting
