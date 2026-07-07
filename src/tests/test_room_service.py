@@ -13,6 +13,7 @@ from src.services.room_service import (
     InvalidStateError,
     RoomNotFoundError,
     RoomService,
+    TooManyCartelasError,
 )
 from src.services.wallet_service import InsufficientBalanceError, WalletService
 
@@ -336,6 +337,96 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
 
 
 @pytest.mark.asyncio
+async def test_claim_bingo_works_without_any_client_side_marking(service, wallet_service):
+    """Reproduces the exact reported production bug: the real Mini App
+    never sends marked-cell state back to the server - it only ever calls
+    /claim with the card id. So claim_bingo must determine a win purely
+    from room.called_numbers vs. the card's fixed layout, NOT from
+    whatever 'marked' flags happen to be sitting in storage (which, in
+    production, are never touched again after the card is created)."""
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    # Draw until the whole pool is exhausted - guarantees at least one
+    # full pattern is complete. Deliberately do NOT touch card.grid at
+    # all - this is exactly what the real API does (client-side marking
+    # is purely cosmetic and is never persisted back to the server).
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    is_valid, message, claim, payout = await service.claim_bingo(room.id, "player-1", card.id)
+    assert is_valid is True, message
+    assert payout > 0
+
+
+
+@pytest.mark.asyncio
+async def test_player_can_hold_up_to_two_cartelas(service, wallet_service):
+    room = await service.get_or_create_waiting_session()
+    assert room.cards_per_player == 2
+
+    room, card1 = await service.select_cartela(room.id, "player-1", 1)
+    room, card2 = await service.select_cartela(room.id, "player-1", 2)
+    assert card1.owner_id == card2.owner_id == "player-1"
+    assert room.taken_cartelas == [1, 2]
+
+    with pytest.raises(TooManyCartelasError):
+        await service.select_cartela(room.id, "player-1", 3)
+
+
+@pytest.mark.asyncio
+async def test_second_cartela_requires_a_second_stake_worth_of_balance():
+    poor_wallets = WalletService(
+        wallet_repo=FakeWalletRepository(starting_balance=15),  # covers 1 stake (10) but not 2
+        transaction_repo=FakeTransactionRepository(),
+        settings_repo=FakeSettingsRepository(),
+    )
+    service = RoomService(
+        room_repo=FakeRoomRepository(),
+        card_repo=FakeCardRepository(),
+        claim_repo=FakeClaimRepository(),
+        draw_log_repo=FakeDrawLogRepository(),
+        wallet_service=poor_wallets,
+        settings_repo=FakeSettingsRepository(),
+    )
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    with pytest.raises(InsufficientBalanceError):
+        await service.select_cartela(room.id, "player-1", 2)
+
+
+@pytest.mark.asyncio
+async def test_release_one_of_two_cartelas_keeps_the_other(service):
+    room = await service.get_or_create_waiting_session()
+    room, card1 = await service.select_cartela(room.id, "player-1", 1)
+    room, card2 = await service.select_cartela(room.id, "player-1", 2)
+
+    room = await service.release_cartela(room.id, "player-1", card_id=card1.id)
+    assert room.taken_cartelas == [2]
+    remaining = await service.cards.list_by_room_and_owner(room.id, "player-1")
+    assert len(remaining) == 1
+    assert remaining[0].id == card2.id
+
+
+@pytest.mark.asyncio
+async def test_both_cartelas_get_charged_at_round_start(service, wallet_service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    await service.select_cartela(room.id, "player-1", 2)
+
+    started_room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+    assert started_room.prize_pool == started_room.stake_amount * 2
+
+    wallet = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet.balance == 1000 - started_room.stake_amount * 2
+
+
+@pytest.mark.asyncio
 async def test_claim_missing_card_raises(service):
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
@@ -381,6 +472,10 @@ async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
     room = await service.get_room(room.id)
     assert room.state == "waiting"
     assert room.countdown_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
     """First-time bonus credit should be used up before real money - and a
     win on a bonus-funded card pays out to bonus_balance (playable, not
     withdrawable), never to the real balance."""
@@ -403,10 +498,6 @@ async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
         number, _ = await service.draw_number(room.id)
         if number is None:
             break
-    for row in card.grid:
-        for cell in row:
-            if not cell.get("free"):
-                cell["marked"] = True
 
     is_valid, _, _, payout = await service.claim_bingo(room.id, "player-1", card.id)
     assert is_valid is True

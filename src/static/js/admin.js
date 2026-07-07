@@ -31,7 +31,7 @@ async function login(telegramId) {
   const me = await api("/api/admin/me");
   if (!me.is_admin) throw new Error("This Telegram ID is not registered as an admin.");
   state.isSuperAdmin = me.is_super_admin;
-  localStorage.setItem("safric_bingo_admin_id", telegramId);
+  localStorage.setItem("ethio_bingo_admin_id", telegramId);
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("admin-shell").classList.remove("hidden");
   document.getElementById("role-badge").textContent = state.isSuperAdmin ? "Super Admin" : "Admin";
@@ -40,7 +40,7 @@ async function login(telegramId) {
 }
 
 function logout() {
-  localStorage.removeItem("safric_bingo_admin_id");
+  localStorage.removeItem("ethio_bingo_admin_id");
   location.reload();
 }
 
@@ -238,7 +238,7 @@ document.addEventListener("click", async (e) => {
 async function main() {
   wireTabs();
   const tgUser = tg?.initDataUnsafe?.user;
-  const savedId = localStorage.getItem("safric_bingo_admin_id");
+  const savedId = localStorage.getItem("ethio_bingo_admin_id");
   const prefill = (tgUser && String(tgUser.id)) || savedId || "";
   document.getElementById("login-telegram-id").value = prefill;
 

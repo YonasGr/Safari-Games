@@ -39,6 +39,10 @@ class CartelaTakenError(Exception):
     pass
 
 
+class TooManyCartelasError(Exception):
+    pass
+
+
 class RoomService:
     def __init__(
         self,
@@ -74,7 +78,7 @@ class RoomService:
             variant="75",
             number_range_min=1,
             number_range_max=75,
-            cards_per_player=1,
+            cards_per_player=2,  # players may optionally play up to 2 cartelas each
             pattern={"id": "any_line", "variant": "75"},
             state="waiting",
             called_numbers=[],
@@ -123,12 +127,21 @@ class RoomService:
         if cartela_number in room.taken_cartelas:
             raise CartelaTakenError(f"Cartela #{cartela_number} is already taken this round")
 
+        existing = await self.cards.list_by_room_and_owner(room_id, player_id)
+        if len(existing) >= room.cards_per_player:
+            raise TooManyCartelasError(
+                f"You can play with at most {room.cards_per_player} cartela(s) per round"
+            )
+
         # Soft balance check so players can't reserve a card they clearly
         # can't afford - the real charge still happens at round start.
+        # Each extra cartela costs its own stake, so a player about to hold
+        # N cartelas needs N stakes covered in total.
         wallet = await self.wallets.get_or_create_wallet(player_id)
-        if wallet.balance + wallet.bonus_balance < room.stake_amount:
+        required = room.stake_amount * (len(existing) + 1)
+        if wallet.balance + wallet.bonus_balance < required:
             raise InsufficientBalanceError(
-                f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {room.stake_amount}"
+                f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
             )
 
         grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number)
@@ -152,14 +165,18 @@ class RoomService:
 
         return room, card
 
-    async def release_cartela(self, room_id: str, player_id: str) -> GameRoom:
+    async def release_cartela(self, room_id: str, player_id: str, card_id: Optional[str] = None) -> GameRoom:
         """Lets a player change their mind before the round starts - drops
-        their reservation with no financial consequence since nothing was
-        ever charged."""
+        their reservation(s) with no financial consequence since nothing
+        was ever charged. If `card_id` is given, only that one cartela is
+        released (useful when a player holds 2 and wants to swap just
+        one); otherwise every cartela they hold this round is released."""
         room = await self.get_room(room_id)
         if room.state != "waiting":
             raise InvalidStateError("Round already started")
         cards = await self.cards.list_by_room_and_owner(room_id, player_id)
+        if card_id:
+            cards = [c for c in cards if c.id == card_id]
         for card in cards:
             await self.cards.delete(card.id)
             if card.cartela_number in room.taken_cartelas:

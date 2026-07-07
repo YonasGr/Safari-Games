@@ -1,4 +1,4 @@
-# API Reference - Safric Bingo
+# API Reference - Ethio Bingo
 
 ## Base URL
 
@@ -432,4 +432,4 @@ const claimResponse = await fetch(
 
 For API issues or questions:
 - GitHub Issues: https://github.com/YonasGr/bingo/issues
-- Documentation: See SAFRIC_BINGO_GUIDE.md
+- Documentation: See ETHIO_BINGO_GUIDE.md

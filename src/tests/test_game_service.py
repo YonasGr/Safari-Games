@@ -166,12 +166,16 @@ class TestPatternVerifier:
         )
         assert is_valid is True
     
-    def test_verify_claim_invalid_number(self):
-        """Test claim with unmarked number"""
+    def test_verify_claim_ignores_client_marked_flag(self):
+        """The server derives marks from called_numbers, not from
+        whatever 'marked' flags happen to be on the card - so a claim
+        with fabricated/stale marks for numbers that were never actually
+        called must still be rejected as no valid pattern."""
         card = []
-        called_numbers = [1, 2, 3]
-        
-        # Create a card with numbers marked that weren't called
+        called_numbers = [1, 2, 3]  # only 3 of row 0's 5 numbers were called
+
+        # Row 0 is flagged "marked" client-side even though 4 and 5 were
+        # never called - this must NOT be treated as a valid line.
         for row in range(5):
             card_row = []
             for col in range(5):
@@ -183,12 +187,37 @@ class TestPatternVerifier:
                     cell = {"value": value, "marked": marked, "free": False}
                 card_row.append(cell)
             card.append(card_row)
-        
+
         is_valid, message = PatternVerifier.verify_claim(
             card, called_numbers, "horizontal_line", "75"
         )
         assert is_valid is False
-        assert "not called" in message
+        assert "no winning pattern" in message.lower()
+
+    def test_verify_claim_valid_even_without_client_marked_flags(self):
+        """The flip side of the fix: a card whose stored 'marked' flags are
+        all False must still be accepted as a valid win if every number in
+        a line has actually been called - this was the core bug (server
+        rejected real wins because it trusted stale/never-updated marked
+        flags instead of the authoritative called_numbers list)."""
+        card = []
+        called_numbers = [1, 2, 3, 4, 5]  # exactly row 0
+
+        for row in range(5):
+            card_row = []
+            for col in range(5):
+                if row == 2 and col == 2:
+                    cell = {"value": None, "marked": True, "free": True}
+                else:
+                    value = row * 5 + col + 1
+                    cell = {"value": value, "marked": False, "free": False}  # never marked!
+                card_row.append(cell)
+            card.append(card_row)
+
+        is_valid, message = PatternVerifier.verify_claim(
+            card, called_numbers, "horizontal_line", "75"
+        )
+        assert is_valid is True
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """
-FastAPI application for Safric Bingo.
+FastAPI application for Ethio Bingo.
 
 Serves the REST API, WebSocket real-time updates, and the Telegram Mini
 App frontend. All persistence goes through the service layer
@@ -35,6 +35,7 @@ from src.services import (
     InvalidStateError,
     RoomNotFoundError,
     RoomService,
+    TooManyCartelasError,
     WalletService,
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
@@ -131,9 +132,9 @@ async def lifespan(app: FastAPI):
         await resume_active_room_if_needed()
     except Exception:  # noqa: BLE001
         logger.exception("Failed to resume the active room after restart")
-    logger.info("Safric Bingo API starting up")
+    logger.info("Ethio Bingo API starting up")
     yield
-    logger.info("Safric Bingo API shutting down")
+    logger.info("Ethio Bingo API shutting down")
 
 
 async def resume_active_room_if_needed():
@@ -166,7 +167,7 @@ async def resume_active_room_if_needed():
             asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
 
 
-app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="Ethio Bingo API", version="4.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -231,7 +232,7 @@ def _save_screenshot(data_url: str) -> str:
 
 @app.get("/")
 async def root():
-    return {"message": "Safric Bingo API", "version": "4.0.0"}
+    return {"message": "Ethio Bingo API", "version": "4.0.0"}
 
 
 @app.get("/health")
@@ -266,6 +267,7 @@ def _room_summary(room, players=None) -> dict:
         "min_players_to_start": room.min_players_to_start,
         "countdown_seconds": room.countdown_seconds,
         "draw_interval": room.draw_interval,
+        "cards_per_player": room.cards_per_player,
         "players": players or [],
     }
 
@@ -321,6 +323,20 @@ async def get_my_card(room_id: str, player_id: str):
     return {"card": {"id": card.id, "grid": card.grid, "variant": card.variant, "cartela_number": card.cartela_number}}
 
 
+@app.get("/api/session/{room_id}/my-cards")
+async def get_my_cards(room_id: str, player_id: str):
+    """Returns ALL cartelas this player holds in the round (up to
+    `cards_per_player`, currently 2) - players may optionally play two
+    cartelas at once."""
+    cards = await get_room_service().cards.list_by_room_and_owner(room_id, player_id)
+    return {
+        "cards": [
+            {"id": c.id, "grid": c.grid, "variant": c.variant, "cartela_number": c.cartela_number}
+            for c in cards
+        ]
+    }
+
+
 @app.post("/api/session/{room_id}/select-cartela")
 async def select_cartela(room_id: str, payload: dict = Body(...)):
     """Body: {player_id, cartela_number}. Just reserves the cartela and
@@ -343,6 +359,8 @@ async def select_cartela(room_id: str, payload: dict = Body(...)):
     except InvalidStateError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except CartelaTakenError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except TooManyCartelasError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except InsufficientBalanceError:
         raise HTTPException(status_code=402, detail="Insufficient balance - please deposit to join")
@@ -370,13 +388,15 @@ async def select_cartela(room_id: str, payload: dict = Body(...)):
 
 @app.post("/api/session/{room_id}/release-cartela")
 async def release_cartela(room_id: str, payload: dict = Body(...)):
-    """Body: {player_id}. Lets a player change their mind before the round
-    starts - free to do since nothing was charged yet."""
+    """Body: {player_id, card_id?}. Lets a player change their mind before
+    the round starts - free to do since nothing was charged yet. If
+    card_id is omitted, releases every cartela the player holds."""
     player_id = payload.get("player_id")
+    card_id = payload.get("card_id")
     if not player_id:
         raise HTTPException(status_code=400, detail="player_id is required")
     try:
-        room = await get_room_service().release_cartela(room_id, player_id)
+        room = await get_room_service().release_cartela(room_id, player_id, card_id=card_id)
     except RoomNotFoundError:
         raise HTTPException(status_code=404, detail="Session not found")
     except InvalidStateError as e:

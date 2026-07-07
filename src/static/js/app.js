@@ -1,4 +1,4 @@
-// Safric Bingo - Mini App frontend
+// Ethio Bingo - Mini App frontend
 // One live global session: pick a cartela (free), watch others join in
 // real time, 30s countdown, then everyone reserved gets charged and the
 // round starts together - even a single player is enough.
@@ -21,7 +21,8 @@ const state = {
   telegramId: null,
   displayName: "Player",
   room: null,
-  myCard: null,
+  myCards: [], // up to `cardsPerPlayer` cartelas (optional 2nd cartela)
+  cardsPerPlayer: 2,
   ws: null,
   autoBingo: false,
   paymentMethods: [],
@@ -32,7 +33,7 @@ const state = {
   countdownInterval: null,
   countdownRemaining: null,
   pollTimer: null,
-  claimed: false,
+  claimedCardIds: new Set(),
 };
 
 // ---------------------------------------------------------------------
@@ -62,10 +63,10 @@ function initIdentity() {
     state.playerId = `tg_${user.id}`;
     state.displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username || "Player";
   } else {
-    let id = localStorage.getItem("safric_bingo_web_id");
+    let id = localStorage.getItem("ethio_bingo_web_id");
     if (!id) {
       id = `web_${crypto.randomUUID()}`;
-      localStorage.setItem("safric_bingo_web_id", id);
+      localStorage.setItem("ethio_bingo_web_id", id);
     }
     state.playerId = id;
   }
@@ -142,6 +143,7 @@ function renderCartelaGrid() {
   const players = state.room?.players || [];
   const takenBy = {};
   players.forEach((p) => (takenBy[p.cartela_number] = p));
+  const atLimit = state.myCards.length >= state.cardsPerPlayer;
 
   const frag = document.createDocumentFragment();
   for (let n = 1; n <= 100; n++) {
@@ -151,12 +153,105 @@ function renderCartelaGrid() {
     const mine = takenBy[n]?.id === state.playerId;
     if (mine) btn.classList.add("mine");
     else if (taken.has(n)) btn.classList.add("taken");
-    btn.disabled = taken.has(n) && !mine;
-    btn.title = taken.has(n) ? (mine ? "Your cartela" : `Taken by ${takenBy[n]?.name || "another player"}`) : "Tap to reserve";
+    btn.disabled = (taken.has(n) && !mine) || (!mine && atLimit);
+    btn.title = mine
+      ? "Your cartela"
+      : taken.has(n)
+        ? `Taken by ${takenBy[n]?.name || "another player"}`
+        : atLimit
+          ? `You already have ${state.cardsPerPlayer} cartelas this round`
+          : "Tap to reserve";
     btn.addEventListener("click", () => onPickCartela(n));
     frag.appendChild(btn);
   }
   grid.appendChild(frag);
+}
+
+function renderCartelaPreview() {
+  const el = document.getElementById("my-cartelas-preview");
+  if (!state.myCards.length) {
+    el.classList.add("hidden");
+    el.innerHTML = "";
+    return;
+  }
+  el.classList.remove("hidden");
+  el.innerHTML = "";
+  state.myCards.forEach((card) => {
+    el.appendChild(buildCardElement(card, { compact: true, showRelease: true }));
+  });
+  if (state.myCards.length < state.cardsPerPlayer) {
+    const hint = document.createElement("div");
+    hint.className = "add-cartela-hint";
+    hint.textContent = `Optional: pick a ${ordinal(state.myCards.length + 1)} cartela below`;
+    el.appendChild(hint);
+  }
+}
+
+function ordinal(n) {
+  return n === 1 ? "1st" : n === 2 ? "2nd" : `${n}th`;
+}
+
+/** Builds a rendered card: BINGO header + 5x5 grid, optionally compact
+ * (lobby preview) or with a claim button (game view). Shared between the
+ * lobby preview and the live game so a player always sees exactly what
+ * their cartela looks like. */
+function buildCardElement(card, { compact = false, showRelease = false, interactive = false } = {}) {
+  const wrapper = document.createElement("div");
+  wrapper.className = compact ? "preview-card" : "bingo-card-block";
+
+  if (compact) {
+    const title = document.createElement("div");
+    title.className = "preview-card-title";
+    title.innerHTML = `<span>Cartela #${card.cartela_number}</span>`;
+    if (showRelease) {
+      const btn = document.createElement("button");
+      btn.className = "text-btn";
+      btn.textContent = "Remove";
+      btn.addEventListener("click", () => onReleaseCartela(card.id));
+      title.appendChild(btn);
+    }
+    wrapper.appendChild(title);
+  } else {
+    const title = document.createElement("div");
+    title.className = "bingo-card-title";
+    title.textContent = `Cartela #${card.cartela_number}`;
+    wrapper.appendChild(title);
+  }
+
+  const header = document.createElement("div");
+  header.className = "card-header-row";
+  BINGO_LETTERS.forEach((letter, i) => {
+    const cell = document.createElement("div");
+    cell.className = `card-header-cell col-${i}`;
+    cell.textContent = letter;
+    header.appendChild(cell);
+  });
+  wrapper.appendChild(header);
+
+  const table = document.createElement("div");
+  table.className = "card-grid";
+  card.grid.forEach((row) => {
+    row.forEach((cell) => {
+      const cellEl = document.createElement("div");
+      cellEl.className = "card-cell";
+      if (cell.free) cellEl.classList.add("free");
+      if (cell.marked) cellEl.classList.add("marked");
+      cellEl.textContent = cell.free ? "★" : cell.value;
+      if (interactive) cellEl.addEventListener("click", () => toggleMark(card, cell, cellEl));
+      table.appendChild(cellEl);
+    });
+  });
+  wrapper.appendChild(table);
+
+  if (interactive) {
+    const btn = document.createElement("button");
+    btn.className = "bingo-claim-btn";
+    btn.textContent = "🎉 BINGO!";
+    btn.addEventListener("click", () => onClaimBingo(card, false));
+    wrapper.appendChild(btn);
+  }
+
+  return wrapper;
 }
 
 async function onPickCartela(n) {
@@ -165,10 +260,9 @@ async function onPickCartela(n) {
       method: "POST",
       body: JSON.stringify({ player_id: state.playerId, cartela_number: n }),
     });
-    state.myCard = result.card;
+    state.myCards.push(result.card);
     state.room = { ...state.room, ...result.room };
-    document.getElementById("my-selection-bar").classList.remove("hidden");
-    document.getElementById("my-cartela-number").textContent = n;
+    renderCartelaPreview();
     renderCartelaGrid();
     connectWebSocket();
     startPolling();
@@ -177,14 +271,14 @@ async function onPickCartela(n) {
   }
 }
 
-async function onReleaseCartela() {
+async function onReleaseCartela(cardId) {
   try {
     await api(`/api/session/${state.room.id}/release-cartela`, {
       method: "POST",
-      body: JSON.stringify({ player_id: state.playerId }),
+      body: JSON.stringify({ player_id: state.playerId, card_id: cardId }),
     });
-    state.myCard = null;
-    document.getElementById("my-selection-bar").classList.add("hidden");
+    state.myCards = state.myCards.filter((c) => c.id !== cardId);
+    renderCartelaPreview();
     await loadSession();
   } catch (e) {
     toast(e.message, "error");
@@ -198,29 +292,23 @@ async function loadSession() {
   const room = await api("/api/session");
   const wasRunning = state.room?.state === "running";
   state.room = room;
+  state.cardsPerPlayer = room.cards_per_player || 2;
 
   if (room.state === "waiting") {
     showView("lobby-view");
+    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+    state.myCards = cardsRes.cards;
+    renderCartelaPreview();
     renderCartelaGrid();
-    const mine = room.players.find((p) => p.id === state.playerId);
-    if (mine) {
-      if (!state.myCard) {
-        const cardRes = await api(`/api/session/${room.id}/my-card?player_id=${state.playerId}`);
-        state.myCard = cardRes.card;
-      }
-      document.getElementById("my-selection-bar").classList.remove("hidden");
-      document.getElementById("my-cartela-number").textContent = mine.cartela_number;
-    } else {
-      document.getElementById("my-selection-bar").classList.add("hidden");
-    }
-    document.getElementById("lobby-status").textContent = room.players.length
-      ? `${room.players.length} player(s) have reserved a cartela.`
+    const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
+    document.getElementById("lobby-status").textContent = uniquePlayers
+      ? `${uniquePlayers} player(s) have reserved a cartela.`
       : "Be the first to pick a cartela and the round will begin.";
   } else if (room.state === "running") {
-    const cardRes = await api(`/api/session/${room.id}/my-card?player_id=${state.playerId}`);
-    if (cardRes.card) {
-      state.myCard = cardRes.card;
-      state.claimed = false;
+    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+    if (cardsRes.cards.length) {
+      state.myCards = cardsRes.cards;
+      state.claimedCardIds = new Set();
       showView("game-view");
       renderGameScreen();
     } else {
@@ -228,7 +316,7 @@ async function loadSession() {
       showView("lobby-view");
       document.getElementById("lobby-status").textContent = "A round is already in progress - the board will refresh when it ends.";
       document.getElementById("cartela-grid").innerHTML = "";
-      document.getElementById("my-selection-bar").classList.add("hidden");
+      document.getElementById("my-cartelas-preview").classList.add("hidden");
     }
   } else {
     // finished / any other transient state - fall back to lobby view;
@@ -243,14 +331,18 @@ async function loadSession() {
 function renderGameScreen() {
   document.getElementById("prize-pool").textContent = state.room.prize_pool;
   renderCalledNumbers(state.room.called_numbers || []);
-  renderMyCard();
+  renderMyCards();
 }
 
 function renderCalledNumbers(numbers) {
   const current = document.getElementById("current-call");
-  const latest = numbers.length ? formatCall(numbers[numbers.length - 1]) : "-";
-  if (current.textContent !== latest) {
-    current.textContent = latest;
+  const letterEl = document.getElementById("current-call-letter");
+  const numberEl = document.getElementById("current-call-number");
+  const latestNumber = numbers.length ? numbers[numbers.length - 1] : null;
+  const latestText = latestNumber != null ? String(latestNumber) : "-";
+  if (numberEl.textContent !== latestText) {
+    letterEl.textContent = latestNumber != null ? bingoLetterFor(latestNumber) : "";
+    numberEl.textContent = latestText;
     current.classList.add("pulse");
     setTimeout(() => current.classList.remove("pulse"), 200);
   }
@@ -263,39 +355,15 @@ function renderCalledNumbers(numbers) {
     .join("");
 }
 
-function renderMyCard() {
-  const el = document.getElementById("my-card");
-  el.innerHTML = "";
-  if (!state.myCard) return;
-
-  const header = document.createElement("div");
-  header.className = "card-header-row";
-  BINGO_LETTERS.forEach((letter, i) => {
-    const cell = document.createElement("div");
-    cell.className = `card-header-cell col-${i}`;
-    cell.textContent = letter;
-    header.appendChild(cell);
+function renderMyCards() {
+  const container = document.getElementById("my-cards-container");
+  container.innerHTML = "";
+  state.myCards.forEach((card) => {
+    container.appendChild(buildCardElement(card, { compact: false, interactive: true }));
   });
-  el.appendChild(header);
-
-  const grid = state.myCard.grid;
-  const table = document.createElement("div");
-  table.className = "card-grid";
-  grid.forEach((row) => {
-    row.forEach((cell) => {
-      const cellEl = document.createElement("div");
-      cellEl.className = "card-cell";
-      if (cell.free) cellEl.classList.add("free");
-      if (cell.marked) cellEl.classList.add("marked");
-      cellEl.textContent = cell.free ? "★" : cell.value;
-      cellEl.addEventListener("click", () => toggleMark(cell, cellEl));
-      table.appendChild(cellEl);
-    });
-  });
-  el.appendChild(table);
 }
 
-function toggleMark(cell, cellEl) {
+function toggleMark(card, cell, cellEl) {
   if (cell.free) return;
   const called = new Set(state.room.called_numbers || []);
   if (!called.has(cell.value)) {
@@ -304,25 +372,26 @@ function toggleMark(cell, cellEl) {
   }
   cell.marked = !cell.marked;
   cellEl.classList.toggle("marked", cell.marked);
-  maybeAutoClaim();
+  maybeAutoClaim(card);
 }
 
-function maybeAutoClaim() {
-  if (state.autoBingo && !state.claimed) {
-    onClaimBingo(true);
+function maybeAutoClaim(card) {
+  if (state.autoBingo && !state.claimedCardIds.has(card.id)) {
+    onClaimBingo(card, true);
   }
 }
 
-async function onClaimBingo(silent = false) {
-  if (!state.myCard || state.claimed) return;
+async function onClaimBingo(card, silent = false) {
+  if (!card || state.claimedCardIds.has(card.id)) return;
   try {
     const result = await api(`/api/session/${state.room.id}/claim`, {
       method: "POST",
-      body: JSON.stringify({ player_id: state.playerId, card_id: state.myCard.id }),
+      body: JSON.stringify({ player_id: state.playerId, card_id: card.id }),
     });
     if (result.valid) {
-      state.claimed = true;
-      document.getElementById("game-message").textContent = `🎉 BINGO! You won ${result.payout} ETB!`;
+      state.claimedCardIds.add(card.id);
+      document.getElementById("game-message").textContent =
+        `🎉 BINGO on Cartela #${card.cartela_number}! You won ${result.payout} ETB!`;
       refreshWallet();
     } else if (!silent) {
       document.getElementById("game-message").textContent = `Not a valid bingo yet: ${result.message}`;
@@ -363,7 +432,8 @@ function applyRoomUpdate(room) {
   if (room.state === "waiting" && room.taken_cartelas.length !== priorTaken) {
     if (document.getElementById("lobby-view").classList.contains("active")) {
       renderCartelaGrid();
-      document.getElementById("lobby-status").textContent = `${room.players.length} player(s) have reserved a cartela.`;
+      const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
+      document.getElementById("lobby-status").textContent = `${uniquePlayers} player(s) have reserved a cartela.`;
     }
   }
 
@@ -407,7 +477,7 @@ function handleWsMessage(msg) {
       state.room.taken_cartelas = msg.taken_cartelas;
       if (document.getElementById("lobby-view").classList.contains("active")) {
         renderCartelaGrid();
-        document.getElementById("lobby-status").textContent = `${msg.taken_cartelas.length} player(s) have reserved a cartela.`;
+        document.getElementById("lobby-status").textContent = `${msg.taken_cartelas.length} cartela(s) reserved so far.`;
       }
       break;
     case "countdown_started":
@@ -416,7 +486,7 @@ function handleWsMessage(msg) {
     case "player_dropped":
       if (msg.player_id === state.playerId) {
         toast(msg.message, "error");
-        state.myCard = null;
+        state.myCards = [];
       }
       break;
     case "round_cancelled":
@@ -447,19 +517,25 @@ function handleWsMessage(msg) {
 }
 
 function maybeAutoMark(number) {
-  if (!state.myCard) return;
-  let changed = false;
-  state.myCard.grid.forEach((row) =>
-    row.forEach((cell) => {
-      if (!cell.free && cell.value === number && !cell.marked) {
-        cell.marked = true;
-        changed = true;
-      }
-    })
-  );
-  if (changed) {
-    renderMyCard();
-    maybeAutoClaim();
+  if (!state.myCards.length) return;
+  let anyChanged = false;
+  state.myCards.forEach((card) => {
+    let changed = false;
+    card.grid.forEach((row) =>
+      row.forEach((cell) => {
+        if (!cell.free && cell.value === number && !cell.marked) {
+          cell.marked = true;
+          changed = true;
+        }
+      })
+    );
+    if (changed) {
+      anyChanged = true;
+      maybeAutoClaim(card);
+    }
+  });
+  if (anyChanged && document.getElementById("game-view").classList.contains("active")) {
+    renderMyCards();
   }
 }
 
@@ -668,8 +744,6 @@ async function openHistoryModal() {
 // Wire up
 // ---------------------------------------------------------------------
 function wireEvents() {
-  document.getElementById("release-cartela-btn").addEventListener("click", onReleaseCartela);
-  document.getElementById("bingo-btn").addEventListener("click", () => onClaimBingo(false));
   document.getElementById("deposit-btn").addEventListener("click", openDepositModal);
   document.getElementById("withdraw-btn").addEventListener("click", openWithdrawModal);
   document.getElementById("balance-btn").addEventListener("click", openHistoryModal);
@@ -683,7 +757,7 @@ function wireEvents() {
   document.getElementById("auto-bingo-toggle").addEventListener("click", async () => {
     state.autoBingo = !state.autoBingo;
     updateAutoBingoBtn();
-    if (state.autoBingo) maybeAutoClaim();
+    if (state.autoBingo) state.myCards.forEach((card) => maybeAutoClaim(card));
     try {
       await api(`/api/player/${state.playerId}/auto-bingo`, {
         method: "POST",

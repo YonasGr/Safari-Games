@@ -323,18 +323,31 @@ class PatternVerifier:
     @staticmethod
     def verify_claim(card: List[List[Dict[str, Any]]], called_numbers: List[int], pattern_name: str, variant: str = "75") -> tuple[bool, str]:
         """
-        Verify a bingo claim
+        Verify a bingo claim.
+
+        IMPORTANT: "marked" state is derived HERE from `called_numbers`,
+        never trusted from the stored card or any client-supplied flag.
+        The client's own checkbox-style marking is a pure UI convenience -
+        the server doesn't know or care whether the player tapped a cell;
+        it only cares whether that cell's number has actually been called.
+        This is both more secure (a client can't fabricate a win by
+        marking cells that were never called) and fixes the class of bug
+        where a card's persisted `marked` flags never reflected the
+        numbers actually drawn, so a real winning pattern would be
+        rejected as "not valid yet" even though every needed number had
+        been called.
+
         Returns: (is_valid, message)
         """
-        # First check all marked numbers were actually called
-        for row in card:
-            for cell in row:
-                if cell["marked"] and not cell.get("free", False):
-                    if cell["value"] not in called_numbers:
-                        return False, f"Number {cell['value']} was marked but not called"
-        
-        # Then check if pattern is satisfied
-        if PatternVerifier.verify_pattern(card, pattern_name, variant):
-            return True, "Valid bingo!"
-        else:
-            return False, f"Pattern '{pattern_name}' not satisfied"
+        called_set = set(called_numbers)
+        effective_card = [
+            [
+                {**cell, "marked": True if cell.get("free") else cell["value"] in called_set}
+                for cell in row
+            ]
+            for row in card
+        ]
+
+        if PatternVerifier.verify_pattern(effective_card, pattern_name, variant):
+            return True, "Bingo! Valid winning pattern."
+        return False, "No winning pattern (row, column, diagonal, or all 4 corners) is complete on this card yet."

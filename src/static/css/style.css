@@ -1,5 +1,5 @@
 /* ===========================================================================
-   Safric Bingo - Mini App styles
+   Ethio Bingo - Mini App styles
    =========================================================================== */
 
 :root {
@@ -178,20 +178,47 @@ body {
 .cartela-cell.taken { background: #e2e8f0; color: #94a3b8; }
 .cartela-cell.mine { background: var(--success-color); color: #fff; border-color: var(--success-color); }
 
-.my-selection-bar {
-  margin: 1rem auto 0;
-  max-width: 480px;
+.text-btn { border: none; background: none; color: var(--primary-color); font-weight: 700; cursor: pointer; }
+
+/* --- Live "your cartela" preview, shown above the picker grid --- */
+.my-cartelas-preview {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 640px;
+  margin: 0 auto 1rem;
+}
+.preview-card {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.7rem;
+  padding: 0.6rem;
+  width: 168px;
+}
+.preview-card-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 0.6rem;
-  padding: 0.6rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-bottom: 0.4rem;
 }
-@media (min-width: 480px) { .my-selection-bar { max-width: 640px; } }
-
-.text-btn { border: none; background: none; color: var(--primary-color); font-weight: 700; cursor: pointer; }
+.preview-card .card-header-row, .preview-card .card-grid { max-width: 100%; gap: 0.18rem; }
+.preview-card .card-header-cell { font-size: 0.65rem; padding: 0.15rem 0; border-radius: 0.25rem; }
+.preview-card .card-cell { font-size: 0.65rem; border-radius: 0.25rem; }
+.add-cartela-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 168px;
+  border: 2px dashed var(--border-color);
+  border-radius: 0.7rem;
+  color: #94a3b8;
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 0.6rem;
+}
 
 /* --- Game view --- */
 .game-top { display: flex; justify-content: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
@@ -205,7 +232,6 @@ body {
 
 .called-numbers-panel { text-align: center; margin-bottom: 1rem; }
 .current-call {
-  font-size: 2.6rem;
   font-weight: 800;
   color: var(--secondary-color);
   background: var(--card-bg);
@@ -214,11 +240,15 @@ body {
   width: 88px;
   height: 88px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  line-height: 1;
   margin: 0 auto 0.6rem;
   transition: transform 0.15s ease;
 }
+.current-call .call-letter { font-size: 1.1rem; letter-spacing: 0.05em; }
+.current-call .call-number { font-size: 1.9rem; }
 .current-call.pulse { transform: scale(1.12); }
 .called-history { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; max-width: 420px; margin: 0 auto; }
 .called-chip {
@@ -229,7 +259,15 @@ body {
   font-weight: 700;
 }
 
-.bingo-card { display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; }
+.my-cards-container {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.2rem;
+  justify-content: center;
+  margin-bottom: 1rem;
+}
+.bingo-card-block { display: flex; flex-direction: column; align-items: center; }
+.bingo-card-title { font-weight: 700; font-size: 0.85rem; margin-bottom: 0.4rem; color: #475569; }
 
 .card-header-row {
   display: grid;
@@ -276,13 +314,13 @@ body {
 
 .bingo-claim-btn {
   display: block;
-  margin: 0 auto;
+  margin: 0.7rem auto 0;
   background: var(--danger-color);
   color: #fff;
   border: none;
   border-radius: 999px;
-  padding: 0.75rem 2.1rem;
-  font-size: 1.05rem;
+  padding: 0.6rem 1.6rem;
+  font-size: 0.95rem;
   font-weight: 800;
   cursor: pointer;
 }

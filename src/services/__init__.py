@@ -6,6 +6,7 @@ from .room_service import (
     InvalidStateError,
     RoomNotFoundError,
     RoomService,
+    TooManyCartelasError,
 )
 from .wallet_service import WalletService
 
@@ -19,6 +20,7 @@ __all__ = [
     "RoomNotFoundError",
     "InvalidStateError",
     "CartelaTakenError",
+    "TooManyCartelasError",
     "InsufficientBalanceError",
     "WalletService",
 ]

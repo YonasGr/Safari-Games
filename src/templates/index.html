@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Safric Bingo</title>
+<title>Ethio Bingo</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/css/style.css">
 </head>
@@ -36,25 +36,22 @@
 
     <div id="loading-view" class="view active">
       <div class="loader"></div>
-      <p>Loading Safric Bingo...</p>
+      <p>Loading Ethio Bingo...</p>
     </div>
 
     <div id="lobby-view" class="view">
       <div class="lobby-header">
         <h2>🎟️ Pick Your Cartela</h2>
-        <p class="muted">Reserve any free number below - it's free until the round starts.</p>
+        <p class="muted">Reserve any free number below - it's free until the round starts. You can optionally play up to 2 cartelas.</p>
         <div id="countdown-banner" class="countdown-banner hidden">
           Round starts in <strong id="countdown-seconds">30</strong>s · <span id="players-joined-count">0</span> player(s) joined
         </div>
         <p id="lobby-status" class="muted small"></p>
       </div>
 
-      <div id="cartela-grid" class="cartela-grid"></div>
+      <div id="my-cartelas-preview" class="my-cartelas-preview hidden"></div>
 
-      <div id="my-selection-bar" class="my-selection-bar hidden">
-        <span>Your cartela: <strong id="my-cartela-number">-</strong></span>
-        <button id="release-cartela-btn" class="text-btn">Change</button>
-      </div>
+      <div id="cartela-grid" class="cartela-grid"></div>
     </div>
 
     <div id="game-view" class="view">
@@ -64,13 +61,14 @@
       </div>
 
       <div class="called-numbers-panel">
-        <div class="current-call" id="current-call">-</div>
+        <div class="current-call" id="current-call">
+          <span class="call-letter" id="current-call-letter"></span>
+          <span class="call-number" id="current-call-number">-</span>
+        </div>
         <div id="called-history" class="called-history"></div>
       </div>
 
-      <div id="my-card" class="bingo-card"></div>
-
-      <button id="bingo-btn" class="bingo-claim-btn">🎉 BINGO!</button>
+      <div id="my-cards-container"></div>
       <p id="game-message" class="game-message"></p>
     </div>
 
