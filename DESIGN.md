@@ -1,5 +1,5 @@
 ---
-name: Safari Bingo
+name: Ethio Bingo
 description: Real-time multiplayer Bingo on Telegram
 colors:
   ethiopian-green: "#0f3d2e"
