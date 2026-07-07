@@ -1,6 +1,6 @@
 # Deployment Guide
 
-Ethio Bingo has no local database to run - all game state lives in Cloud
+Safric Bingo has no local database to run - all game state lives in Cloud
 Firestore, a fully-managed service. Deploying the app is therefore just
 "run the Python process somewhere with the right environment variables."
 This guide covers the Firebase setup (once) and three common hosting
@@ -108,11 +108,11 @@ Run is a natural fit and can use the project's Application Default
 Credentials instead of a service-account key:
 
 ```bash
-gcloud run deploy ethio-bingo-api \
+gcloud run deploy safric-bingo-api \
   --source . \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars TELEGRAM_BOT_TOKEN=...,FIREBASE_PROJECT_ID=...,SECRET_KEY=...,PUBLIC_BASE_URL=https://ethio-bingo-api-xyz.a.run.app
+  --set-env-vars TELEGRAM_BOT_TOKEN=...,FIREBASE_PROJECT_ID=...,SECRET_KEY=...,PUBLIC_BASE_URL=https://safric-bingo-api-xyz.a.run.app
 ```
 Leave `FIREBASE_CREDENTIALS_FILE` / `FIREBASE_CREDENTIALS_BASE64` unset -
 Cloud Run's default service account already has access to Firestore in

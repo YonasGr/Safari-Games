@@ -1,5 +1,5 @@
 """
-Data schemas for Ethio Bingo.
+Data schemas for Safric Bingo.
 
 These are plain Pydantic models (not an ORM). Firestore is schemaless, so
 these classes exist purely to give the rest of the codebase typed,

@@ -1,4 +1,4 @@
-// Ethio Bingo - Mini App frontend
+// Safric Bingo - Mini App frontend
 // One live global session: pick a cartela (free), watch others join in
 // real time, 30s countdown, then everyone reserved gets charged and the
 // round starts together - even a single player is enough.
@@ -62,10 +62,10 @@ function initIdentity() {
     state.playerId = `tg_${user.id}`;
     state.displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username || "Player";
   } else {
-    let id = localStorage.getItem("ethio_bingo_web_id");
+    let id = localStorage.getItem("safric_bingo_web_id");
     if (!id) {
       id = `web_${crypto.randomUUID()}`;
-      localStorage.setItem("ethio_bingo_web_id", id);
+      localStorage.setItem("safric_bingo_web_id", id);
     }
     state.playerId = id;
   }

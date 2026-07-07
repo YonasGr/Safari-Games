@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-07-07T07:26:00.000Z",
-  "title": "Design System: Ethio Bingo",
+  "title": "Design System: Safric Bingo",
   "extensions": {
     "colorMeta": {
       "ethiopian-green": { "role": "primary", "displayName": "Ethiopian Green", "canonical": "oklch(30% 0.05 170)", "tonalRamp": ["oklch(15% 0.05 170)", "oklch(22% 0.05 170)", "oklch(30% 0.05 170)", "oklch(38% 0.05 170)", "oklch(46% 0.05 170)", "oklch(55% 0.04 170)", "oklch(65% 0.03 170)", "oklch(80% 0.02 170)"] },
@@ -93,7 +93,7 @@
   ],
   "narrative": {
     "northStar": "The Community Board",
-    "overview": "Ethio Bingo's visual system evokes a welcoming neighbourhood game hall — familiar, tactile, and trustworthy. The palette pairs deep Ethiopian greens with a dependable blue and warm festival gold accents, creating an interface that feels both celebratory and financially responsible. Every screen is built for mobile thumbs on Telegram, with bold hit areas, clear hierarchy, and zero visual clutter. The system explicitly rejects the tropes of shady betting sites: no flashing win-banners, no countdown pressure gimmicks, no glassmorphism, no gradient text. When money is on the line, clarity is the differentiator.",
+    "overview": "Safric Bingo's visual system evokes a welcoming neighbourhood game hall — familiar, tactile, and trustworthy. The palette pairs deep Ethiopian greens with a dependable blue and warm festival gold accents, creating an interface that feels both celebratory and financially responsible. Every screen is built for mobile thumbs on Telegram, with bold hit areas, clear hierarchy, and zero visual clutter. The system explicitly rejects the tropes of shady betting sites: no flashing win-banners, no countdown pressure gimmicks, no glassmorphism, no gradient text. When money is on the line, clarity is the differentiator.",
     "keyCharacteristics": [
       "Warm green + blue foundation, gold accent — culturally resonant, not generic",
       "Large, thumb-friendly tap targets with tactile press states",
@@ -104,7 +104,7 @@
     "rules": [
       { "name": "The One Voice Rule", "body": "The green header + blue actions + gold accent trio should carry 90% of the visual weight. Purple and red are reserved for their specific roles. If a screen uses more than the trio plus one feedback colour, it's too busy.", "section": "colors" },
       { "name": "The Colour-Bind Safety Rule", "body": "Never convey information by hue alone. Marked/unmarked Bingo cells use both colour (gold) and a distinct icon (✓); status indicators pair colour with text labels. The palette is colour-blind safe with all critical pairs distinguishable by lightness and saturation.", "section": "colors" },
-      { "name": "The No-Custom-Font Rule", "body": "Ethio Bingo loads inside Telegram's Mini App WebView. Every additional font file is a 200–400ms penalty on cold load. The system stack is fast, familiar, and renders perfectly on every device Ethiopean users actually use. No exceptions.", "section": "typography" },
+      { "name": "The No-Custom-Font Rule", "body": "Safric Bingo loads inside Telegram's Mini App WebView. Every additional font file is a 200–400ms penalty on cold load. The system stack is fast, familiar, and renders perfectly on every device Ethiopean users actually use. No exceptions.", "section": "typography" },
       { "name": "The Lifted-By-Default Rule", "body": "Cards and modals sit above the background with a soft shadow. Buttons are flat until hovered. No element should have both a border and a wide shadow — pick one.", "section": "elevation" }
     ],
     "dos": [

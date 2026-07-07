@@ -1,4 +1,4 @@
-# 🎉 Ethio Bingo - How to Play & Host
+# 🎉 Safric Bingo - How to Play & Host
 
 A real-time multiplayer Bingo game delivered as a Telegram Mini App, with
 75-ball and 90-ball variants.
@@ -114,7 +114,7 @@ Server-wide defaults (`MAX_PLAYERS_PER_ROOM`, `DEFAULT_DRAW_INTERVAL`,
 
 - **Bot doesn't respond** - confirm `TELEGRAM_BOT_TOKEN` is correct and the
   bot process (`python main.py bot`) is actually running; check its logs.
-- **"Open Ethio Bingo" button does nothing / wrong page** - check
+- **"Open Safric Bingo" button does nothing / wrong page** - check
   `PUBLIC_BASE_URL` matches your real deployed URL exactly (including
   `https://`, no trailing slash).
 - **Room not found after creating it** - make sure the API and bot point at

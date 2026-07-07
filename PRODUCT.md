@@ -10,7 +10,7 @@ Ethiopian Telegram users playing for real money on mobile, looking for quick cas
 
 ## Product Purpose
 
-Ethio Bingo is a real-time multiplayer Bingo platform for Telegram. It delivers 75-ball and 90-ball variants with server-verified claims, an auditable random number generator, and real-money deposit/withdrawal flows. Success means players can join a game, play a round, and cash out in under 2 minutes — all without leaving Telegram.
+Safric Bingo is a real-time multiplayer Bingo platform for Telegram. It delivers 75-ball and 90-ball variants with server-verified claims, an auditable random number generator, and real-money deposit/withdrawal flows. Success means players can join a game, play a round, and cash out in under 2 minutes — all without leaving Telegram.
 
 ## Brand Personality
 

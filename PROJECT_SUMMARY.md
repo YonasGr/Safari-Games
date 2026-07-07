@@ -1,7 +1,7 @@
-# 🎉 Ethio Bingo - Project Summary
+# 🎉 Safric Bingo - Project Summary
 
 ## Overview
-Ethio Bingo is a multiplayer Bingo game delivered as a Telegram Mini App.
+Safric Bingo is a multiplayer Bingo game delivered as a Telegram Mini App.
 It supports both 75-ball and 90-ball variants with real-time gameplay,
 server-verified claims, and an auditable RNG. All persistent state lives
 in Cloud Firestore, so there is no database server to install, patch, or
@@ -113,7 +113,7 @@ bingo/
 ├── DEPLOYMENT.md                   Firebase + hosting platform guide
 ├── API_REFERENCE.md                REST/WebSocket reference
 ├── CONTRIBUTING.md                 Contribution guidelines
-└── ETHIO_BINGO_GUIDE.md            Player-facing how-to-play guide
+└── SAFRIC_BINGO_GUIDE.md            Player-facing how-to-play guide
 ```
 
 ## Security Notes

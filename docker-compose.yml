@@ -1,4 +1,4 @@
-# Local container testing for Ethio Bingo.
+# Local container testing for Safric Bingo.
 #
 # There are no local database containers anymore - both services connect
 # straight to your Cloud Firestore project using the credentials in `.env`.

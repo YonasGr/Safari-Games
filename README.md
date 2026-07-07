@@ -1,4 +1,4 @@
-# 🎉 Ethio Bingo
+# 🎉 Safric Bingo
 
 A real-time multiplayer Bingo game built as a **Telegram Mini App**, with
 75-ball and 90-ball variants, server-verified claims, and an auditable
@@ -12,7 +12,7 @@ project, get a Telegram bot token, set a few environment variables, run.
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 **New to this repo?** Start here, then:
-- [ETHIO_BINGO_GUIDE.md](ETHIO_BINGO_GUIDE.md) - how to play/host a game
+- [SAFRIC_BINGO_GUIDE.md](SAFRIC_BINGO_GUIDE.md) - how to play/host a game
   once the bot is running
 - [DEPLOYMENT.md](DEPLOYMENT.md) - Firebase setup + deploying to
   Render/Railway/Fly.io/Cloud Run
@@ -216,7 +216,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the full guide, covering:
 - **`/join` says room not found** - the API and bot must point at the
   *same* `FIREBASE_PROJECT_ID`.
 - More gameplay/hosting troubleshooting: see
-  [ETHIO_BINGO_GUIDE.md](ETHIO_BINGO_GUIDE.md#-troubleshooting).
+  [SAFRIC_BINGO_GUIDE.md](SAFRIC_BINGO_GUIDE.md#-troubleshooting).
 
 ## License
 

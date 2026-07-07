@@ -1,5 +1,5 @@
 ---
-name: Ethio Bingo
+name: Safric Bingo
 description: Real-time multiplayer Bingo on Telegram
 colors:
   ethiopian-green: "#0f3d2e"
@@ -82,13 +82,13 @@ components:
     border: "1px solid {colors.border}"
 ---
 
-# Design System: Ethio Bingo
+# Design System: Safric Bingo
 
 ## 1. Overview
 
 **Creative North Star: "The Community Board"**
 
-Ethio Bingo's visual system evokes a welcoming neighbourhood game hall — familiar, tactile, and trustworthy. The palette pairs deep Ethiopian greens with a dependable blue and warm festival gold accents, creating an interface that feels both celebratory and financially responsible. Every screen is built for mobile thumbs on Telegram, with bold hit areas, clear hierarchy, and zero visual clutter.
+Safric Bingo's visual system evokes a welcoming neighbourhood game hall — familiar, tactile, and trustworthy. The palette pairs deep Ethiopian greens with a dependable blue and warm festival gold accents, creating an interface that feels both celebratory and financially responsible. Every screen is built for mobile thumbs on Telegram, with bold hit areas, clear hierarchy, and zero visual clutter.
 
 The system explicitly rejects the tropes of shady betting sites: no flashing win-banners, no countdown pressure gimmicks, no glassmorphism, no gradient text. When money is on the line, clarity is the differentiator.
 
@@ -150,7 +150,7 @@ Same family throughout — one sans-serif stack for everything.
 
 ### Named Rules
 
-**The No-Custom-Font Rule.** Ethio Bingo loads inside Telegram's Mini App WebView. Every additional font file is a 200–400ms penalty on cold load. The system stack is fast, familiar, and renders perfectly on every device Ethiopean users actually use. No exceptions.
+**The No-Custom-Font Rule.** Safric Bingo loads inside Telegram's Mini App WebView. Every additional font file is a 200–400ms penalty on cold load. The system stack is fast, familiar, and renders perfectly on every device Ethiopean users actually use. No exceptions.
 
 ## 4. Elevation
 

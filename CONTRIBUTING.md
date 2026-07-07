@@ -1,6 +1,6 @@
-# Contributing to Ethio Bingo
+# Contributing to Safric Bingo
 
-Thank you for your interest in contributing to Ethio Bingo! This document provides guidelines for contributing to the project.
+Thank you for your interest in contributing to Safric Bingo! This document provides guidelines for contributing to the project.
 
 ## Code of Conduct
 
@@ -64,7 +64,7 @@ Be respectful, inclusive, and professional in all interactions.
 
 ## Development Setup
 
-See ETHIO_BINGO_GUIDE.md for detailed setup instructions.
+See SAFRIC_BINGO_GUIDE.md for detailed setup instructions.
 
 Quick start:
 ```bash
@@ -115,7 +115,7 @@ pytest --cov=src
 - Update relevant documentation for changes
 - Add docstrings to new functions/classes
 - Update API_REFERENCE.md for API changes
-- Update ETHIO_BINGO_GUIDE.md for user-facing changes
+- Update SAFRIC_BINGO_GUIDE.md for user-facing changes
 
 ## Commit Messages
 
