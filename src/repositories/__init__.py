@@ -4,11 +4,14 @@ Each repository encapsulates all Firestore reads/writes for one
 collection, so the rest of the app (API routes, bot handlers) never
 talks to Firestore directly.
 """
+from .admin_repository import AdminRepository
 from .card_repository import CardRepository
 from .claim_repository import ClaimRepository
 from .draw_log_repository import DrawLogRepository
+from .payment_method_repository import PaymentMethodRepository
 from .player_repository import PlayerRepository
 from .room_repository import RoomRepository
+from .settings_repository import SettingsRepository
 from .transaction_repository import TransactionRepository
 from .wallet_repository import WalletRepository
 
@@ -20,4 +23,7 @@ __all__ = [
     "DrawLogRepository",
     "WalletRepository",
     "TransactionRepository",
+    "AdminRepository",
+    "PaymentMethodRepository",
+    "SettingsRepository",
 ]

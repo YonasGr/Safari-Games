@@ -41,24 +41,39 @@ class Settings(BaseSettings):
 
     # --- Game configuration ------------------------------------------------
     max_players_per_room: int = 100
-    default_draw_interval: int = 5
+    default_draw_interval: int = 2
     auto_mark_enabled: bool = False  # players mark their own cards; the bot never auto-marks
     game_stake_amount: int = 10  # ETB cost to join one round
-    free_credit_amount: int = 20  # ETB granted once to first-time players
-    min_players_to_start: int = 2
+    free_credit_amount: int = 50  # ETB granted once to first-time players (bonus balance, not withdrawable)
+    # A single player is enough - one caller machine can run a round for
+    # any number of players, exactly like a physical bingo hall.
+    min_players_to_start: int = 1
     lobby_countdown_seconds: int = 30  # time players get to pick cartelas before auto-start
 
+    # --- Deposits / withdrawals --------------------------------------------
+    min_deposit_amount: int = 50
+    max_deposit_amount: int = 70000
+    min_withdrawal_amount: int = 200
+    max_withdrawal_amount: int = 10000
+
     # --- Admin / payments -----------------------------------------------
-    # Telegram numeric user IDs allowed to approve top-ups / view reports.
-    # Comma-separated in the env var, e.g. ADMIN_TELEGRAM_IDS=111111,222222
+    # Telegram numeric user ID of the ONE super admin, bootstrapped from the
+    # environment on first startup. The super admin can promote/demote other
+    # admins from the admin panel; nothing else needs an env var again.
+    super_admin_telegram_id: Optional[str] = None
+    # Legacy fallback list (comma-separated Telegram numeric IDs). Still
+    # honored for backwards compatibility, but new admins should be managed
+    # via AdminService/the admin panel instead of editing env vars.
     admin_telegram_ids: str = ""
     # Chat ID (group/channel the admins are in) where top-up screenshots and
     # end-of-round reports are forwarded. If unset, falls back to DMing each
     # id in admin_telegram_ids individually.
     admin_chat_id: Optional[str] = None
-    # Comma-separated list of payment method names shown to players when
-    # topping up, e.g. "Telebirr,CBE Birr,Awash Bank"
-    payment_methods: str = "Telebirr,CBE Birr,Awash Bank"
+    # Legacy comma-separated payment method names. Payment methods are now
+    # managed dynamically (see PaymentMethodRepository / AdminService) so
+    # admins can edit account numbers without a redeploy; this only seeds
+    # the very first run.
+    payment_methods: str = "Telebirr,CBE Birr"
 
     @property
     def admin_ids(self) -> list[int]:

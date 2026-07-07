@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ethio Bingo - Admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body>
+<div id="admin-app">
+
+  <div id="login-screen" class="panel">
+    <h2>🔐 Admin Login</h2>
+    <p class="muted">Enter your Telegram numeric user ID (get it from @userinfobot). If you opened this from Telegram, it's pre-filled.</p>
+    <input id="login-telegram-id" type="text" placeholder="e.g. 123456789" />
+    <button id="login-btn" class="primary-btn">Continue</button>
+    <p id="login-error" class="error-text"></p>
+  </div>
+
+  <div id="admin-shell" class="hidden">
+    <header class="admin-header">
+      <h1>Ethio Bingo Admin</h1>
+      <span id="role-badge" class="badge"></span>
+      <button id="logout-btn" class="text-btn">Log out</button>
+    </header>
+
+    <nav class="admin-tabs">
+      <button class="tab-btn active" data-tab="deposits">Deposits</button>
+      <button class="tab-btn" data-tab="withdrawals">Withdrawals</button>
+      <button class="tab-btn" data-tab="payments">Payment Methods</button>
+      <button class="tab-btn super-only" data-tab="admins">Admins</button>
+      <button class="tab-btn super-only" data-tab="settings">Settings</button>
+    </nav>
+
+    <section id="tab-deposits" class="tab-panel active">
+      <h2>Pending Deposits</h2>
+      <div id="deposits-list" class="admin-list"></div>
+    </section>
+
+    <section id="tab-withdrawals" class="tab-panel">
+      <h2>Pending Withdrawals</h2>
+      <div id="withdrawals-list" class="admin-list"></div>
+    </section>
+
+    <section id="tab-payments" class="tab-panel">
+      <h2>Payment Methods</h2>
+      <div id="payment-methods-list" class="admin-list"></div>
+      <h3>Add / Update a Method</h3>
+      <form id="payment-method-form" class="admin-form">
+        <input type="hidden" id="pm-id" />
+        <label>Key (e.g. telebirr, cbe)<input id="pm-key" required /></label>
+        <label>Display name<input id="pm-name" required /></label>
+        <label>Account number / handle<input id="pm-account" required /></label>
+        <label>Account holder name (optional)<input id="pm-holder" /></label>
+        <label>Instructions (optional)<textarea id="pm-instructions"></textarea></label>
+        <label class="checkbox"><input type="checkbox" id="pm-active" checked /> Active</label>
+        <label class="checkbox"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
+        <label class="checkbox"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
+        <button type="submit" class="primary-btn">Save Payment Method</button>
+      </form>
+    </section>
+
+    <section id="tab-admins" class="tab-panel">
+      <h2>Admins</h2>
+      <div id="admins-list" class="admin-list"></div>
+      <h3>Add Admin</h3>
+      <form id="add-admin-form" class="admin-form">
+        <label>Telegram numeric ID<input id="new-admin-id" required /></label>
+        <button type="submit" class="primary-btn">Add Admin</button>
+      </form>
+    </section>
+
+    <section id="tab-settings" class="tab-panel">
+      <h2>System Settings</h2>
+      <form id="settings-form" class="admin-form">
+        <label>Stake amount per round (ETB)<input type="number" id="s-stake" /></label>
+        <label>Registration bonus (ETB, bonus balance)<input type="number" id="s-bonus" /></label>
+        <label>Lobby countdown (seconds)<input type="number" id="s-countdown" /></label>
+        <label>Min deposit (ETB)<input type="number" id="s-min-dep" /></label>
+        <label>Max deposit (ETB)<input type="number" id="s-max-dep" /></label>
+        <label>Min withdrawal (ETB)<input type="number" id="s-min-wd" /></label>
+        <label>Max withdrawal (ETB)<input type="number" id="s-max-wd" /></label>
+        <label>Payout ratio (0-1, share of prize pool paid to winner)<input type="number" step="0.01" id="s-payout" /></label>
+        <button type="submit" class="primary-btn">Save Settings</button>
+      </form>
+    </section>
+  </div>
+
+  <div id="admin-toast" class="toast hidden"></div>
+</div>
+<script src="/static/js/admin.js"></script>
+</body>
+</html>

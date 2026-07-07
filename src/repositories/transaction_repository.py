@@ -26,6 +26,10 @@ class TransactionRepository(BaseRepository):
         query = self.collection.where("type", "==", "top_up_pending").where("status", "==", "pending")
         return [Transaction(**d.to_dict()) async for d in query.stream()]
 
+    async def list_pending_withdrawals(self) -> List[Transaction]:
+        query = self.collection.where("type", "==", "withdrawal_pending").where("status", "==", "pending")
+        return [Transaction(**d.to_dict()) async for d in query.stream()]
+
     async def list_by_player(self, player_id: str, limit: int = 20) -> List[Transaction]:
         query = self.collection.where("player_id", "==", player_id).limit(limit)
         txns = [Transaction(**d.to_dict()) async for d in query.stream()]

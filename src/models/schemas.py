@@ -31,6 +31,15 @@ class Player(BaseModel):
     phone_number: Optional[str] = None  # from Telegram's shared-contact button
     payment_name: Optional[str] = None  # full name used to reconcile payment screenshots
     registration_state: str = "pending_contact"  # pending_contact | pending_name | complete
+    # Saved withdrawal destinations, keyed by payment method id, e.g.
+    # {"telebirr": "0912345678", "cbe": "1000123456789"}. Players must set
+    # these once before they can request a withdrawal via that method.
+    withdrawal_accounts: Dict[str, str] = Field(default_factory=dict)
+    # When on, the Mini App submits the bingo claim for the player the
+    # instant their card completes a valid pattern, without waiting for a
+    # manual tap. Purely a client convenience flag, mirrored server-side so
+    # it persists across sessions/devices.
+    auto_bingo_enabled: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -54,13 +63,22 @@ class GameRoom(BaseModel):
     called_numbers: List[int] = Field(default_factory=list)
     draw_pool: List[int] = Field(default_factory=list)
     winners: List[Dict[str, Any]] = Field(default_factory=list)
-    draw_interval: int = 5
+    draw_interval: int = 2
     auto_draw: bool = True
     stake_amount: int = 10  # ETB cost to join, deducted from wallet on cartela selection
     prize_pool: int = 0  # sum of stakes collected so far this round
     taken_cartelas: List[int] = Field(default_factory=list)  # cartela numbers already claimed this round
-    min_players_to_start: int = 2
+    # A single player is enough to start a round - there's always "the
+    # house" drawing balls, exactly like a physical hall with one caller
+    # and any number of cards in play.
+    min_players_to_start: int = 1
     countdown_seconds: int = 30  # time players get to pick cartelas before auto-start
+    # Wall-clock time the countdown began (first cartela reserved this
+    # round). Lets the server correctly resume a countdown - or an
+    # in-progress draw loop - after a restart, instead of leaving the round
+    # stuck forever because the in-memory background task died with the
+    # old process.
+    countdown_started_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -79,6 +97,10 @@ class Card(BaseModel):
     variant: str
     cartela_number: int  # 1-100, chosen by the player; determines the layout
     grid: List[List[Dict[str, Any]]]
+    # "real" if this round's stake was charged from the player's real
+    # (withdrawable) balance, "bonus" if it came from their locked bonus
+    # balance. Determines where a payout from this card gets credited.
+    funded_by: str = "real"
     created_at: datetime = Field(default_factory=utcnow)
 
 
@@ -88,7 +110,13 @@ class Wallet(BaseModel):
 
     id: str = Field(default_factory=new_id)
     player_id: str
-    balance: int = 0  # ETB, integer units
+    balance: int = 0  # ETB, integer units - real money, withdrawable
+    # Promotional balance (registration bonus, etc). Playable just like real
+    # balance, but NOT withdrawable - this is disclosed to the player in the
+    # UI, not hidden. Keeps the bonus program sustainable without needing to
+    # secretly manipulate any player's odds of winning, which this app never
+    # does: every draw is the same fair, verifiable RNG for everyone.
+    bonus_balance: int = 0
     free_credit_granted: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -100,17 +128,70 @@ class Transaction(BaseModel):
     id: str = Field(default_factory=new_id)
     player_id: str
     type: str  # top_up_pending | top_up_approved | top_up_rejected | free_credit |
-    # game_stake | win_payout | admin_adjustment
+    # game_stake | win_payout | admin_adjustment | withdrawal_pending |
+    # withdrawal_approved | withdrawal_rejected
     amount: int  # positive = credit, negative = debit
     balance_after: Optional[int] = None
     status: str = "completed"  # pending | completed | rejected
-    payment_method: Optional[str] = None
-    screenshot_file_id: Optional[str] = None  # Telegram file_id of the payment screenshot
+    payment_method: Optional[str] = None  # payment method id (e.g. "telebirr", "cbe")
+    screenshot_file_id: Optional[str] = None  # Telegram file_id (bot-submitted deposits)
+    screenshot_url: Optional[str] = None  # served URL (Mini-App-submitted deposits)
     room_id: Optional[str] = None
     admin_id: Optional[str] = None
     note: Optional[str] = None
+    # Withdrawal-specific fields (unused for deposits/game transactions).
+    legal_name: Optional[str] = None
+    withdrawal_address: Optional[str] = None  # phone/account number payout was sent to
     created_at: datetime = Field(default_factory=utcnow)
     resolved_at: Optional[datetime] = None
+
+
+class PaymentMethod(BaseModel):
+    """An admin-managed deposit/withdrawal channel (e.g. Telebirr, CBE Birr).
+    Fully editable at runtime by admins - no redeploy needed to change an
+    account number or turn a method on/off."""
+
+    id: str = Field(default_factory=new_id)
+    key: str  # stable machine key, e.g. "telebirr", "cbe"
+    name: str  # display name, e.g. "Telebirr"
+    account_info: str  # the number/handle players send money to, e.g. "0909823587"
+    account_holder: Optional[str] = None  # name the account is registered under
+    instructions: Optional[str] = None  # any extra instructions shown to players
+    active: bool = True  # inactive methods are hidden from players
+    supports_deposit: bool = True
+    supports_withdrawal: bool = True
+    display_order: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class AdminUser(BaseModel):
+    """A Telegram user granted admin access. The super admin (bootstrapped
+    from the SUPER_ADMIN_TELEGRAM_ID env var) can add/remove other admins;
+    regular admins can approve deposits/withdrawals but cannot manage other
+    admins."""
+
+    id: str = Field(default_factory=new_id)
+    telegram_id: str
+    is_super_admin: bool = False
+    added_by: Optional[str] = None  # telegram_id of the admin who added this one
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class SystemSettings(BaseModel):
+    """Singleton document (id is always "global") holding all the runtime-
+    tunable knobs a super admin can change without redeploying."""
+
+    id: str = "global"
+    stake_amount: int = 10
+    free_credit_amount: int = 50
+    lobby_countdown_seconds: int = 30
+    min_deposit: int = 50
+    max_deposit: int = 70000
+    min_withdrawal: int = 200
+    max_withdrawal: int = 10000
+    payout_ratio: float = 0.8  # fraction of the prize pool paid to the winner
+    updated_at: datetime = Field(default_factory=utcnow)
 
 
 class Claim(BaseModel):

@@ -1,14 +1,29 @@
 """
-Wallet service - all balance changes in the bot go through here, so every
-credit/debit is paired with a `Transaction` audit record. No real money is
-ever handled in code: top-ups are approved by a human admin after reviewing
-a payment screenshot, and withdrawals are handled entirely off-bot by
-admins using the ledger as their source of truth.
+Wallet service - all balance changes go through here, so every credit/debit
+is paired with a `Transaction` audit record. No real money is ever handled
+in code: deposits are approved by a human admin after reviewing a payment
+screenshot/reference, and withdrawals are paid out manually by admins using
+the ledger as their source of truth.
+
+Two balances per wallet:
+- `balance`: real money, fully withdrawable.
+- `bonus_balance`: promotional credit (the registration bonus, goodwill
+  credits, etc). Fully playable, but never withdrawable - this is shown to
+  players plainly in the UI. This is what keeps the bonus program from
+  bankrupting the house: it's an honest wagering restriction, not a secret
+  thumb on the scale of any game. Every draw uses the same fair RNG for
+  every player, bonus-funded or not.
+
+When a stake is charged, bonus balance is spent first (so free credit gets
+used before real money does). Whichever pool funded a card determines where
+its winnings land: bonus-funded cards pay out to bonus_balance (still
+locked), real-funded cards pay out to the real, withdrawable balance.
 """
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from src.core.config import settings
 from src.models.schemas import Transaction, Wallet, utcnow
+from src.repositories.settings_repository import SettingsRepository
 from src.repositories.transaction_repository import TransactionRepository
 from src.repositories.wallet_repository import WalletRepository
 
@@ -21,14 +36,33 @@ class TransactionNotFoundError(Exception):
     pass
 
 
+class InvalidAmountError(Exception):
+    pass
+
+
+class WithdrawalAddressMissingError(Exception):
+    pass
+
+
 class WalletService:
     def __init__(
         self,
         wallet_repo: Optional[WalletRepository] = None,
         transaction_repo: Optional[TransactionRepository] = None,
+        settings_repo: Optional[SettingsRepository] = None,
     ):
         self.wallet_repo = wallet_repo or WalletRepository()
         self.transaction_repo = transaction_repo or TransactionRepository()
+        self.settings_repo = settings_repo or SettingsRepository()
+
+    async def _limits(self):
+        """Runtime-configurable limits, falling back to .env defaults if
+        the admin has never touched settings yet (or Firestore isn't
+        reachable, e.g. in unit tests using fakes)."""
+        try:
+            return await self.settings_repo.get_or_create()
+        except Exception:
+            return None
 
     async def get_or_create_wallet(self, player_id: str) -> Wallet:
         wallet = await self.wallet_repo.get_by_player(player_id)
@@ -36,33 +70,55 @@ class WalletService:
             return wallet
         return await self.wallet_repo.create(Wallet(player_id=player_id))
 
+    # ------------------------------------------------------------------
+    # Registration bonus
+    # ------------------------------------------------------------------
+
     async def grant_free_credit_if_eligible(self, player_id: str) -> Optional[Transaction]:
-        """First-time-user incentive: a one-off free credit (default 20 ETB,
-        enough for two 10 ETB games) so new players can try the game before
-        topping up. Only granted once per player."""
+        """First-time-user incentive: a one-off bonus credit (default 50
+        ETB) so new players can try the game before depositing. Goes into
+        `bonus_balance` (playable, not withdrawable). Only granted once."""
         wallet = await self.get_or_create_wallet(player_id)
         if wallet.free_credit_granted:
             return None
-        new_balance = wallet.balance + settings.free_credit_amount
+        amount = settings.free_credit_amount
+        s = await self._limits()
+        if s:
+            amount = s.free_credit_amount
+        new_bonus = wallet.bonus_balance + amount
         await self.wallet_repo.update(
-            player_id, {"balance": new_balance, "free_credit_granted": True}
+            player_id, {"bonus_balance": new_bonus, "free_credit_granted": True}
         )
         return await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
                 type="free_credit",
-                amount=settings.free_credit_amount,
-                balance_after=new_balance,
+                amount=amount,
+                balance_after=new_bonus,
                 status="completed",
-                note="First-time free credit",
+                note="First-time registration bonus (bonus balance - not withdrawable)",
             )
         )
 
-    async def request_topup(
-        self, player_id: str, amount: int, payment_method: str, screenshot_file_id: str
+    # ------------------------------------------------------------------
+    # Deposits (self-serve amount, admin-approved)
+    # ------------------------------------------------------------------
+
+    async def request_deposit(
+        self,
+        player_id: str,
+        amount: int,
+        payment_method: str,
+        screenshot_file_id: Optional[str] = None,
+        screenshot_url: Optional[str] = None,
     ) -> Transaction:
-        """Player has sent a payment screenshot; balance is NOT changed yet
-        - an admin must approve it first."""
+        """Player says they sent `amount` via `payment_method`; balance is
+        NOT changed yet - an admin verifies the payment and approves it."""
+        s = await self._limits()
+        min_dep = s.min_deposit if s else settings.min_deposit_amount
+        max_dep = s.max_deposit if s else settings.max_deposit_amount
+        if amount < min_dep or amount > max_dep:
+            raise InvalidAmountError(f"Deposit amount must be between {min_dep} and {max_dep} ETB")
         return await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
@@ -71,6 +127,7 @@ class WalletService:
                 status="pending",
                 payment_method=payment_method,
                 screenshot_file_id=screenshot_file_id,
+                screenshot_url=screenshot_url,
             )
         )
 
@@ -121,16 +178,124 @@ class WalletService:
     async def list_pending_topups(self) -> List[Transaction]:
         return await self.transaction_repo.list_pending_topups()
 
-    async def debit_for_stake(self, player_id: str, amount: int, room_id: str) -> Wallet:
-        """Charge the entry stake when a player picks a cartela. Raises if
-        balance is insufficient so the caller can reject the join."""
+    # ------------------------------------------------------------------
+    # Withdrawals (Mini App only, admin-approved)
+    # ------------------------------------------------------------------
+
+    async def request_withdrawal(
+        self,
+        player_id: str,
+        amount: int,
+        payment_method: str,
+        legal_name: str,
+        withdrawal_address: str,
+    ) -> Transaction:
+        """Holds the funds immediately (debited from real balance only -
+        bonus balance can never be withdrawn) so a player can't request the
+        same money twice. Refunded automatically if an admin rejects it."""
+        if not withdrawal_address:
+            raise WithdrawalAddressMissingError("Set a withdrawal address for this method first")
+        if not legal_name or len(legal_name.strip()) < 2:
+            raise InvalidAmountError("Legal name is required")
+
+        s = await self._limits()
+        min_wd = s.min_withdrawal if s else settings.min_withdrawal_amount
+        max_wd = s.max_withdrawal if s else settings.max_withdrawal_amount
+        if amount < min_wd or amount > max_wd:
+            raise InvalidAmountError(f"Withdrawal amount must be between {min_wd} and {max_wd} ETB")
+
         wallet = await self.get_or_create_wallet(player_id)
         if wallet.balance < amount:
             raise InsufficientBalanceError(
-                f"Player {player_id} has {wallet.balance}, needs {amount}"
+                f"Player {player_id} has {wallet.balance} withdrawable ETB, requested {amount}"
             )
+
         new_balance = wallet.balance - amount
         await self.wallet_repo.update(player_id, {"balance": new_balance})
+        return await self.transaction_repo.create(
+            Transaction(
+                player_id=player_id,
+                type="withdrawal_pending",
+                amount=-amount,
+                balance_after=new_balance,
+                status="pending",
+                payment_method=payment_method,
+                legal_name=legal_name.strip(),
+                withdrawal_address=withdrawal_address,
+            )
+        )
+
+    async def approve_withdrawal(self, transaction_id: str, admin_id: str) -> Transaction:
+        """Funds were already held at request time - approving just marks
+        it paid, since the admin sends the money manually off-platform."""
+        txn = await self.transaction_repo.get(transaction_id)
+        if not txn:
+            raise TransactionNotFoundError(transaction_id)
+        if txn.status != "pending":
+            return txn
+        await self.transaction_repo.update(
+            transaction_id,
+            {"type": "withdrawal_approved", "status": "completed", "admin_id": admin_id, "resolved_at": utcnow()},
+        )
+        txn.type = "withdrawal_approved"
+        txn.status = "completed"
+        return txn
+
+    async def reject_withdrawal(self, transaction_id: str, admin_id: str, note: str = "") -> Transaction:
+        """Refunds the held amount back to the player's real balance."""
+        txn = await self.transaction_repo.get(transaction_id)
+        if not txn:
+            raise TransactionNotFoundError(transaction_id)
+        if txn.status != "pending":
+            return txn
+        wallet = await self.get_or_create_wallet(txn.player_id)
+        refund = abs(txn.amount)
+        new_balance = wallet.balance + refund
+        await self.wallet_repo.update(txn.player_id, {"balance": new_balance})
+        await self.transaction_repo.update(
+            transaction_id,
+            {
+                "type": "withdrawal_rejected",
+                "status": "rejected",
+                "admin_id": admin_id,
+                "note": note,
+                "resolved_at": utcnow(),
+            },
+        )
+        txn.type = "withdrawal_rejected"
+        txn.status = "rejected"
+        return txn
+
+    async def list_pending_withdrawals(self) -> List[Transaction]:
+        return await self.transaction_repo.list_pending_withdrawals()
+
+    # ------------------------------------------------------------------
+    # Game stakes / payouts
+    # ------------------------------------------------------------------
+
+    async def debit_for_stake(self, player_id: str, amount: int, room_id: str) -> Tuple[Wallet, str]:
+        """Charge the entry stake when a round starts. Spends bonus balance
+        first, then real balance. Returns (wallet, funded_by) where
+        funded_by is "bonus" or "real" - the caller must remember this per
+        card so a win pays out to the correct pool."""
+        wallet = await self.get_or_create_wallet(player_id)
+        total = wallet.balance + wallet.bonus_balance
+        if total < amount:
+            raise InsufficientBalanceError(
+                f"Player {player_id} has {total} ETB total, needs {amount}"
+            )
+
+        if wallet.bonus_balance > 0:
+            funded_by = "bonus"
+            spend_from_bonus = min(wallet.bonus_balance, amount)
+            new_bonus = wallet.bonus_balance - spend_from_bonus
+            new_balance = wallet.balance - (amount - spend_from_bonus)
+        else:
+            funded_by = "real"
+            new_bonus = wallet.bonus_balance
+            new_balance = wallet.balance - amount
+
+        await self.wallet_repo.update(player_id, {"balance": new_balance, "bonus_balance": new_bonus})
         await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
@@ -139,16 +304,23 @@ class WalletService:
                 balance_after=new_balance,
                 status="completed",
                 room_id=room_id,
+                note=f"funded_by={funded_by}",
             )
         )
         wallet.balance = new_balance
-        return wallet
+        wallet.bonus_balance = new_bonus
+        return wallet, funded_by
 
-    async def refund_stake(self, player_id: str, amount: int, room_id: str) -> Wallet:
-        """Used if a round is cancelled (e.g. not enough players joined)."""
+    async def refund_stake(self, player_id: str, amount: int, room_id: str, funded_by: str = "real") -> Wallet:
+        """Used if a round is cancelled after charging (edge case)."""
         wallet = await self.get_or_create_wallet(player_id)
-        new_balance = wallet.balance + amount
-        await self.wallet_repo.update(player_id, {"balance": new_balance})
+        if funded_by == "bonus":
+            new_bonus = wallet.bonus_balance + amount
+            new_balance = wallet.balance
+        else:
+            new_bonus = wallet.bonus_balance
+            new_balance = wallet.balance + amount
+        await self.wallet_repo.update(player_id, {"balance": new_balance, "bonus_balance": new_bonus})
         await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
@@ -161,12 +333,22 @@ class WalletService:
             )
         )
         wallet.balance = new_balance
+        wallet.bonus_balance = new_bonus
         return wallet
 
-    async def credit_payout(self, player_id: str, amount: int, room_id: str) -> Wallet:
+    async def credit_payout(self, player_id: str, amount: int, room_id: str, funded_by: str = "real") -> Wallet:
+        """Pays winnings to the pool that funded the winning card: real
+        stakes win real (withdrawable) money; bonus-funded stakes win more
+        bonus balance (playable, still not withdrawable). This is disclosed
+        to players in the UI rather than hidden."""
         wallet = await self.get_or_create_wallet(player_id)
-        new_balance = wallet.balance + amount
-        await self.wallet_repo.update(player_id, {"balance": new_balance})
+        if funded_by == "bonus":
+            new_bonus = wallet.bonus_balance + amount
+            new_balance = wallet.balance
+        else:
+            new_bonus = wallet.bonus_balance
+            new_balance = wallet.balance + amount
+        await self.wallet_repo.update(player_id, {"balance": new_balance, "bonus_balance": new_bonus})
         await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
@@ -175,14 +357,16 @@ class WalletService:
                 balance_after=new_balance,
                 status="completed",
                 room_id=room_id,
+                note=f"funded_by={funded_by}",
             )
         )
         wallet.balance = new_balance
+        wallet.bonus_balance = new_bonus
         return wallet
 
     async def admin_adjust(self, player_id: str, amount: int, admin_id: str, note: str = "") -> Wallet:
         """Manual balance correction by an admin (e.g. reconciling a
-        withdrawal, or a goodwill credit)."""
+        withdrawal, or a goodwill credit). Always affects real balance."""
         wallet = await self.get_or_create_wallet(player_id)
         new_balance = wallet.balance + amount
         await self.wallet_repo.update(player_id, {"balance": new_balance})

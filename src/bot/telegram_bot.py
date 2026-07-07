@@ -32,17 +32,14 @@ from telegram.ext import (
 from src.core.config import settings
 from src.models.schemas import Player
 from src.repositories import PlayerRepository
-from src.services.wallet_service import TransactionNotFoundError, WalletService
+from src.services.admin_service import AdminService
+from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WalletService
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
-
-# Fixed top-up amounts offered to keep the flow to a couple of taps.
-# "Other" lets a player type a custom amount.
-TOPUP_AMOUNTS = [50, 100, 200, 500]
 
 
 class EthioBingoBot:
@@ -52,6 +49,7 @@ class EthioBingoBot:
         self.app: Application | None = None
         self._players: PlayerRepository | None = None
         self._wallets: WalletService | None = None
+        self._admin_service: AdminService | None = None
 
     @property
     def players(self) -> PlayerRepository:
@@ -66,6 +64,12 @@ class EthioBingoBot:
         if self._wallets is None:
             self._wallets = WalletService()
         return self._wallets
+
+    @property
+    def admin_service(self) -> AdminService:
+        if self._admin_service is None:
+            self._admin_service = AdminService()
+        return self._admin_service
 
     def setup(self):
         """Build the bot application and register handlers."""
@@ -91,8 +95,10 @@ class EthioBingoBot:
         base = (settings.public_base_url or "").rstrip("/")
         return f"{base}/app"
 
-    def _is_admin(self, user_id: int) -> bool:
-        return user_id in settings.admin_ids
+    async def _is_admin(self, user_id: int) -> bool:
+        if user_id in settings.admin_ids:
+            return True  # legacy env-based admins
+        return await self.admin_service.is_admin(str(user_id))
 
     @staticmethod
     def _user_and_message(update):
@@ -141,15 +147,17 @@ class EthioBingoBot:
 
     async def _send_main_menu(self, update: Update, player: Player):
         wallet = await self.wallets.get_or_create_wallet(player.id)
+        bonus_line = f"\n🎁 Bonus (playable only): *{wallet.bonus_balance} ETB*" if wallet.bonus_balance else ""
         text = (
             f"👋 Welcome back, *{player.payment_name or player.display_name}*!\n\n"
-            f"💰 Balance: *{wallet.balance} ETB*\n"
+            f"💰 Balance: *{wallet.balance} ETB*{bonus_line}\n"
             f"🎯 Each round costs *{settings.game_stake_amount} ETB* to join.\n\n"
+            "Deposits and withdrawals are handled inside the game (tap Play Now). "
             "Pick an option below:"
         )
         keyboard = [
             [InlineKeyboardButton("🎮 Play Now", callback_data="play_now")],
-            [InlineKeyboardButton("💳 Top Up", callback_data="topup"), InlineKeyboardButton("💰 Balance", callback_data="balance")],
+            [InlineKeyboardButton("💳 Deposit", callback_data="topup"), InlineKeyboardButton("💰 Balance", callback_data="balance")],
             [InlineKeyboardButton("❓ Help", callback_data="help")],
         ]
         await update.message.reply_text(
@@ -191,13 +199,18 @@ class EthioBingoBot:
             grant = await self.wallets.grant_free_credit_if_eligible(player.id)
             msg = f"🎉 All set, *{name}*! You're registered."
             if grant:
-                msg += f"\n\n🎁 We've added a *{grant.amount} ETB* free credit to your wallet so you can try the game - good for {grant.amount // settings.game_stake_amount} round(s)."
+                msg += (
+                    f"\n\n🎁 We've added a *{grant.amount} ETB* bonus to your wallet so you can try the game - "
+                    f"good for {grant.amount // settings.game_stake_amount} round(s). Bonus funds are playable "
+                    "but not withdrawable; deposit real funds to unlock withdrawals."
+                )
             await update.message.reply_text(msg, parse_mode="Markdown")
             player = await self.players.get_by_id(player.id)
             await self._send_main_menu(update, player)
             return
 
-        # Step: waiting for a custom top-up amount.
+        # Step: waiting for a top-up amount (free text - no fixed buttons,
+        # so players can deposit any amount within the allowed range).
         if context.user_data.get("topup_state") == "awaiting_amount":
             try:
                 amount = int(update.message.text.strip())
@@ -205,6 +218,12 @@ class EthioBingoBot:
                     raise ValueError
             except ValueError:
                 await update.message.reply_text("Please send a valid positive number (ETB).")
+                return
+            s = await self.admin_service.get_settings()
+            if amount < s.min_deposit or amount > s.max_deposit:
+                await update.message.reply_text(
+                    f"⚠️ Amount must be between {s.min_deposit} and {s.max_deposit} ETB. Please try again."
+                )
                 return
             context.user_data["topup_amount"] = amount
             context.user_data["topup_state"] = "awaiting_screenshot"
@@ -230,7 +249,10 @@ class EthioBingoBot:
             await message.reply_text("Please /start first to register.")
             return
         wallet = await self.wallets.get_or_create_wallet(player.id)
-        await message.reply_text(f"💰 Your balance: *{wallet.balance} ETB*", parse_mode="Markdown")
+        text = f"💰 Real balance (withdrawable): *{wallet.balance} ETB*"
+        if wallet.bonus_balance:
+            text += f"\n🎁 Bonus balance (playable only): *{wallet.bonus_balance} ETB*"
+        await message.reply_text(text, parse_mode="Markdown")
 
     async def topup_command(self, update, context: ContextTypes.DEFAULT_TYPE):
         user, message = self._user_and_message(update)
@@ -239,9 +261,18 @@ class EthioBingoBot:
             await message.reply_text("Please /start first to register.")
             return
 
-        keyboard = [[InlineKeyboardButton(m, callback_data=f"topup_method_{m}")] for m in settings.payment_method_list]
+        methods = await self.admin_service.list_payment_methods(active_only=True)
+        methods = [m for m in methods if m.supports_deposit] or None
+        if methods:
+            keyboard = [[InlineKeyboardButton(m.name, callback_data=f"topup_method_{m.key}")] for m in methods]
+        else:
+            keyboard = [[InlineKeyboardButton(m, callback_data=f"topup_method_{m}")] for m in settings.payment_method_list]
+        s = await self.admin_service.get_settings()
         await message.reply_text(
-            "💳 *Top Up Balance*\n\nChoose a payment method:", parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard)
+            f"💳 *Deposit Funds*\n\nMinimum {s.min_deposit} ETB, maximum {s.max_deposit} ETB per deposit.\n\n"
+            "Choose a payment method:",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
         )
 
     async def photo_received(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -257,7 +288,11 @@ class EthioBingoBot:
         method = context.user_data.get("topup_method")
         photo = update.message.photo[-1]  # largest size
 
-        txn = await self.wallets.request_topup(player.id, amount, method, photo.file_id)
+        try:
+            txn = await self.wallets.request_deposit(player.id, amount, method, photo.file_id)
+        except InvalidAmountError as e:
+            await update.message.reply_text(f"⚠️ {e}")
+            return
         context.user_data.pop("topup_state", None)
         context.user_data.pop("topup_amount", None)
         context.user_data.pop("topup_method", None)
@@ -295,7 +330,7 @@ class EthioBingoBot:
 
     async def _handle_topup_decision(self, query, context, approve: bool):
         admin_user = query.from_user
-        if not self._is_admin(admin_user.id):
+        if not await self._is_admin(admin_user.id):
             await query.answer("You're not authorized to do this.", show_alert=True)
             return
 
@@ -346,10 +381,11 @@ class EthioBingoBot:
             return
 
         wallet = await self.wallets.get_or_create_wallet(player.id)
-        if wallet.balance < settings.game_stake_amount:
+        total = wallet.balance + wallet.bonus_balance
+        if total < settings.game_stake_amount:
             await message.reply_text(
                 f"⚠️ You need at least {settings.game_stake_amount} ETB to join a round "
-                f"(your balance: {wallet.balance} ETB). Use /topup to add funds.",
+                f"(your balance: {total} ETB). Use /topup to deposit funds.",
             )
             return
 
@@ -373,16 +409,17 @@ This is a *live global game* - everyone online plays the same round together.
 • /start - Register / main menu
 • /play - Open the game
 • /balance - Check your wallet balance
-• /topup - Add funds to your wallet
+• /topup - Deposit funds (or use the Deposit button in-game)
 • /help - Show this help
 
 *How a round works:*
-1. Open the game and pick your *cartela number* (1-100) - this costs {settings.game_stake_amount} ETB and decides your card's layout.
-2. Wait for other players to join (or for the countdown to end).
-3. Numbers are called out one by one.
-4. *You* mark the numbers on your card yourself - the bot won't do it for you!
-5. Complete any full row, full column, or diagonal through the center, then tap 🎉 BINGO to claim.
-6. If your claim is valid, the prize pool is paid to your wallet automatically.
+1. Open the game and pick your *cartela number* (1-100) - reserving it is free.
+2. A 30-second countdown starts the moment anyone picks a cartela. You don't need to wait for other players - even a single player can start a round, just like a real hall with one caller and any number of cards.
+3. When the countdown ends, everyone who reserved a cartela is charged {settings.game_stake_amount} ETB and the round starts.
+4. Numbers are called out one by one.
+5. *You* mark the numbers on your card yourself - turn on Auto-Bingo in the game to claim automatically the instant you complete a valid pattern, or tap 🎉 BINGO manually.
+6. Bingo is any full row, full column, either diagonal through the center, OR all four corners.
+7. If your claim is valid, the prize pool is paid to your wallet automatically. Deposits and withdrawals are both available from inside the game.
 
 Good luck! 🍀
 """
@@ -394,7 +431,7 @@ Good luck! 🍀
 
     async def pending_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
-        if not self._is_admin(user.id):
+        if not await self._is_admin(user.id):
             return
         pending = await self.wallets.list_pending_topups()
         if not pending:
@@ -417,7 +454,7 @@ Good luck! 🍀
 
     async def report_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
-        if not self._is_admin(user.id):
+        if not await self._is_admin(user.id):
             return
         from src.services.room_service import RoomService
 
@@ -456,23 +493,25 @@ Good luck! 🍀
         elif data == "topup":
             await self.topup_command(query, context)
         elif data.startswith("topup_method_"):
-            method = data.replace("topup_method_", "")
-            context.user_data["topup_method"] = method
+            method_key = data.replace("topup_method_", "")
+            context.user_data["topup_method"] = method_key
             context.user_data["topup_state"] = "awaiting_amount"
-            quick_amounts = InlineKeyboardMarkup(
-                [[InlineKeyboardButton(f"{a} ETB", callback_data=f"topup_amt_{a}") for a in TOPUP_AMOUNTS]]
-            )
+
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            s = await self.admin_service.get_settings()
+
+            if method:
+                details = f"Name: {method.account_holder or 'N/A'}\nP.number: {method.account_info}"
+                if method.instructions:
+                    details += f"\n{method.instructions}"
+            else:
+                details = method_key  # legacy fallback name only
+
             await query.message.reply_text(
-                f"How much did you pay via {method}? Tap an amount or type a custom number.",
-                reply_markup=quick_amounts,
-            )
-        elif data.startswith("topup_amt_"):
-            amount = int(data.replace("topup_amt_", ""))
-            context.user_data["topup_amount"] = amount
-            context.user_data["topup_state"] = "awaiting_screenshot"
-            await query.message.reply_text(
-                f"📸 Got it - {amount} ETB via {context.user_data.get('topup_method')}.\n\n"
-                "Now send a *screenshot* of your payment confirmation.",
+                f"💳 *{method.name if method else method_key}*\n\n{details}\n\n"
+                f"Send the payment above, then type *how many ETB* you sent "
+                f"(minimum {s.min_deposit}, maximum {s.max_deposit}):",
                 parse_mode="Markdown",
             )
 

@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-07-07T07:26:00.000Z",
+  "title": "Design System: Ethio Bingo",
+  "extensions": {
+    "colorMeta": {
+      "ethiopian-green": { "role": "primary", "displayName": "Ethiopian Green", "canonical": "oklch(30% 0.05 170)", "tonalRamp": ["oklch(15% 0.05 170)", "oklch(22% 0.05 170)", "oklch(30% 0.05 170)", "oklch(38% 0.05 170)", "oklch(46% 0.05 170)", "oklch(55% 0.04 170)", "oklch(65% 0.03 170)", "oklch(80% 0.02 170)"] },
+      "ethiopian-green-light": { "role": "primary", "displayName": "Ethiopian Green Light", "canonical": "oklch(40% 0.06 170)", "tonalRamp": ["oklch(15% 0.06 170)", "oklch(22% 0.06 170)", "oklch(30% 0.06 170)", "oklch(40% 0.06 170)", "oklch(48% 0.06 170)", "oklch(58% 0.05 170)", "oklch(68% 0.04 170)", "oklch(82% 0.03 170)"] },
+      "trust-blue": { "role": "accent", "displayName": "Trust Blue", "canonical": "oklch(55% 0.18 265)", "tonalRamp": ["oklch(20% 0.18 265)", "oklch(30% 0.18 265)", "oklch(42% 0.18 265)", "oklch(55% 0.18 265)", "oklch(65% 0.18 265)", "oklch(75% 0.14 265)", "oklch(85% 0.09 265)", "oklch(95% 0.04 265)"] },
+      "festival-gold": { "role": "accent", "displayName": "Festival Gold", "canonical": "oklch(72% 0.15 85)", "tonalRamp": ["oklch(30% 0.15 85)", "oklch(42% 0.15 85)", "oklch(55% 0.15 85)", "oklch(72% 0.15 85)", "oklch(80% 0.14 85)", "oklch(86% 0.10 85)", "oklch(92% 0.06 85)", "oklch(97% 0.03 85)"] },
+      "festival-gold-bright": { "role": "accent", "displayName": "Festival Gold Bright", "canonical": "oklch(80% 0.14 85)", "tonalRamp": ["oklch(30% 0.14 85)", "oklch(42% 0.14 85)", "oklch(55% 0.14 85)", "oklch(72% 0.14 85)", "oklch(80% 0.14 85)", "oklch(86% 0.10 85)", "oklch(92% 0.06 85)", "oklch(97% 0.03 85)"] },
+      "secondary-purple": { "role": "secondary", "displayName": "Secondary Purple", "canonical": "oklch(50% 0.22 295)", "tonalRamp": ["oklch(20% 0.22 295)", "oklch(30% 0.22 295)", "oklch(42% 0.22 295)", "oklch(50% 0.22 295)", "oklch(62% 0.18 295)", "oklch(72% 0.12 295)", "oklch(85% 0.07 295)", "oklch(95% 0.03 295)"] },
+      "success-green": { "role": "feedback", "displayName": "Success Green", "canonical": "oklch(65% 0.18 160)", "tonalRamp": ["oklch(20% 0.18 160)", "oklch(32% 0.18 160)", "oklch(45% 0.18 160)", "oklch(65% 0.18 160)", "oklch(75% 0.15 160)", "oklch(85% 0.10 160)", "oklch(92% 0.06 160)", "oklch(97% 0.03 160)"] },
+      "danger-red": { "role": "feedback", "displayName": "Danger Red", "canonical": "oklch(55% 0.22 30)", "tonalRamp": ["oklch(20% 0.22 30)", "oklch(32% 0.22 30)", "oklch(42% 0.22 30)", "oklch(55% 0.22 30)", "oklch(68% 0.18 30)", "oklch(78% 0.12 30)", "oklch(88% 0.07 30)", "oklch(96% 0.03 30)"] },
+      "neutral-bg": { "role": "neutral", "displayName": "Page Background", "canonical": "oklch(95% 0.005 260)", "tonalRamp": ["oklch(20% 0.005 260)", "oklch(35% 0.005 260)", "oklch(50% 0.005 260)", "oklch(65% 0.005 260)", "oklch(78% 0.005 260)", "oklch(88% 0.005 260)", "oklch(95% 0.005 260)", "oklch(98% 0.003 260)"] },
+      "ink": { "role": "neutral", "displayName": "Body Text", "canonical": "oklch(25% 0.02 260)", "tonalRamp": ["oklch(15% 0.02 260)", "oklch(25% 0.02 260)", "oklch(35% 0.02 260)", "oklch(45% 0.02 260)", "oklch(55% 0.02 260)", "oklch(65% 0.015 260)", "oklch(78% 0.01 260)", "oklch(92% 0.005 260)"] },
+      "border": { "role": "neutral", "displayName": "Border", "canonical": "oklch(88% 0.01 260)", "tonalRamp": ["oklch(20% 0.01 260)", "oklch(35% 0.01 260)", "oklch(50% 0.01 260)", "oklch(65% 0.01 260)", "oklch(78% 0.01 260)", "oklch(88% 0.01 260)", "oklch(94% 0.005 260)", "oklch(98% 0.003 260)"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "The current called number — large and bold for game focus." },
+      "body": { "displayName": "Body", "purpose": "All primary content text." },
+      "label": { "displayName": "Label", "purpose": "Small uppercase labels for field names and status indicators." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 4px 20px rgba(0,0,0,0.06)", "purpose": "Gentle lift for cards, modal content, and admin panels." }
+    ],
+    "motion": [
+      { "name": "ease-default", "value": "0.15s ease", "purpose": "Default easing for background and transform transitions on buttons." },
+      { "name": "spin", "value": "0.9s linear infinite", "purpose": "Loader spinner animation." },
+      { "name": "pulse", "value": "transform 0.15s ease", "purpose": "Pulse transform on current call number when a new ball is drawn." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "480px", "purpose": "Cartela grid switches from 8 to 10 columns." }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Full-width primary action button. Used for deposit submit, save settings, login, etc.",
+      "html": "<button class=\"ds-btn-primary\">Deposit</button>",
+      "css": ".ds-btn-primary { background: #2563eb; color: #fff; border: none; border-radius: 0.6rem; padding: 0.7rem 1rem; width: 100%; font-weight: 700; font-size: 0.9rem; cursor: pointer; transition: background 0.15s ease; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-btn-primary:hover { background: #1d4ed8; } .ds-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }"
+    },
+    {
+      "name": "BINGO Claim Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "The big BINGO claim button during the game — intentionally dramatic and full-pill shaped.",
+      "html": "<button class=\"ds-btn-bingo\">🎉 BINGO!</button>",
+      "css": ".ds-btn-bingo { display: block; margin: 0 auto; background: #ef4444; color: #fff; border: none; border-radius: 999px; padding: 0.75rem 2.1rem; font-size: 1.05rem; font-weight: 800; cursor: pointer; transition: background 0.15s ease; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-btn-bingo:hover { background: #dc2626; }"
+    },
+    {
+      "name": "Header Pill Button",
+      "kind": "button",
+      "refersTo": "button-pill",
+      "description": "Semi-transparent action button for the top bar — deposit, withdraw, etc.",
+      "html": "<button class=\"ds-btn-pill\">Deposit</button>",
+      "css": ".ds-btn-pill { border: none; border-radius: 0.6rem; padding: 0.4rem 0.7rem; font-weight: 700; font-size: 0.78rem; cursor: pointer; background: rgba(255,255,255,0.14); color: #fff; transition: background 0.15s ease; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-btn-pill:hover { background: rgba(255,255,255,0.22); }"
+    },
+    {
+      "name": "Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Standard text input with border stroke, used across deposit/withdraw forms and admin panels.",
+      "html": "<div style=\"max-width: 340px\"><label class=\"ds-label\">Amount (ETB)</label><input class=\"ds-input\" type=\"text\" placeholder=\"e.g. 200\" /></div>",
+      "css": ".ds-label { display: block; font-size: 0.78rem; font-weight: 700; margin: 0.6rem 0 0.25rem; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-input { width: 100%; padding: 0.55rem 0.7rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; font-size: 1rem; color: #1e293b; background: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-input:focus { outline: 2px solid #2563eb; outline-offset: -1px; }"
+    },
+    {
+      "name": "Bingo Card Cell",
+      "kind": "card",
+      "refersTo": "bingo-cell",
+      "description": "A single cell in the 5x5 Bingo card grid. Has default, marked (gold), and free-space (purple) states.",
+      "html": "<div style=\"display: grid; grid-template-columns: repeat(5, 60px); gap: 0.3rem;\"><div class=\"ds-cell\">12</div><div class=\"ds-cell\">34</div><div class=\"ds-cell ds-cell-marked\">55</div><div class=\"ds-cell\">78</div><div class=\"ds-cell ds-cell-free\">★</div></div>",
+      "css": ".ds-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 1px solid #e2e8f0; border-radius: 0.4rem; background: #fff; font-weight: 700; font-size: 0.9rem; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; } .ds-cell-marked { background: #fbbf24; color: #422006; } .ds-cell-free { background: #7c3aed; color: #fff; }"
+    },
+    {
+      "name": "Called Number Chip",
+      "kind": "chip",
+      "refersTo": null,
+      "description": "Small pill showing a called ball number in the history strip.",
+      "html": "<span class=\"ds-chip\">42</span><span class=\"ds-chip\">17</span><span class=\"ds-chip\">63</span>",
+      "css": ".ds-chip { display: inline-block; background: #e2e8f0; border-radius: 999px; padding: 0.2rem 0.55rem; font-size: 0.72rem; font-weight: 700; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }"
+    },
+    {
+      "name": "Modal Bottom Sheet",
+      "kind": "custom",
+      "refersTo": null,
+      "description": "Full-width bottom sheet modal overlay — used for deposit, withdraw, and history.",
+      "html": "<div style=\"position: relative; width: 100%; max-width: 480px; margin: 0 auto; background: rgba(15,23,42,0.55); padding: 1rem;\"><div class=\"ds-modal\"><button style=\"position: absolute; top: 0.6rem; right: 0.8rem; border: none; background: none; font-size: 1.4rem; cursor: pointer; color: #64748b;\">×</button><h3 style=\"margin: 0 0 0.8rem; font-size: 1.1rem;\">Deposit Funds</h3><p style=\"font-size: 0.78rem; color: #64748b;\">Choose a method, send the money, then attach a screenshot.</p></div></div>",
+      "css": ".ds-modal { background: #fff; width: 100%; max-width: 480px; border-radius: 1rem 1rem 0 0; padding: 1.2rem; max-height: 88vh; overflow-y: auto; position: relative; box-shadow: 0 4px 20px rgba(0,0,0,0.06); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; color: #1e293b; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Community Board",
+    "overview": "Ethio Bingo's visual system evokes a welcoming neighbourhood game hall — familiar, tactile, and trustworthy. The palette pairs deep Ethiopian greens with a dependable blue and warm festival gold accents, creating an interface that feels both celebratory and financially responsible. Every screen is built for mobile thumbs on Telegram, with bold hit areas, clear hierarchy, and zero visual clutter. The system explicitly rejects the tropes of shady betting sites: no flashing win-banners, no countdown pressure gimmicks, no glassmorphism, no gradient text. When money is on the line, clarity is the differentiator.",
+    "keyCharacteristics": [
+      "Warm green + blue foundation, gold accent — culturally resonant, not generic",
+      "Large, thumb-friendly tap targets with tactile press states",
+      "Flat layouts with soft lift on interactive elements",
+      "Minimal chrome — the game board and balances own the visual weight",
+      "Legible at a glance: every number, label, and action speaks clearly"
+    ],
+    "rules": [
+      { "name": "The One Voice Rule", "body": "The green header + blue actions + gold accent trio should carry 90% of the visual weight. Purple and red are reserved for their specific roles. If a screen uses more than the trio plus one feedback colour, it's too busy.", "section": "colors" },
+      { "name": "The Colour-Bind Safety Rule", "body": "Never convey information by hue alone. Marked/unmarked Bingo cells use both colour (gold) and a distinct icon (✓); status indicators pair colour with text labels. The palette is colour-blind safe with all critical pairs distinguishable by lightness and saturation.", "section": "colors" },
+      { "name": "The No-Custom-Font Rule", "body": "Ethio Bingo loads inside Telegram's Mini App WebView. Every additional font file is a 200–400ms penalty on cold load. The system stack is fast, familiar, and renders perfectly on every device Ethiopean users actually use. No exceptions.", "section": "typography" },
+      { "name": "The Lifted-By-Default Rule", "body": "Cards and modals sit above the background with a soft shadow. Buttons are flat until hovered. No element should have both a border and a wide shadow — pick one.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do use the green header + blue primary + gold accent trio as the dominant visual system.",
+      "Do make tap targets at least 44×44px on mobile.",
+      "Do use system fonts only — no custom font loading.",
+      "Do use soft shadows on cards and modals for lift.",
+      "Do use text-wrap: balance on headings and text-wrap: pretty on body text.",
+      "Do keep the called number display large (2.6rem, 800 weight) — it's the focal point of the game view.",
+      "Do use full-width buttons on mobile for primary actions.",
+      "Do cap modal widths at 480px and use bottom-sheet entry on mobile.",
+      "Do mark Bingo cells with both colour (gold) and context for colour-blind safety."
+    ],
+    "donts": [
+      "Don't use flashing 'win big now!' banners, countdown pressure tricks, or scam-betting visual language.",
+      "Don't use glassmorphism, gradient text, or decorative grid backgrounds.",
+      "Don't use border-left/right as coloured accent stripes on any element.",
+      "Don't use side-stripe borders, repeating-linear-gradient stripe backgrounds, or hand-drawn sketchy SVG illustrations.",
+      "Don't use the hero-metric template (big number, small label, supporting stats).",
+      "Don't add numbered section markers (01 / 02 / 03) as decoration.",
+      "Don't pair a 1px border with a wide box-shadow (M ≥ 16px blur) on the same element — pick one.",
+      "Don't use border-radius larger than 12–16px on cards or sections; full pill is reserved for buttons and chips only.",
+      "Don't pair similar sans-serif fonts — use one system stack throughout.",
+      "Don't use tiny uppercase tracked 'eyebrow' text above every section.",
+      "Don't use identical card grids repeated endlessly; vary layout and content.",
+      "Don't convey state by colour alone — always pair with text, icon, or pattern."
+    ]
+  }
+}

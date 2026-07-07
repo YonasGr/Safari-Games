@@ -1,0 +1,112 @@
+:root {
+  --primary-color: #2563eb;
+  --success-color: #10b981;
+  --danger-color: #ef4444;
+  --warning-color: #f59e0b;
+  --bg-color: #f8fafc;
+  --card-bg: #ffffff;
+  --text-color: #1e293b;
+  --border-color: #e2e8f0;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg-color);
+  color: var(--text-color);
+}
+.hidden { display: none !important; }
+.muted { color: #64748b; font-size: 0.85rem; }
+.panel {
+  max-width: 420px;
+  margin: 3rem auto;
+  background: var(--card-bg);
+  border-radius: 1rem;
+  padding: 1.5rem;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+}
+input, textarea {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+  font-size: 0.95rem;
+  margin-bottom: 0.7rem;
+}
+.primary-btn {
+  width: 100%;
+  border: none;
+  background: var(--primary-color);
+  color: #fff;
+  border-radius: 0.6rem;
+  padding: 0.65rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.error-text { color: var(--danger-color); font-size: 0.85rem; }
+.admin-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  background: linear-gradient(135deg, #0f3d2e, #145c3f);
+  color: #fff;
+}
+.admin-header h1 { font-size: 1.1rem; margin: 0; flex: 1; }
+.badge { background: rgba(255,255,255,0.15); padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.75rem; }
+.text-btn { background: none; border: none; color: #fff; text-decoration: underline; cursor: pointer; }
+.admin-tabs { display: flex; gap: 0.3rem; padding: 0.6rem; overflow-x: auto; background: var(--card-bg); border-bottom: 1px solid var(--border-color); }
+.tab-btn {
+  border: none;
+  background: var(--bg-color);
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.tab-btn.active { background: var(--primary-color); color: #fff; }
+.tab-panel { display: none; padding: 1rem; max-width: 700px; margin: 0 auto; }
+.tab-panel.active { display: block; }
+.admin-list { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem; }
+.admin-row {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.6rem;
+  padding: 0.7rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+.admin-row .info { font-size: 0.85rem; }
+.deposit-thumb { max-width: 140px; max-height: 140px; border-radius: 0.4rem; margin-top: 0.4rem; display: block; }
+.admin-row .actions { display: flex; gap: 0.4rem; }
+.btn-approve, .btn-reject, .btn-delete {
+  border: none;
+  border-radius: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+.btn-approve { background: var(--success-color); color: #fff; }
+.btn-reject, .btn-delete { background: var(--danger-color); color: #fff; }
+.admin-form label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem; }
+.admin-form .checkbox { display: flex; align-items: center; gap: 0.4rem; font-weight: 600; }
+.admin-form .checkbox input { width: auto; margin: 0; }
+.toast {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: #fff;
+  padding: 0.6rem 1.1rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  z-index: 200;
+}
+.toast.error { background: var(--danger-color); }
+.toast.success { background: var(--success-color); }

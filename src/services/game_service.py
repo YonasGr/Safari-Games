@@ -257,14 +257,17 @@ class PatternVerifier:
     @staticmethod
     def _verify_75_ball_pattern(card: List[List[Dict[str, Any]]], pattern_name: str) -> bool:
         """Verify 75-ball pattern"""
-        if pattern_name == "any_line":
-            # Default winning rule for the live global game: any full row,
-            # any full column, or either diagonal (through the center
-            # cartela-number cell) - whichever the player completes first.
+        if pattern_name in ("any_line", "any_line_or_corners"):
+            # Default winning rule for the live global game, matching how
+            # Ethiopian bingo halls actually play: any full row, any full
+            # column, either diagonal (through the center cartela-number
+            # cell), OR all four corners - whichever the player completes
+            # first wins the round.
             combined = (
                 PatternVerifier.PATTERNS_75["horizontal_line"]
                 + PatternVerifier.PATTERNS_75["vertical_line"]
                 + PatternVerifier.PATTERNS_75["diagonal"]
+                + PatternVerifier.PATTERNS_75["four_corners"]
             )
         elif pattern_name in PatternVerifier.PATTERNS_75:
             combined = PatternVerifier.PATTERNS_75[pattern_name]

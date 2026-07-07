@@ -1,89 +1,140 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Ethio Bingo</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <link rel="stylesheet" href="/static/css/style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ethio Bingo</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/css/style.css">
 </head>
 <body>
-    <div id="app">
-        <!-- Loading Screen -->
-        <div id="loading-screen" class="screen active">
-            <div class="loader"></div>
-            <p>Loading Ethio Bingo...</p>
-        </div>
+<div id="app-shell">
 
-        <!-- Lobby / Cartela Picker Screen -->
-        <div id="lobby-screen" class="screen">
-            <header>
-                <h1>🎉 Ethio Bingo</h1>
-                <p class="subtitle">The live global round - everyone plays together!</p>
-            </header>
+  <!-- Always-on header: balances + actions. Hidden until identity/wallet load. -->
+  <header id="top-bar" class="hidden">
+    <div class="topbar-balances">
+      <button id="balance-btn" class="balance-pill" title="Tap for transaction history">
+        <span class="balance-label">Balance</span>
+        <span><strong id="balance-real">0</strong> ETB</span>
+      </button>
+      <button id="balance-bonus-pill" class="balance-pill bonus hidden" title="Playable, not withdrawable">
+        <span class="balance-label">Bonus</span>
+        <span><strong id="balance-bonus">0</strong> ETB</span>
+      </button>
+    </div>
+    <div class="topbar-actions">
+      <button id="auto-bingo-toggle" class="toggle-btn" title="Auto-claim BINGO the instant your card completes">
+        <span class="toggle-dot"></span><span class="toggle-label">Auto</span>
+      </button>
+      <button id="deposit-btn" class="pill-btn deposit">Deposit</button>
+      <button id="withdraw-btn" class="pill-btn withdraw">Withdraw</button>
+    </div>
+  </header>
 
-            <div class="container">
-                <div class="wallet-bar">
-                    <span>💰 Balance: <strong id="wallet-balance">-</strong> ETB</span>
-                    <span>🎯 Entry: <strong id="stake-amount">-</strong> ETB</span>
-                </div>
+  <!-- Single content area - exactly one view is visible at a time. -->
+  <main id="view-container">
 
-                <div id="lobby-waiting" class="lobby-panel">
-                    <h3>Pick your cartela number</h3>
-                    <p class="hint">This is your board's fixed layout AND your center free space - choose wisely, it's yours every time you play it!</p>
-                    <div id="cartela-grid" class="cartela-grid"></div>
-                    <p class="hint" id="lobby-status">Waiting for players to join...</p>
-                </div>
-
-                <div id="lobby-spectate" class="lobby-panel" style="display:none;">
-                    <h3>🔴 A round is already in progress</h3>
-                    <p>Please wait for it to finish - you'll be able to pick a cartela for the next round automatically.</p>
-                    <div id="spectate-called-strip" class="called-numbers-strip"></div>
-                </div>
-
-                <div class="players-list" id="players-list">
-                    <h3>Players in this round (<span id="player-count">0</span>)</h3>
-                    <div id="players-container"></div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Game Screen -->
-        <div id="game-screen" class="screen">
-            <header class="game-header">
-                <div class="called-number">
-                    <div class="last-number" id="last-number">-</div>
-                    <p>Last Called</p>
-                </div>
-                <div class="game-stats">
-                    <div>Numbers: <span id="numbers-called">0</span></div>
-                    <div>Cartela: #<span id="my-cartela-number">-</span></div>
-                </div>
-            </header>
-
-            <div class="called-numbers-strip" id="called-numbers-strip"></div>
-
-            <p class="hint center-hint">Tap the numbers on YOUR card as they're called - the bot won't mark them for you!</p>
-
-            <div class="card-container" id="card-container">
-                <!-- Bingo card will be rendered here -->
-            </div>
-
-            <div class="game-actions">
-                <button id="btn-claim" class="btn btn-claim">🎉 BINGO!</button>
-            </div>
-        </div>
-
-        <!-- Winner Screen -->
-        <div id="winner-screen" class="screen">
-            <div class="winner-content">
-                <h1 id="winner-title">🎊 BINGO! 🎊</h1>
-                <p class="winner-message" id="winner-message"></p>
-                <button id="btn-new-game" class="btn btn-primary">Back to Lobby</button>
-            </div>
-        </div>
+    <div id="loading-view" class="view active">
+      <div class="loader"></div>
+      <p>Loading Ethio Bingo...</p>
     </div>
 
-    <script src="/static/js/app.js"></script>
+    <div id="lobby-view" class="view">
+      <div class="lobby-header">
+        <h2>🎟️ Pick Your Cartela</h2>
+        <p class="muted">Reserve any free number below - it's free until the round starts.</p>
+        <div id="countdown-banner" class="countdown-banner hidden">
+          Round starts in <strong id="countdown-seconds">30</strong>s · <span id="players-joined-count">0</span> player(s) joined
+        </div>
+        <p id="lobby-status" class="muted small"></p>
+      </div>
+
+      <div id="cartela-grid" class="cartela-grid"></div>
+
+      <div id="my-selection-bar" class="my-selection-bar hidden">
+        <span>Your cartela: <strong id="my-cartela-number">-</strong></span>
+        <button id="release-cartela-btn" class="text-btn">Change</button>
+      </div>
+    </div>
+
+    <div id="game-view" class="view">
+      <div class="game-top">
+        <div class="pool-pill">Prize pool <strong id="prize-pool">0</strong> ETB</div>
+        <div class="pattern-pill">Line, diagonal, or 4 corners wins</div>
+      </div>
+
+      <div class="called-numbers-panel">
+        <div class="current-call" id="current-call">-</div>
+        <div id="called-history" class="called-history"></div>
+      </div>
+
+      <div id="my-card" class="bingo-card"></div>
+
+      <button id="bingo-btn" class="bingo-claim-btn">🎉 BINGO!</button>
+      <p id="game-message" class="game-message"></p>
+    </div>
+
+  </main>
+
+  <!-- Deposit modal -->
+  <div id="deposit-modal" class="modal hidden">
+    <div class="modal-content">
+      <button class="modal-close" data-close="deposit-modal">&times;</button>
+      <h3>💳 Deposit Funds</h3>
+      <p class="muted small">Choose a method, send the money, then attach a screenshot so an admin can confirm it fast.</p>
+      <div id="deposit-methods" class="method-list"></div>
+      <div id="deposit-account-info" class="account-info-box hidden"></div>
+
+      <label class="field-label">Amount (ETB)</label>
+      <input id="deposit-amount" type="number" placeholder="e.g. 200" />
+      <p class="muted small" id="deposit-limits"></p>
+
+      <label class="field-label">Payment screenshot</label>
+      <input id="deposit-screenshot" type="file" accept="image/*" />
+      <img id="deposit-screenshot-preview" class="screenshot-preview hidden" alt="Screenshot preview" />
+
+      <button id="deposit-submit-btn" class="primary-btn">I've Sent the Money</button>
+      <p class="muted small">An admin will verify your payment and credit your wallet shortly.</p>
+    </div>
+  </div>
+
+  <!-- Withdraw modal -->
+  <div id="withdraw-modal" class="modal hidden">
+    <div class="modal-content">
+      <button class="modal-close" data-close="withdraw-modal">&times;</button>
+      <h3>🏧 Withdraw Funds</h3>
+      <div id="withdraw-methods" class="method-list"></div>
+
+      <div id="withdraw-address-step">
+        <label class="field-label">Your <span id="withdraw-method-name">payment</span> number</label>
+        <input id="withdraw-address" type="text" placeholder="e.g. 09XXXXXXXX" />
+        <button id="save-address-btn" class="secondary-btn">Save Address</button>
+      </div>
+
+      <div id="withdraw-form-step" class="hidden">
+        <label class="field-label">Full legal name</label>
+        <input id="withdraw-legal-name" type="text" placeholder="As on your ID" />
+        <label class="field-label">Amount (ETB)</label>
+        <input id="withdraw-amount" type="number" placeholder="e.g. 300" />
+        <p class="muted small" id="withdraw-limits"></p>
+        <button id="withdraw-submit-btn" class="primary-btn">Request Withdrawal</button>
+      </div>
+      <p class="muted small">Withdrawals are reviewed and paid out manually by an admin.</p>
+    </div>
+  </div>
+
+  <!-- Transaction history modal -->
+  <div id="history-modal" class="modal hidden">
+    <div class="modal-content">
+      <button class="modal-close" data-close="history-modal">&times;</button>
+      <h3>📜 Transaction History</h3>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="/static/js/app.js"></script>
 </body>
 </html>

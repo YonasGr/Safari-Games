@@ -1,0 +1,37 @@
+"""Firestore repository for the singleton runtime SystemSettings document."""
+from typing import Optional
+
+from src.core.config import settings as env_settings
+from src.models.schemas import SystemSettings, utcnow
+from src.repositories.base import BaseRepository
+
+_DOC_ID = "global"
+
+
+class SettingsRepository(BaseRepository):
+    collection_name = "system_settings"
+
+    async def get(self) -> Optional[SystemSettings]:
+        doc = await self.collection.document(_DOC_ID).get()
+        if not doc.exists:
+            return None
+        return SystemSettings(**doc.to_dict())
+
+    async def get_or_create(self) -> SystemSettings:
+        existing = await self.get()
+        if existing:
+            return existing
+        # First boot: seed from the .env defaults so existing deployments
+        # keep behaving the same way until an admin changes something.
+        defaults = SystemSettings(
+            stake_amount=env_settings.game_stake_amount,
+            free_credit_amount=env_settings.free_credit_amount,
+            lobby_countdown_seconds=env_settings.lobby_countdown_seconds,
+        )
+        await self.collection.document(_DOC_ID).set(defaults.model_dump())
+        return defaults
+
+    async def update(self, fields: dict) -> SystemSettings:
+        fields = {**fields, "updated_at": utcnow()}
+        await self.collection.document(_DOC_ID).set(fields, merge=True)
+        return await self.get_or_create()

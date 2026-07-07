@@ -1,8 +1,13 @@
 """Firestore repository for bingo cards."""
+import logging
 from typing import Any, List, Optional
+
+from pydantic import ValidationError
 
 from src.models.schemas import Card
 from src.repositories.base import BaseRepository
+
+logger = logging.getLogger(__name__)
 
 
 class CardRepository(BaseRepository):
@@ -22,13 +27,27 @@ class CardRepository(BaseRepository):
             return [row.get("cells", []) for row in grid]
         return grid
 
+    @classmethod
+    def _parse(cls, doc_id: str, data: dict) -> Optional[Card]:
+        """Builds a Card from a Firestore document, tolerating legacy/
+        malformed records (e.g. missing a field added by a later schema
+        change) by skipping and logging instead of raising. One bad
+        leftover document must never be able to take down the whole live
+        session for every player - it just gets treated as if it doesn't
+        exist."""
+        try:
+            data = dict(data)
+            data["grid"] = cls._decode_grid(data.get("grid", []))
+            return Card(**data)
+        except ValidationError:
+            logger.warning("Skipping malformed card document %s", doc_id, exc_info=True)
+            return None
+
     async def get(self, card_id: str) -> Optional[Card]:
         doc = await self.collection.document(card_id).get()
         if not doc.exists:
             return None
-        data = doc.to_dict()
-        data["grid"] = self._decode_grid(data.get("grid", []))
-        return Card(**data)
+        return self._parse(doc.id, doc.to_dict())
 
     async def create(self, card: Card) -> Card:
         payload = card.model_dump()
@@ -40,19 +59,29 @@ class CardRepository(BaseRepository):
         query = self.collection.where("room_id", "==", room_id)
         cards: list[Card] = []
         async for d in query.stream():
-            data = d.to_dict()
-            data["grid"] = self._decode_grid(data.get("grid", []))
-            cards.append(Card(**data))
+            card = self._parse(d.id, d.to_dict())
+            if card:
+                cards.append(card)
         return cards
 
     async def list_by_room_and_owner(self, room_id: str, owner_id: str) -> List[Card]:
         query = self.collection.where("room_id", "==", room_id).where("owner_id", "==", owner_id)
         cards: list[Card] = []
         async for d in query.stream():
-            data = d.to_dict()
-            data["grid"] = self._decode_grid(data.get("grid", []))
-            cards.append(Card(**data))
+            card = self._parse(d.id, d.to_dict())
+            if card:
+                cards.append(card)
         return cards
 
     async def update_grid(self, card_id: str, grid: list) -> None:
         await self.collection.document(card_id).update({"grid": self._encode_grid(grid)})
+
+    async def update(self, card_id: str, fields: dict) -> None:
+        await self.collection.document(card_id).update(fields)
+
+    async def delete(self, card_id: str) -> None:
+        """Used when a reserved cartela can't be charged at round start
+        (e.g. the player's balance changed in the meantime) - the card and
+        its cartela reservation are dropped so the round can proceed with
+        whoever else joined."""
+        await self.collection.document(card_id).delete()

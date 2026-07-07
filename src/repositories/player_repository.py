@@ -22,7 +22,12 @@ class PlayerRepository(BaseRepository):
         return Player(**docs[0].to_dict())
 
     async def create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
-        player = Player(telegram_id=telegram_id, display_name=display_name, avatar_url=avatar_url)
+        # IMPORTANT: id is deterministic (`tg_<telegram_id>`), NOT a random
+        # uuid. The Mini App computes this exact same id client-side
+        # (`tg_${user.id}`) from Telegram's WebApp initData, so the bot's
+        # registration/top-up flow and the Mini App's wallet/game calls
+        # always resolve to the same player + wallet document.
+        player = Player(id=f"tg_{telegram_id}", telegram_id=telegram_id, display_name=display_name, avatar_url=avatar_url)
         await self.collection.document(player.id).set(player.model_dump())
         return player
 
@@ -48,3 +53,12 @@ class PlayerRepository(BaseRepository):
         await self.update(
             player_id, {"payment_name": payment_name, "registration_state": "complete"}
         )
+
+    async def set_withdrawal_account(self, player_id: str, method_key: str, address: str) -> None:
+        player = await self.get_by_id(player_id)
+        accounts = dict(player.withdrawal_accounts) if player else {}
+        accounts[method_key] = address
+        await self.update(player_id, {"withdrawal_accounts": accounts})
+
+    async def set_auto_bingo(self, player_id: str, enabled: bool) -> None:
+        await self.update(player_id, {"auto_bingo_enabled": enabled})

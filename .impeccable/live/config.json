@@ -1,0 +1,6 @@
+{
+  "files": ["src/templates/index.html", "src/templates/admin.html"],
+  "insertBefore": "</body>",
+  "commentSyntax": "html",
+  "cspChecked": true
+}

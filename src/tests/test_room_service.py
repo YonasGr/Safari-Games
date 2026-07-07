@@ -2,12 +2,12 @@
 Tests for RoomService (the live global session).
 
 These use simple in-memory fakes instead of real Firestore repositories,
-so the full flow (pick cartela -> start -> draw -> claim -> payout) can be
-tested offline without any cloud credentials.
+so the full flow (reserve cartela -> charge & start -> draw -> claim ->
+payout) can be tested offline without any cloud credentials.
 """
 import pytest
 
-from src.models.schemas import Card, DrawLog, GameRoom, Wallet
+from src.models.schemas import Card, DrawLog, GameRoom, SystemSettings, Wallet
 from src.services.room_service import (
     CartelaTakenError,
     InvalidStateError,
@@ -55,6 +55,14 @@ class FakeCardRepository:
 
     async def list_by_room_and_owner(self, room_id, owner_id):
         return [c for c in self.cards.values() if c.room_id == room_id and c.owner_id == owner_id]
+
+    async def update(self, card_id, fields):
+        card = self.cards[card_id]
+        for key, value in fields.items():
+            setattr(card, key, value)
+
+    async def delete(self, card_id):
+        self.cards.pop(card_id, None)
 
 
 class FakeClaimRepository:
@@ -124,10 +132,33 @@ class FakeTransactionRepository:
     async def list_pending_topups(self):
         return [t for t in self.transactions if t.type == "top_up_pending" and t.status == "pending"]
 
+    async def list_pending_withdrawals(self):
+        return [t for t in self.transactions if t.type == "withdrawal_pending" and t.status == "pending"]
+
+
+class FakeSettingsRepository:
+    def __init__(self):
+        self._settings = SystemSettings()
+
+    async def get(self):
+        return self._settings
+
+    async def get_or_create(self):
+        return self._settings
+
+    async def update(self, fields):
+        for k, v in fields.items():
+            setattr(self._settings, k, v)
+        return self._settings
+
 
 @pytest.fixture
 def wallet_service():
-    return WalletService(wallet_repo=FakeWalletRepository(), transaction_repo=FakeTransactionRepository())
+    return WalletService(
+        wallet_repo=FakeWalletRepository(),
+        transaction_repo=FakeTransactionRepository(),
+        settings_repo=FakeSettingsRepository(),
+    )
 
 
 @pytest.fixture
@@ -138,6 +169,7 @@ def service(wallet_service):
         claim_repo=FakeClaimRepository(),
         draw_log_repo=FakeDrawLogRepository(),
         wallet_service=wallet_service,
+        settings_repo=FakeSettingsRepository(),
     )
 
 
@@ -147,6 +179,8 @@ async def test_get_or_create_waiting_session(service):
     assert room.state == "waiting"
     assert room.variant == "75"
     assert len(room.draw_pool) == 75
+    # A single player online is enough to start a round.
+    assert room.min_players_to_start == 1
 
     # Calling again while still waiting returns the SAME room - only one
     # global session may exist at a time.
@@ -155,17 +189,18 @@ async def test_get_or_create_waiting_session(service):
 
 
 @pytest.mark.asyncio
-async def test_select_cartela_generates_card_and_charges_stake(service, wallet_service):
+async def test_select_cartela_reserves_without_charging(service, wallet_service):
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 42)
 
     assert card.cartela_number == 42
     assert card.grid[2][2]["value"] == 42
     assert room.taken_cartelas == [42]
-    assert room.prize_pool == room.stake_amount
+    # Nothing is charged yet - only reserved.
+    assert room.prize_pool == 0
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000 - room.stake_amount
+    assert wallet.balance == 1000
 
 
 @pytest.mark.asyncio
@@ -177,14 +212,30 @@ async def test_cannot_pick_same_cartela_twice(service):
 
 
 @pytest.mark.asyncio
+async def test_release_cartela_frees_it_up(service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 5)
+    room = await service.release_cartela(room.id, "player-1")
+    assert room.taken_cartelas == []
+    # Someone else can now take it.
+    room, _ = await service.select_cartela(room.id, "player-2", 5)
+    assert room.taken_cartelas == [5]
+
+
+@pytest.mark.asyncio
 async def test_insufficient_balance_blocks_join():
-    poor_wallets = WalletService(wallet_repo=FakeWalletRepository(starting_balance=5), transaction_repo=FakeTransactionRepository())
+    poor_wallets = WalletService(
+        wallet_repo=FakeWalletRepository(starting_balance=5),
+        transaction_repo=FakeTransactionRepository(),
+        settings_repo=FakeSettingsRepository(),
+    )
     service = RoomService(
         room_repo=FakeRoomRepository(),
         card_repo=FakeCardRepository(),
         claim_repo=FakeClaimRepository(),
         draw_log_repo=FakeDrawLogRepository(),
         wallet_service=poor_wallets,
+        settings_repo=FakeSettingsRepository(),
     )
     room = await service.get_or_create_waiting_session()
     with pytest.raises(InsufficientBalanceError):
@@ -199,18 +250,54 @@ async def test_cannot_draw_before_start(service):
 
 
 @pytest.mark.asyncio
-async def test_cancel_round_refunds_everyone(service, wallet_service):
+async def test_single_player_can_start_and_gets_charged(service, wallet_service):
+    """The core of the fix: exactly one player online is enough for a
+    round to start (a physical hall has one caller and any number of
+    cards). Charging happens at round start, not at cartela selection."""
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
-    await service.cancel_round(room.id)
+
+    started_room, dropped = await service.charge_and_start(room.id)
+
+    assert dropped == []
+    assert started_room.state == "running"
+    assert started_room.taken_cartelas == [1]
+    assert started_room.prize_pool == started_room.stake_amount
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000  # fully refunded
+    assert wallet.balance == 1000 - started_room.stake_amount
 
+
+@pytest.mark.asyncio
+async def test_charge_and_start_drops_players_who_cant_afford_it(service, wallet_service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    await service.select_cartela(room.id, "player-2", 2)
+
+    # player-2's balance disappears before the round starts (e.g. spent
+    # elsewhere) - they should be dropped, not block player-1.
+    await wallet_service.wallet_repo.update("player-2", {"balance": 0})
+
+    started_room, dropped = await service.charge_and_start(room.id)
+
+    assert dropped == ["player-2"]
+    assert started_room.taken_cartelas == [1]
+    assert started_room.prize_pool == started_room.stake_amount
+
+
+@pytest.mark.asyncio
+async def test_charge_and_start_cancels_if_nobody_can_pay(service, wallet_service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    await wallet_service.wallet_repo.update("player-1", {"balance": 0})
+
+    started_room, dropped = await service.charge_and_start(room.id)
+
+    assert started_room is None
+    assert dropped == ["player-1"]
     room = await service.get_room(room.id)
     assert room.state == "waiting"
     assert room.taken_cartelas == []
-    assert room.prize_pool == 0
 
 
 @pytest.mark.asyncio
@@ -219,7 +306,8 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
     room, card = await service.select_cartela(room.id, "player-1", 1)
     room, _ = await service.select_cartela(room.id, "player-2", 2)
 
-    await service.start_game(room.id)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
 
     # Draw every number so any pattern is guaranteed complete.
     while True:
@@ -251,6 +339,78 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
 async def test_claim_missing_card_raises(service):
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
-    await service.start_game(room.id)
+    await service.charge_and_start(room.id)
     with pytest.raises(RoomNotFoundError):
         await service.claim_bingo(room.id, "player-1", "does-not-exist")
+
+
+@pytest.mark.asyncio
+async def test_countdown_started_at_tracks_first_join(service):
+    """Needed so the server can accurately resume a countdown after a
+    restart instead of always giving a fresh 30s (or leaving it stuck)."""
+    room = await service.get_or_create_waiting_session()
+    assert room.countdown_started_at is None
+
+    room, _ = await service.select_cartela(room.id, "player-1", 1)
+    assert room.countdown_started_at is not None
+    first_stamp = room.countdown_started_at
+
+    # A second player joining the same round doesn't reset the clock.
+    room, _ = await service.select_cartela(room.id, "player-2", 2)
+    assert room.countdown_started_at == first_stamp
+
+
+@pytest.mark.asyncio
+async def test_countdown_started_at_clears_when_everyone_leaves(service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    room = await service.release_cartela(room.id, "player-1")
+    assert room.taken_cartelas == []
+
+    room = await service.get_room(room.id)
+    assert room.countdown_started_at is None
+
+
+@pytest.mark.asyncio
+async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    await wallet_service.wallet_repo.update("player-1", {"balance": 0})
+    await service.charge_and_start(room.id)  # nobody can pay -> cancel_round
+
+    room = await service.get_room(room.id)
+    assert room.state == "waiting"
+    assert room.countdown_started_at is None
+    """First-time bonus credit should be used up before real money - and a
+    win on a bonus-funded card pays out to bonus_balance (playable, not
+    withdrawable), never to the real balance."""
+    await wallet_service.get_or_create_wallet("player-1")
+    await wallet_service.wallet_repo.update("player-1", {"balance": 1000, "bonus_balance": 50})
+
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    wallet = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet.bonus_balance == 50 - room.stake_amount
+    assert wallet.balance == 1000  # untouched - bonus balance was spent first
+
+    stored_card = await service.cards.get(card.id)
+    assert stored_card.funded_by == "bonus"
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+    for row in card.grid:
+        for cell in row:
+            if not cell.get("free"):
+                cell["marked"] = True
+
+    is_valid, _, _, payout = await service.claim_bingo(room.id, "player-1", card.id)
+    assert is_valid is True
+
+    wallet = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet.balance == 1000  # still untouched
+    assert wallet.bonus_balance == 50 - room.stake_amount + payout  # winnings stayed in bonus pool

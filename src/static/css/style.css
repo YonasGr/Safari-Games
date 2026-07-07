@@ -1,486 +1,396 @@
-/* Ethio Bingo Styles */
+/* ===========================================================================
+   Ethio Bingo - Mini App styles
+   =========================================================================== */
 
 :root {
-    --primary-color: #2563eb;
-    --secondary-color: #7c3aed;
-    --success-color: #10b981;
-    --danger-color: #ef4444;
-    --warning-color: #f59e0b;
-    --bg-color: #f8fafc;
-    --card-bg: #ffffff;
-    --text-color: #1e293b;
-    --border-color: #e2e8f0;
-    --marked-color: #fbbf24;
-    --free-space-color: #a78bfa;
+  --primary-color: #2563eb;
+  --secondary-color: #7c3aed;
+  --success-color: #10b981;
+  --danger-color: #ef4444;
+  --warning-color: #f59e0b;
+  --bg-color: #f6f7fb;
+  --card-bg: #ffffff;
+  --text-color: #1e293b;
+  --border-color: #e2e8f0;
+  --marked-color: #fbbf24;
+  --free-space-color: #7c3aed;
+  --header-grad-1: #0f3d2e;
+  --header-grad-2: #145c3f;
 }
 
-* {
-    margin: 0;
-    padding: 0;
-    box-sizing: border-box;
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background-color: var(--bg-color);
-    color: var(--text-color);
-    line-height: 1.6;
-    overflow-x: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  line-height: 1.5;
+  overflow-x: hidden;
 }
 
-#app {
-    min-height: 100vh;
-    padding-bottom: env(safe-area-inset-bottom);
+.hidden { display: none !important; }
+.muted { color: #64748b; }
+.muted.small { font-size: 0.78rem; }
+
+/* ---------------------------------------------------------------------
+   App shell: a fixed-height column of [header][content]. The content
+   area (#view-container) holds mutually-exclusive `.view` panes - only
+   ONE rule controls visibility (`.view.active`), so there is no chance
+   of a stale ID-scoped rule keeping a view visible after JS hides it.
+   --------------------------------------------------------------------- */
+#app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 
-.screen {
-    display: none;
-    min-height: 100vh;
-    padding: 1rem;
+#view-container {
+  flex: 1;
+  padding: 1rem 1rem 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
 
-.screen.active {
-    display: block;
-}
+.view { display: none; }
+.view.active { display: block; }
 
-/* Loading Screen */
-#loading-screen {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    gap: 1rem;
+#loading-view.view.active {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 70vh;
+  text-align: center;
 }
 
 .loader {
-    width: 50px;
-    height: 50px;
-    border: 4px solid var(--border-color);
-    border-top-color: var(--primary-color);
-    border-radius: 50%;
-    animation: spin 1s linear infinite;
+  width: 46px;
+  height: 46px;
+  border: 4px solid var(--border-color);
+  border-top-color: var(--primary-color);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* --- Top bar --- */
+#top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.8rem;
+  background: linear-gradient(135deg, var(--header-grad-1), var(--header-grad-2));
+  color: #fff;
+  flex-wrap: wrap;
 }
 
-@keyframes spin {
-    to { transform: rotate(360deg); }
+.topbar-balances { display: flex; gap: 0.5rem; align-items: center; }
+
+.balance-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  background: rgba(255, 255, 255, 0.14);
+  border: none;
+  color: #fff;
+  padding: 0.3rem 0.65rem;
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.balance-pill.bonus { background: rgba(245, 158, 11, 0.28); color: #fde68a; }
+.balance-label { font-size: 0.58rem; font-weight: 600; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.05em; }
+
+.topbar-actions { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+
+.pill-btn {
+  border: none;
+  border-radius: 0.6rem;
+  padding: 0.4rem 0.7rem;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.pill-btn.deposit { background: var(--success-color); color: #fff; }
+.pill-btn.withdraw { background: rgba(255, 255, 255, 0.9); color: var(--primary-color); }
+
+.toggle-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  background: transparent;
+  color: #fff;
+  border-radius: 0.6rem;
+  padding: 0.32rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.toggle-dot { width: 7px; height: 7px; border-radius: 50%; background: #ef4444; display: inline-block; }
+.toggle-btn.on .toggle-dot { background: #22c55e; }
+.toggle-btn.on { border-color: #22c55e; }
+
+/* --- Lobby --- */
+.lobby-header { text-align: center; padding: 0.25rem 0 1rem; }
+.lobby-header h2 { margin: 0 0 0.3rem; }
+
+.countdown-banner {
+  margin-top: 0.6rem;
+  background: var(--warning-color);
+  color: #422006;
+  font-weight: 700;
+  border-radius: 0.6rem;
+  padding: 0.5rem;
 }
 
-/* Header */
-header {
-    text-align: center;
-    padding: 2rem 0;
+.cartela-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 0.32rem;
+  max-width: 480px;
+  margin: 0 auto;
+}
+@media (min-width: 480px) {
+  .cartela-grid { grid-template-columns: repeat(10, 1fr); max-width: 640px; }
 }
 
-header h1 {
-    font-size: 2rem;
-    font-weight: bold;
-    color: var(--primary-color);
-    margin-bottom: 0.5rem;
+.cartela-cell {
+  aspect-ratio: 1;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.cartela-cell:disabled { cursor: not-allowed; }
+.cartela-cell.taken { background: #e2e8f0; color: #94a3b8; }
+.cartela-cell.mine { background: var(--success-color); color: #fff; border-color: var(--success-color); }
+
+.my-selection-bar {
+  margin: 1rem auto 0;
+  max-width: 480px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 0.6rem;
+  padding: 0.6rem 0.9rem;
+}
+@media (min-width: 480px) { .my-selection-bar { max-width: 640px; } }
+
+.text-btn { border: none; background: none; color: var(--primary-color); font-weight: 700; cursor: pointer; }
+
+/* --- Game view --- */
+.game-top { display: flex; justify-content: center; gap: 0.5rem; margin-bottom: 0.75rem; flex-wrap: wrap; }
+.pool-pill, .pattern-pill {
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.78rem;
 }
 
-.subtitle {
-    color: #64748b;
-    font-size: 1rem;
+.called-numbers-panel { text-align: center; margin-bottom: 1rem; }
+.current-call {
+  font-size: 2.6rem;
+  font-weight: 800;
+  color: var(--secondary-color);
+  background: var(--card-bg);
+  border: 3px solid var(--secondary-color);
+  border-radius: 50%;
+  width: 88px;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 0.6rem;
+  transition: transform 0.15s ease;
+}
+.current-call.pulse { transform: scale(1.12); }
+.called-history { display: flex; flex-wrap: wrap; gap: 0.3rem; justify-content: center; max-width: 420px; margin: 0 auto; }
+.called-chip {
+  background: var(--border-color);
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
-/* Container */
-.container {
-    max-width: 600px;
-    margin: 0 auto;
-}
+.bingo-card { display: flex; flex-direction: column; align-items: center; margin-bottom: 1rem; }
 
-/* Room Info */
-.room-info {
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+.card-header-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.3rem;
+  max-width: 340px;
+  width: 100%;
+  margin-bottom: 0.3rem;
 }
-
-.room-info h3 {
-    margin-bottom: 0.5rem;
-    color: var(--primary-color);
+.card-header-cell {
+  text-align: center;
+  font-weight: 800;
+  font-size: 1.1rem;
+  border-radius: 0.4rem;
+  padding: 0.35rem 0;
+  color: #fff;
 }
-
-/* Players List */
-.players-list {
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-}
-
-.players-list h3 {
-    margin-bottom: 1rem;
-}
-
-#players-container {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.player-item {
-    padding: 0.75rem;
-    background: var(--bg-color);
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.player-avatar {
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--primary-color);
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: bold;
-}
-
-/* Buttons */
-.actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.btn {
-    padding: 1rem 2rem;
-    border: none;
-    border-radius: 12px;
-    font-size: 1rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: transform 0.2s, box-shadow 0.2s;
-    width: 100%;
-}
-
-.btn:active {
-    transform: scale(0.98);
-}
-
-.btn-primary {
-    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-    color: white;
-}
-
-.btn-secondary {
-    background: var(--card-bg);
-    color: var(--primary-color);
-    border: 2px solid var(--primary-color);
-}
-
-.btn-success {
-    background: var(--success-color);
-    color: white;
-}
-
-.btn-claim {
-    background: linear-gradient(135deg, var(--warning-color), var(--danger-color));
-    color: white;
-    font-size: 1.25rem;
-    padding: 1.25rem;
-}
-
-/* Game Screen */
-.game-header {
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.called-number {
-    text-align: center;
-}
-
-.last-number {
-    width: 60px;
-    height: 60px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
-    color: white;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.75rem;
-    font-weight: bold;
-    margin: 0 auto 0.25rem;
-}
-
-.game-stats {
-    text-align: right;
-    font-size: 0.875rem;
-}
-
-/* Called Numbers Strip */
-.called-numbers-strip {
-    display: flex;
-    gap: 0.5rem;
-    overflow-x: auto;
-    padding: 0.5rem 0;
-    margin-bottom: 1rem;
-    -webkit-overflow-scrolling: touch;
-}
-
-.called-numbers-strip::-webkit-scrollbar {
-    display: none;
-}
-
-.called-number-chip {
-    min-width: 40px;
-    height: 40px;
-    border-radius: 8px;
-    background: var(--card-bg);
-    border: 2px solid var(--primary-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 600;
-    color: var(--primary-color);
-}
-
-/* Bingo Card */
-.card-container {
-    max-width: 400px;
-    margin: 0 auto 1rem;
-}
-
-.bingo-card {
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1rem;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-}
-
-.card-header {
-    display: flex;
-    justify-content: space-around;
-    margin-bottom: 0.5rem;
-}
-
-.card-column-label {
-    font-size: 1.25rem;
-    font-weight: bold;
-    color: var(--primary-color);
-    text-align: center;
-    flex: 1;
-}
+.card-header-cell.col-0 { background: #2563eb; } /* B */
+.card-header-cell.col-1 { background: #dc2626; } /* I */
+.card-header-cell.col-2 { background: #7c3aed; } /* N */
+.card-header-cell.col-3 { background: #10b981; } /* G */
+.card-header-cell.col-4 { background: #f59e0b; } /* O */
 
 .card-grid {
-    display: grid;
-    gap: 4px;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.3rem;
+  max-width: 340px;
+  width: 100%;
 }
-
-.card-grid-75 {
-    grid-template-columns: repeat(5, 1fr);
-}
-
-.card-grid-90 {
-    grid-template-columns: repeat(9, 1fr);
-}
-
 .card-cell {
-    aspect-ratio: 1;
-    border-radius: 8px;
-    background: var(--bg-color);
-    border: 2px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 1.25rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-    user-select: none;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-color);
+  border-radius: 0.4rem;
+  background: var(--card-bg);
+  font-weight: 700;
+  cursor: pointer;
 }
+.card-cell.free { background: var(--free-space-color); color: #fff; }
+.card-cell.marked { background: var(--marked-color); color: #422006; }
 
-.card-cell:active {
-    transform: scale(0.95);
+.bingo-claim-btn {
+  display: block;
+  margin: 0 auto;
+  background: var(--danger-color);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 0.75rem 2.1rem;
+  font-size: 1.05rem;
+  font-weight: 800;
+  cursor: pointer;
 }
+.game-message { text-align: center; margin-top: 0.75rem; font-weight: 700; min-height: 1.3rem; }
 
-.card-cell.marked {
-    background: var(--marked-color);
-    border-color: var(--warning-color);
-    color: white;
+/* --- Modals (true overlay, independent of the view system) --- */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 100;
 }
+.modal-content {
+  background: var(--card-bg);
+  width: 100%;
+  max-width: 480px;
+  border-radius: 1rem 1rem 0 0;
+  padding: 1.2rem;
+  max-height: 88vh;
+  overflow-y: auto;
+  position: relative;
+}
+.modal-close {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.8rem;
+  border: none;
+  background: none;
+  font-size: 1.4rem;
+  cursor: pointer;
+  color: #64748b;
+}
+.method-list { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.6rem 0; }
+.method-btn {
+  border: 1px solid var(--border-color);
+  background: var(--card-bg);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.method-btn.selected { border-color: var(--primary-color); background: #eff6ff; color: var(--primary-color); }
+.account-info-box {
+  background: #f0fdf4;
+  border: 1px solid var(--success-color);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.88rem;
+}
+.field-label { display: block; font-size: 0.78rem; font-weight: 700; margin: 0.6rem 0 0.25rem; }
+#deposit-modal input, #withdraw-modal input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+  font-size: 1rem;
+}
+.screenshot-preview {
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 0.5rem;
+  margin-top: 0.5rem;
+  display: block;
+}
+.primary-btn, .secondary-btn {
+  width: 100%;
+  border: none;
+  border-radius: 0.6rem;
+  padding: 0.7rem;
+  font-weight: 700;
+  margin-top: 0.8rem;
+  cursor: pointer;
+}
+.primary-btn { background: var(--primary-color); color: #fff; }
+.primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.secondary-btn { background: var(--border-color); color: var(--text-color); }
 
-.card-cell.free {
-    background: var(--free-space-color);
-    border-color: var(--secondary-color);
-    color: white;
-    font-size: 0.75rem;
+.history-list { margin-top: 0.6rem; }
+.history-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.6rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 0.85rem;
+  text-transform: capitalize;
 }
+.positive { color: var(--success-color); font-weight: 700; }
+.negative { color: var(--danger-color); font-weight: 700; }
 
-.card-cell.blank {
-    background: transparent;
-    border-color: transparent;
-    cursor: default;
+/* --- Toast --- */
+.toast {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1e293b;
+  color: #fff;
+  padding: 0.6rem 1.1rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  z-index: 200;
+  max-width: 90vw;
+  text-align: center;
 }
-
-/* Game Actions */
-.game-actions {
-    max-width: 400px;
-    margin: 0 auto;
-    padding: 1rem 0;
-}
-
-/* Winner Screen */
-#winner-screen {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    text-align: center;
-}
-
-.winner-content {
-    padding: 2rem;
-}
-
-.winner-content h1 {
-    font-size: 3rem;
-    margin-bottom: 1rem;
-    animation: bounce 1s infinite;
-}
-
-@keyframes bounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-20px); }
-}
-
-.winner-message {
-    font-size: 1.25rem;
-    margin-bottom: 2rem;
-    color: var(--success-color);
-    font-weight: 600;
-}
-
-/* Responsive Design */
-@media (max-width: 480px) {
-    header h1 {
-        font-size: 1.5rem;
-    }
-    
-    .card-cell {
-        font-size: 1rem;
-    }
-    
-    .last-number {
-        width: 50px;
-        height: 50px;
-        font-size: 1.5rem;
-    }
-}
-
-/* Animations */
-@keyframes slideIn {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.screen.active {
-    animation: slideIn 0.3s ease-out;
-}
-
-/* Telegram Theme Integration */
-body.telegram-dark {
-    --bg-color: #17212b;
-    --card-bg: #232e3c;
-    --text-color: #ffffff;
-    --border-color: #3a4e63;
-}
-
-/* --- Wallet bar --- */
-.wallet-bar {
-    display: flex;
-    justify-content: space-between;
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    font-size: 0.95rem;
-}
-
-/* --- Lobby panels --- */
-.lobby-panel {
-    background: var(--card-bg);
-    border-radius: 12px;
-    padding: 1rem;
-    margin-bottom: 1rem;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-}
-
-.hint {
-    color: #64748b;
-    font-size: 0.85rem;
-    margin: 0.5rem 0;
-}
-
-.center-hint {
-    text-align: center;
-}
-
-/* --- Cartela number picker --- */
-.cartela-grid {
-    display: grid;
-    grid-template-columns: repeat(10, 1fr);
-    gap: 6px;
-    margin: 0.75rem 0;
-}
-
-.cartela-btn {
-    aspect-ratio: 1;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-color);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-color);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 0.1s;
-}
-
-.cartela-btn:active {
-    transform: scale(0.92);
-}
-
-.cartela-btn.taken {
-    background: var(--border-color);
-    color: #94a3b8;
-    text-decoration: line-through;
-    cursor: not-allowed;
-}
-
-.cartela-btn.mine {
-    background: var(--success-color);
-    color: #fff;
-    border-color: var(--success-color);
-}
-
-/* --- Countdown --- */
-.countdown-banner {
-    text-align: center;
-    font-weight: 700;
-    color: var(--warning-color);
-    margin: 0.5rem 0;
-}
+.toast.error { background: var(--danger-color); }
+.toast.success { background: var(--success-color); }
