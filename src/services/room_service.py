@@ -11,6 +11,8 @@ Anyone who wants to join while a round is running has to wait for it to
 finish; `get_or_create_waiting_session` is how callers always find "the"
 current global game.
 """
+import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
@@ -25,6 +27,14 @@ from src.services.wallet_service import InsufficientBalanceError, WalletService
 # the house cut the admins keep (this is a gamble product, not a pooled
 # pot-only split). Easy to tune during testing.
 PAYOUT_RATIO = 0.8
+
+
+@dataclass
+class ClaimOutcome:
+    is_valid: bool
+    message: str
+    won_lock: bool
+    card: Optional[Card]
 
 
 class RoomNotFoundError(Exception):
@@ -59,6 +69,11 @@ class RoomService:
         self.draw_logs = draw_log_repo or DrawLogRepository()
         self.wallets = wallet_service or WalletService()
         self.settings_repo = settings_repo or SettingsRepository()
+        # In-process locks serializing the "who wins the round" race in
+        # attempt_claim. Fine under the existing single-process assumption
+        # this codebase already makes elsewhere (see _active_draw_loops in
+        # api/main.py).
+        self._room_locks: dict = {}
 
     async def _payout_ratio(self) -> float:
         try:
@@ -73,6 +88,20 @@ class RoomService:
 
     async def _new_waiting_room(self) -> GameRoom:
         draw_pool, seed = DrawEngine.initialize_draw_pool(1, 75)
+        # Single source of truth for these knobs: the admin-configurable
+        # SystemSettings, not a hardcoded/static constant, so the admin
+        # panel's Stake / Countdown / Draw interval fields actually take
+        # effect on the next round instead of being silently ignored.
+        try:
+            s = await self.settings_repo.get_or_create()
+            draw_interval = s.draw_interval
+            stake_amount = s.stake_amount
+            countdown_seconds = s.lobby_countdown_seconds
+        except Exception:  # noqa: BLE001
+            draw_interval = settings.default_draw_interval
+            stake_amount = settings.game_stake_amount
+            countdown_seconds = settings.lobby_countdown_seconds
+
         room = GameRoom(
             host_id=None,
             variant="75",
@@ -84,13 +113,13 @@ class RoomService:
             called_numbers=[],
             draw_pool=draw_pool,
             winners=[],
-            draw_interval=settings.default_draw_interval,
+            draw_interval=draw_interval,
             auto_draw=True,
-            stake_amount=settings.game_stake_amount,
+            stake_amount=stake_amount,
             prize_pool=0,
             taken_cartelas=[],
             min_players_to_start=settings.min_players_to_start,
-            countdown_seconds=settings.lobby_countdown_seconds,
+            countdown_seconds=countdown_seconds,
         )
         await self.rooms.create(room)
         await self.draw_logs.create_for_room(room.id, seed)
@@ -98,10 +127,13 @@ class RoomService:
 
     async def get_or_create_waiting_session(self) -> GameRoom:
         """Return the current global session players should see: the
-        active round if one is waiting/running, otherwise a brand new
-        waiting round."""
+        active round if one is waiting/running/celebrating a just-won
+        round, otherwise a brand new waiting round. "finishing" (the 2s
+        winner-celebration window) must count as in-progress here, or a
+        poll/reload landing mid-celebration would spawn a fresh empty
+        room and orphan the celebration for everyone else."""
         latest = await self.rooms.get_latest()
-        if latest and latest.state in ("waiting", "running"):
+        if latest and latest.state in ("waiting", "running", "finishing"):
             return latest
         return await self._new_waiting_room()
 
@@ -262,8 +294,21 @@ class RoomService:
 
         return number, len(called_numbers)
 
-    async def claim_bingo(self, room_id: str, player_id: str, card_id: str) -> Tuple[bool, str, Claim, int]:
-        """Returns (is_valid, message, claim, payout_amount)."""
+    async def attempt_claim(self, room_id: str, player_id: str, card_id: str) -> "ClaimOutcome":
+        """Step 1 of claiming: verify the pattern and, if valid, atomically
+        win the "who gets to be the winner" race by flipping the room from
+        "running" to "finishing". This is deliberately fast and holds no
+        sleep - the caller (the API layer) broadcasts the winner and only
+        THEN waits out the 2s celebration before calling `finalize_win`.
+
+        Returns a ClaimOutcome:
+        - not is_valid: the pattern genuinely isn't complete yet.
+        - is_valid and not won_lock: pattern is complete, but someone else
+          (or this same player, on a double-tap/duplicate auto-claim)
+          already won this round first.
+        - is_valid and won_lock: this call locked in the win - the caller
+          MUST eventually call finalize_win for this room.
+        """
         room = await self.get_room(room_id)
         card = await self.cards.get(card_id)
         if not card:
@@ -273,36 +318,83 @@ class RoomService:
         is_valid, message = PatternVerifier.verify_claim(
             card.grid, room.called_numbers, pattern_name, room.variant
         )
+        if not is_valid:
+            return ClaimOutcome(False, message, False, card)
+
+        # Attach the authoritatively-marked grid (not the stored, mostly-
+        # unmarked one) so whoever broadcasts this card to the room shows
+        # the actual winning hits, not a blank template.
+        card.grid = PatternVerifier.compute_effective_grid(card.grid, room.called_numbers)
+
+        lock = self._get_room_lock(room_id)
+        async with lock:
+            # Re-fetch under the lock - another request may have already
+            # flipped the state since we read `room` above.
+            fresh_room = await self.get_room(room_id)
+            if fresh_room.state != "running":
+                same_winner = (
+                    fresh_room.pending_winner
+                    and fresh_room.pending_winner.get("player_id") == player_id
+                    and fresh_room.pending_winner.get("card_id") == card_id
+                )
+                msg = (
+                    "Your win is already being confirmed..."
+                    if same_winner
+                    else "Another player already won this round."
+                )
+                return ClaimOutcome(True, msg, False, card)
+
+            pending = {"player_id": player_id, "card_id": card_id, "cartela_number": card.cartela_number}
+            await self.rooms.update(room_id, {"state": "finishing", "pending_winner": pending})
+
+        return ClaimOutcome(True, message, True, card)
+
+    async def finalize_win(self, room_id: str, player_id: str, card_id: str) -> int:
+        """Step 2, called by the API layer after the 2s celebration window.
+        Actually credits the payout, records the winner, and closes out
+        the round. Must only ever be called once per round - guaranteed by
+        `attempt_claim`'s locking, since only the request that won the race
+        gets told to call this."""
+        room = await self.get_room(room_id)
+        card = await self.cards.get(card_id)
+        if not card:
+            raise RoomNotFoundError(f"Card {card_id} not found")
+
+        pattern_name = room.pattern.get("id", "any_line")
+        ratio = await self._payout_ratio()
+        payout = round(room.prize_pool * ratio)
+        winners = room.winners + [
+            {
+                "player_id": player_id,
+                "card_id": card_id,
+                "cartela_number": card.cartela_number,
+                "payout": payout,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+        ]
+        await self.rooms.update(room_id, {"winners": winners, "state": "finished", "pending_winner": None})
+        await self.wallets.credit_payout(player_id, payout, room_id, funded_by=getattr(card, "funded_by", "real"))
 
         claim = Claim(
             room_id=room_id,
             player_id=player_id,
             card_id=card_id,
             claimed_pattern=pattern_name,
-            status="accepted" if is_valid else "rejected",
-            verification_message=message,
-            verified_at=datetime.now(timezone.utc) if is_valid else None,
+            status="accepted",
+            verification_message="Bingo! Valid winning pattern.",
+            verified_at=datetime.now(timezone.utc),
         )
         await self.claims.create(claim)
 
-        payout = 0
-        if is_valid:
-            ratio = await self._payout_ratio()
-            payout = round(room.prize_pool * ratio)
-            winners = room.winners + [
-                {
-                    "player_id": player_id,
-                    "card_id": card_id,
-                    "cartela_number": card.cartela_number,
-                    "payout": payout,
-                    "timestamp": datetime.now(timezone.utc).isoformat(),
-                }
-            ]
-            await self.rooms.update(room_id, {"winners": winners, "state": "finished"})
-            await self.wallets.credit_payout(player_id, payout, room_id, funded_by=getattr(card, "funded_by", "real"))
+        draw_log = await self.draw_logs.get_by_room(room_id)
+        if draw_log:
+            await self.draw_logs.finalize(draw_log.id)
 
-            draw_log = await self.draw_logs.get_by_room(room_id)
-            if draw_log:
-                await self.draw_logs.finalize(draw_log.id)
+        return payout
 
-        return is_valid, message, claim, payout
+    def _get_room_lock(self, room_id: str) -> "asyncio.Lock":
+        lock = self._room_locks.get(room_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._room_locks[room_id] = lock
+        return lock

@@ -86,6 +86,11 @@ _admin_service: AdminService | None = None
 _active_lobby_timers: Set[str] = set()
 _active_draw_loops: Set[str] = set()
 
+# How long every connected player sees the winner + their full card
+# before the payout is credited and the next round opens. Kept short and
+# fixed rather than configurable, since it's a UX beat, not a game rule.
+WINNER_CELEBRATION_SECONDS = 2
+
 
 def get_room_service() -> RoomService:
     global _room_service
@@ -125,7 +130,7 @@ async def lifespan(app: FastAPI):
     await init_firebase()
     try:
         await get_admin_service().ensure_super_admin_bootstrapped()
-        await get_admin_service().seed_default_payment_methods_if_empty()
+        await get_admin_service().ensure_default_payment_methods()
     except Exception:  # noqa: BLE001
         logger.exception("Startup admin/payment bootstrap failed (Firestore not reachable yet?)")
     try:
@@ -155,6 +160,14 @@ async def resume_active_room_if_needed():
         if room.id not in _active_draw_loops:
             _active_draw_loops.add(room.id)
             asyncio.create_task(auto_draw_task(room.id))
+    elif room.state == "finishing" and room.pending_winner:
+        # A restart happened mid-celebration - we can't resume a sleep
+        # across a process restart, so finalize immediately rather than
+        # leaving the round stuck in "finishing" forever with no one able
+        # to start the next round.
+        logger.info("Resuming stuck 'finishing' room %s after restart - finalizing immediately", room.id)
+        pending = room.pending_winner
+        await get_room_service().finalize_win(room.id, pending["player_id"], pending["card_id"])
     elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
         started_at = room.countdown_started_at
         if started_at.tzinfo is None:
@@ -408,26 +421,58 @@ async def release_cartela(room_id: str, payload: dict = Body(...)):
 
 @app.post("/api/session/{room_id}/claim")
 async def claim_bingo(room_id: str, payload: dict = Body(...)):
-    """Submit a bingo claim. Body: {player_id, card_id}"""
+    """Submit a bingo claim. Body: {player_id, card_id}
+
+    Winner flow: the instant a claim is valid AND wins the settlement race
+    (see RoomService.attempt_claim), the winner + their full card is
+    broadcast to every connected player immediately. Only after a fixed
+    2-second celebration window does the payout actually get credited and
+    the round close out - giving everyone a moment to see who won and what
+    their card looked like before the next round starts."""
     player_id = payload.get("player_id")
     card_id = payload.get("card_id")
     if not player_id or not card_id:
         raise HTTPException(status_code=400, detail="player_id and card_id are required")
 
     try:
-        is_valid, message, claim, payout = await get_room_service().claim_bingo(room_id, player_id, card_id)
+        outcome = await get_room_service().attempt_claim(room_id, player_id, card_id)
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
+    if not outcome.is_valid or not outcome.won_lock:
+        return {"valid": False, "message": outcome.message, "payout": 0}
+
+    player = await PlayerRepository().get_by_id(player_id)
+    player_name = player.display_name if player else "Player"
+    card_payload = {
+        "cartela_number": outcome.card.cartela_number,
+        "grid": outcome.card.grid,
+    }
+
+    # Broadcast to EVERY connected client (including the winner) before
+    # the delay, so the celebration is visible globally the instant the
+    # win happens, not after the payout is settled.
     await manager.broadcast(room_id, {
-        "type": "claim_result",
+        "type": "winner_announced",
         "player_id": player_id,
-        "valid": is_valid,
-        "message": message,
+        "player_name": player_name,
+        "card": card_payload,
+        "celebration_seconds": WINNER_CELEBRATION_SECONDS,
+    })
+
+    await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
+
+    payout = await get_room_service().finalize_win(room_id, player_id, card_id)
+
+    await manager.broadcast(room_id, {
+        "type": "game_finished",
+        "player_id": player_id,
+        "player_name": player_name,
+        "card": card_payload,
         "payout": payout,
     })
 
-    return {"valid": is_valid, "message": message, "status": claim.status, "payout": payout}
+    return {"valid": True, "message": "Bingo! Valid winning pattern.", "status": "accepted", "payout": payout}
 
 
 # ---------------------------------------------------------------------------
@@ -437,7 +482,13 @@ async def claim_bingo(room_id: str, payload: dict = Body(...)):
 @app.get("/api/wallet/{player_id}")
 async def get_wallet(player_id: str):
     wallet = await get_wallet_service().get_or_create_wallet(player_id)
-    return {"player_id": player_id, "balance": wallet.balance, "bonus_balance": wallet.bonus_balance}
+    return {
+        "player_id": player_id,
+        "balance": wallet.balance,
+        "bonus_balance": wallet.bonus_balance,
+        "won_balance": wallet.won_balance,
+        "lifetime_deposited": wallet.lifetime_deposited,
+    }
 
 
 @app.get("/api/payment-methods")
@@ -603,6 +654,29 @@ async def get_player_prefs(player_id: str):
         "auto_bingo_enabled": player.auto_bingo_enabled,
         "display_name": player.display_name,
         "registered": player.is_registered,
+    }
+
+
+@app.get("/api/profile/{player_id}")
+async def get_profile(player_id: str):
+    """Everything the profile drawer needs in one call: identity fields
+    the backend actually knows (phone, registration status) plus the full
+    wallet breakdown (deposited vs. won vs. bonus). Telegram-specific
+    fields like username are read client-side from the Mini App's own
+    initData instead of round-tripping them here."""
+    player = await PlayerRepository().get_by_id(player_id)
+    wallet = await get_wallet_service().get_or_create_wallet(player_id)
+    return {
+        "player_id": player_id,
+        "telegram_id": player.telegram_id if player else None,
+        "display_name": player.display_name if player else None,
+        "phone_number": player.phone_number if player else None,
+        "registration_state": player.registration_state if player else "unregistered",
+        "is_registered": player.is_registered if player else False,
+        "balance": wallet.balance,
+        "won_balance": wallet.won_balance,
+        "bonus_balance": wallet.bonus_balance,
+        "lifetime_deposited": wallet.lifetime_deposited,
     }
 
 

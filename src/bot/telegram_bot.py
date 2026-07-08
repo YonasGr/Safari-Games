@@ -301,32 +301,10 @@ class EthioBingoBot:
             "✅ Your top-up request has been submitted for admin review. "
             "You'll be notified as soon as it's approved."
         )
-
-        caption = (
-            f"💳 *New top-up request*\n\n"
-            f"Player: {player.payment_name or player.display_name} (`{player.telegram_id}`)\n"
-            f"Phone: {player.phone_number or 'N/A'}\n"
-            f"Amount: {amount} ETB\n"
-            f"Method: {method}\n"
-            f"Transaction: `{txn.id}`"
-        )
-        admin_keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("✅ Approve", callback_data=f"topup_approve_{txn.id}"),
-            InlineKeyboardButton("❌ Reject", callback_data=f"topup_reject_{txn.id}"),
-        ]])
-        await self._notify_admins_photo(context, photo.file_id, caption, admin_keyboard)
-
-    async def _notify_admins_photo(self, context, file_id: str, caption: str, keyboard: InlineKeyboardMarkup):
-        targets = [settings.admin_chat_id] if settings.admin_chat_id else [str(a) for a in settings.admin_ids]
-        for chat_id in targets:
-            if not chat_id:
-                continue
-            try:
-                await context.bot.send_photo(
-                    chat_id=chat_id, photo=file_id, caption=caption, parse_mode="Markdown", reply_markup=keyboard
-                )
-            except Exception:  # noqa: BLE001
-                logger.exception("Failed to notify admin chat %s", chat_id)
+        # Admin notification is now sent centrally from
+        # WalletService.request_deposit (see src/services/notifications.py)
+        # - this is the SAME pipeline Mini-App-submitted deposits use, so
+        # there's only ever one place that decides how/who gets notified.
 
     async def _handle_topup_decision(self, query, context, approve: bool):
         admin_user = query.from_user
@@ -368,6 +346,50 @@ class EthioBingoBot:
                     )
             except Exception:  # noqa: BLE001
                 logger.exception("Failed to notify player %s of top-up decision", player.telegram_id)
+
+    async def _handle_withdrawal_decision(self, query, context, approve: bool):
+        admin_user = query.from_user
+        if not await self._is_admin(admin_user.id):
+            await query.answer("You're not authorized to do this.", show_alert=True)
+            return
+
+        txn_id = query.data.split("_", 2)[-1]
+        try:
+            if approve:
+                txn = await self.wallets.approve_withdrawal(txn_id, str(admin_user.id))
+                result_text = f"✅ Marked paid by {admin_user.first_name} - {abs(txn.amount)} ETB sent."
+            else:
+                txn = await self.wallets.reject_withdrawal(txn_id, str(admin_user.id))
+                result_text = f"❌ Rejected & refunded by {admin_user.first_name}."
+        except TransactionNotFoundError:
+            await query.answer("Transaction not found.", show_alert=True)
+            return
+
+        await query.answer("Done")
+        try:
+            await query.edit_message_text(text=f"{query.message.text}\n\n{result_text}", parse_mode="Markdown")
+        except Exception:  # noqa: BLE001
+            pass
+
+        player = await self.players.get_by_id(txn.player_id)
+        if player:
+            try:
+                if approve:
+                    await context.bot.send_message(
+                        chat_id=int(player.telegram_id),
+                        text=f"✅ Your withdrawal of {abs(txn.amount)} ETB has been sent to {txn.withdrawal_address}!",
+                    )
+                else:
+                    wallet = await self.wallets.get_or_create_wallet(player.id)
+                    await context.bot.send_message(
+                        chat_id=int(player.telegram_id),
+                        text=(
+                            f"❌ Your withdrawal request was rejected and the {abs(txn.amount)} ETB has been "
+                            f"refunded.\n💰 Withdrawable balance: {wallet.won_balance} ETB"
+                        ),
+                    )
+            except Exception:  # noqa: BLE001
+                logger.exception("Failed to notify player %s of withdrawal decision", player.telegram_id)
 
     # ------------------------------------------------------------------
     # Play / help
@@ -433,11 +455,12 @@ Good luck! 🍀
         user = update.effective_user
         if not await self._is_admin(user.id):
             return
-        pending = await self.wallets.list_pending_topups()
-        if not pending:
-            await update.message.reply_text("No pending top-ups. ✅")
+        pending_deposits = await self.wallets.list_pending_topups()
+        pending_withdrawals = await self.wallets.list_pending_withdrawals()
+        if not pending_deposits and not pending_withdrawals:
+            await update.message.reply_text("No pending deposits or withdrawals. ✅")
             return
-        for txn in pending:
+        for txn in pending_deposits:
             player = await self.players.get_by_id(txn.player_id)
             caption = (
                 f"💳 {player.payment_name if player else txn.player_id} - {txn.amount} ETB via {txn.payment_method}\n"
@@ -451,6 +474,18 @@ Good luck! 🍀
                 await update.message.reply_photo(txn.screenshot_file_id, caption=caption, parse_mode="Markdown", reply_markup=keyboard)
             else:
                 await update.message.reply_text(caption, parse_mode="Markdown", reply_markup=keyboard)
+        for txn in pending_withdrawals:
+            player = await self.players.get_by_id(txn.player_id)
+            caption = (
+                f"🏧 {player.payment_name if player else txn.player_id} - {abs(txn.amount)} ETB via {txn.payment_method}\n"
+                f"Legal name: {txn.legal_name}\nSend to: {txn.withdrawal_address}\n"
+                f"Transaction: `{txn.id}`"
+            )
+            keyboard = InlineKeyboardMarkup([[
+                InlineKeyboardButton("✅ Mark Paid", callback_data=f"withdrawal_approve_{txn.id}"),
+                InlineKeyboardButton("❌ Reject & Refund", callback_data=f"withdrawal_reject_{txn.id}"),
+            ]])
+            await update.message.reply_text(caption, parse_mode="Markdown", reply_markup=keyboard)
 
     async def report_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
@@ -459,14 +494,17 @@ Good luck! 🍀
         from src.services.room_service import RoomService
 
         room = await RoomService().get_or_create_waiting_session()
-        pending = await self.wallets.list_pending_topups()
+        pending_deposits = await self.wallets.list_pending_topups()
+        pending_withdrawals = await self.wallets.list_pending_withdrawals()
         await update.message.reply_text(
             f"📊 *Current session*\n"
             f"State: {room.state}\n"
             f"Players: {len(room.taken_cartelas)}\n"
             f"Prize pool: {room.prize_pool} ETB\n"
             f"Called numbers: {len(room.called_numbers)}\n\n"
-            f"⏳ Pending top-ups: {len(pending)} (use /pending to review)",
+            f"⏳ Pending deposits: {len(pending_deposits)}\n"
+            f"⏳ Pending withdrawals: {len(pending_withdrawals)}\n"
+            f"(use /pending to review)",
             parse_mode="Markdown",
         )
 
@@ -480,6 +518,10 @@ Good luck! 🍀
 
         if data.startswith("topup_approve_") or data.startswith("topup_reject_"):
             await self._handle_topup_decision(query, context, approve=data.startswith("topup_approve_"))
+            return
+
+        if data.startswith("withdrawal_approve_") or data.startswith("withdrawal_reject_"):
+            await self._handle_withdrawal_decision(query, context, approve=data.startswith("withdrawal_approve_"))
             return
 
         await query.answer()
@@ -502,7 +544,7 @@ Good luck! 🍀
             s = await self.admin_service.get_settings()
 
             if method:
-                details = f"Name: {method.account_holder or 'N/A'}\nP.number: {method.account_info}"
+                details = f"Name: {method.account_holder or 'Yonas Girma'}\nP.number: {method.account_info}"
                 if method.instructions:
                     details += f"\n{method.instructions}"
             else:

@@ -23,6 +23,7 @@
       </button>
     </div>
     <div class="topbar-actions">
+      <button id="profile-btn" class="icon-btn" title="Profile">👤</button>
       <button id="auto-bingo-toggle" class="toggle-btn" title="Auto-claim BINGO the instant your card completes">
         <span class="toggle-dot"></span><span class="toggle-label">Auto</span>
       </button>
@@ -131,6 +132,30 @@
   </div>
 
   <div id="toast" class="toast hidden"></div>
+
+  <!-- Profile drawer -->
+  <div id="profile-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="profile-drawer" class="profile-drawer">
+    <div class="drawer-header">
+      <h3>Profile</h3>
+      <button class="modal-close" id="profile-close-btn">&times;</button>
+    </div>
+    <div class="profile-avatar">👤</div>
+    <div id="profile-fields" class="profile-fields"></div>
+    <button id="support-btn" class="secondary-btn">💬 Support</button>
+  </aside>
+
+  <!-- Winner celebration overlay - shown to EVERY connected player the
+       instant a valid claim locks in the win, for the full 2s window. -->
+  <div id="winner-overlay" class="winner-overlay hidden">
+    <div class="winner-overlay-content">
+      <div class="winner-confetti">🎉</div>
+      <h2 id="winner-name">-</h2>
+      <p id="winner-subtitle" class="muted">got BINGO!</p>
+      <div id="winner-card" class="winner-card"></div>
+      <p id="winner-payout" class="winner-payout hidden"></p>
+    </div>
+  </div>
 </div>
 
 <script src="/static/js/app.js"></script>

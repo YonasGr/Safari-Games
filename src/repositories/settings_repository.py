@@ -27,6 +27,7 @@ class SettingsRepository(BaseRepository):
             stake_amount=env_settings.game_stake_amount,
             free_credit_amount=env_settings.free_credit_amount,
             lobby_countdown_seconds=env_settings.lobby_countdown_seconds,
+            draw_interval=env_settings.default_draw_interval,
         )
         await self.collection.document(_DOC_ID).set(defaults.model_dump())
         return defaults

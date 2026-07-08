@@ -321,6 +321,22 @@ class PatternVerifier:
         return False
     
     @staticmethod
+    def compute_effective_grid(card: List[List[Dict[str, Any]]], called_numbers: List[int]) -> List[List[Dict[str, Any]]]:
+        """Returns a copy of `card` with each cell's "marked" flag derived
+        authoritatively from `called_numbers` (free cells always marked).
+        Shared by verify_claim (to decide if a claim is valid) and by the
+        winner-celebration broadcast (so every player sees the winning
+        card with its actual hits highlighted, not a blank template)."""
+        called_set = set(called_numbers)
+        return [
+            [
+                {**cell, "marked": True if cell.get("free") else cell["value"] in called_set}
+                for cell in row
+            ]
+            for row in card
+        ]
+
+    @staticmethod
     def verify_claim(card: List[List[Dict[str, Any]]], called_numbers: List[int], pattern_name: str, variant: str = "75") -> tuple[bool, str]:
         """
         Verify a bingo claim.
@@ -339,14 +355,7 @@ class PatternVerifier:
 
         Returns: (is_valid, message)
         """
-        called_set = set(called_numbers)
-        effective_card = [
-            [
-                {**cell, "marked": True if cell.get("free") else cell["value"] in called_set}
-                for cell in row
-            ]
-            for row in card
-        ]
+        effective_card = PatternVerifier.compute_effective_grid(card, called_numbers)
 
         if PatternVerifier.verify_pattern(effective_card, pattern_name, variant):
             return True, "Bingo! Valid winning pattern."

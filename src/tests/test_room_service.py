@@ -174,6 +174,19 @@ def service(wallet_service):
     )
 
 
+async def claim_and_finalize(service, room_id, player_id, card_id):
+    """Test helper mirroring what the API layer does in production
+    (attempt_claim -> broadcast -> sleep -> finalize_win), minus the
+    actual sleep/broadcast since those are HTTP/websocket concerns, not
+    RoomService's. Returns (is_valid, message, payout) - payout is 0 if
+    the claim wasn't valid or didn't win the settlement race."""
+    outcome = await service.attempt_claim(room_id, player_id, card_id)
+    if not outcome.is_valid or not outcome.won_lock:
+        return outcome.is_valid, outcome.message, 0
+    payout = await service.finalize_win(room_id, player_id, card_id)
+    return True, outcome.message, payout
+
+
 @pytest.mark.asyncio
 async def test_get_or_create_waiting_session(service):
     room = await service.get_or_create_waiting_session()
@@ -322,9 +335,8 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
             if not cell.get("free"):
                 cell["marked"] = True
 
-    is_valid, message, claim, payout = await service.claim_bingo(room.id, "player-1", card.id)
+    is_valid, message, payout = await claim_and_finalize(service, room.id, "player-1", card.id)
     assert is_valid is True
-    assert claim.status == "accepted"
     assert payout == round(room.prize_pool * 0.8)
 
     updated_room = await service.get_room(room.id)
@@ -358,7 +370,7 @@ async def test_claim_bingo_works_without_any_client_side_marking(service, wallet
         if number is None:
             break
 
-    is_valid, message, claim, payout = await service.claim_bingo(room.id, "player-1", card.id)
+    is_valid, message, payout = await claim_and_finalize(service, room.id, "player-1", card.id)
     assert is_valid is True, message
     assert payout > 0
 
@@ -427,12 +439,94 @@ async def test_both_cartelas_get_charged_at_round_start(service, wallet_service)
 
 
 @pytest.mark.asyncio
+async def test_second_winning_claim_does_not_win_the_lock(service, wallet_service):
+    """Two players both complete a winning pattern in the same round -
+    only the FIRST attempt_claim call may win the settlement race; the
+    second must be told someone already won, and finalize_win must only
+    ever be called (and only ever pay out) once."""
+    room = await service.get_or_create_waiting_session()
+    room, card1 = await service.select_cartela(room.id, "player-1", 1)
+    room, card2 = await service.select_cartela(room.id, "player-2", 2)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    outcome1 = await service.attempt_claim(room.id, "player-1", card1.id)
+    assert outcome1.is_valid is True
+    assert outcome1.won_lock is True
+
+    # player-2's card is also a valid winning pattern (every number was
+    # drawn) but the round is already "finishing" - they must lose the race.
+    outcome2 = await service.attempt_claim(room.id, "player-2", card2.id)
+    assert outcome2.is_valid is True
+    assert outcome2.won_lock is False
+    assert "already won" in outcome2.message.lower()
+
+    payout = await service.finalize_win(room.id, "player-1", card1.id)
+    updated_room = await service.get_room(room.id)
+    assert updated_room.state == "finished"
+    assert len(updated_room.winners) == 1  # only ever one winner recorded
+
+    wallet2 = await wallet_service.get_or_create_wallet("player-2")
+    assert wallet2.balance == 1000 - room.stake_amount  # never paid out
+
+
+@pytest.mark.asyncio
+async def test_duplicate_claim_from_same_winner_gets_friendly_message(service):
+    """A double-tap / duplicate auto-bingo call from the SAME player+card
+    that already won should not be treated as "someone else" winning."""
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    outcome1 = await service.attempt_claim(room.id, "player-1", card.id)
+    assert outcome1.won_lock is True
+
+    outcome2 = await service.attempt_claim(room.id, "player-1", card.id)
+    assert outcome2.won_lock is False
+    assert "being confirmed" in outcome2.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_room_stays_visible_during_finishing_state(service):
+    """A poll/reload landing during the 2s celebration window must NOT
+    spawn a brand new room and orphan the celebration for other players."""
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    await service.attempt_claim(room.id, "player-1", card.id)
+    mid_celebration_room = await service.get_room(room.id)
+    assert mid_celebration_room.state == "finishing"
+
+    same_room = await service.get_or_create_waiting_session()
+    assert same_room.id == room.id
+    assert same_room.state == "finishing"
+
+
+@pytest.mark.asyncio
 async def test_claim_missing_card_raises(service):
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await service.charge_and_start(room.id)
     with pytest.raises(RoomNotFoundError):
-        await service.claim_bingo(room.id, "player-1", "does-not-exist")
+        await service.attempt_claim(room.id, "player-1", "does-not-exist")
 
 
 @pytest.mark.asyncio
@@ -499,7 +593,7 @@ async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
         if number is None:
             break
 
-    is_valid, _, _, payout = await service.claim_bingo(room.id, "player-1", card.id)
+    is_valid, _, payout = await claim_and_finalize(service, room.id, "player-1", card.id)
     assert is_valid is True
 
     wallet = await wallet_service.get_or_create_wallet("player-1")

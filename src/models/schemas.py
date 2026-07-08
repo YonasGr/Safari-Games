@@ -63,6 +63,11 @@ class GameRoom(BaseModel):
     called_numbers: List[int] = Field(default_factory=list)
     draw_pool: List[int] = Field(default_factory=list)
     winners: List[Dict[str, Any]] = Field(default_factory=list)
+    # Set the instant a valid claim wins the settlement race (state moves
+    # "running" -> "finishing"), cleared once finalized. Lets a duplicate
+    # claim from the SAME winner (e.g. a double-tap) get a friendlier
+    # message than "someone else already won".
+    pending_winner: Optional[Dict[str, Any]] = None
     draw_interval: int = 2
     auto_draw: bool = True
     stake_amount: int = 10  # ETB cost to join, deducted from wallet on cartela selection
@@ -110,13 +115,22 @@ class Wallet(BaseModel):
 
     id: str = Field(default_factory=new_id)
     player_id: str
-    balance: int = 0  # ETB, integer units - real money, withdrawable
+    balance: int = 0  # ETB, integer units - all real money (deposited + won combined)
+    # Subset of `balance` that came from game winnings and is therefore
+    # withdrawable. Deposited money itself is playable but NOT
+    # withdrawable - only winnings are (see WalletService for the
+    # enforcement). Invariant: 0 <= won_balance <= balance.
+    won_balance: int = 0
     # Promotional balance (registration bonus, etc). Playable just like real
     # balance, but NOT withdrawable - this is disclosed to the player in the
     # UI, not hidden. Keeps the bonus program sustainable without needing to
     # secretly manipulate any player's odds of winning, which this app never
     # does: every draw is the same fair, verifiable RNG for everyone.
     bonus_balance: int = 0
+    # Monotonically-increasing lifetime total of approved deposits, for
+    # profile-display purposes only (never decreases, never used in any
+    # withdrawal/spend calculation).
+    lifetime_deposited: int = 0
     free_credit_granted: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
@@ -186,6 +200,11 @@ class SystemSettings(BaseModel):
     stake_amount: int = 10
     free_credit_amount: int = 50
     lobby_countdown_seconds: int = 30
+    # Seconds between each ball being drawn once a round starts. This is
+    # the SINGLE source of truth for draw pacing - the bot, the Mini App,
+    # and every new room all derive it from here (via SettingsRepository),
+    # never from a hardcoded constant.
+    draw_interval: int = 2
     min_deposit: int = 50
     max_deposit: int = 70000
     min_withdrawal: int = 200

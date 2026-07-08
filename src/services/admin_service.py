@@ -92,15 +92,18 @@ class AdminService:
     # ------------------------------------------------------------------
 
     async def list_payment_methods(self, active_only: bool = False) -> List[PaymentMethod]:
-        methods = await (self.payments.list_active() if active_only else self.payments.list_all())
-        if not methods:
-            # Someone (an admin, or a slip of the finger in the Firestore
-            # console) emptied the collection out. Rather than leaving
-            # deposits/withdrawals permanently broken until a redeploy,
-            # reseed the defaults on the next read.
-            await self.seed_default_payment_methods_if_empty()
-            methods = await (self.payments.list_active() if active_only else self.payments.list_all())
-        return methods
+        all_methods = await self.payments.list_all()
+        existing_keys = {m.key for m in all_methods}
+        missing = [d for d in self.DEFAULT_PAYMENT_METHODS if d["key"] not in existing_keys]
+        if missing:
+            # Someone deleted a default (or this is a fresh/partially
+            # seeded deployment) - fill in exactly what's missing rather
+            # than leaving deposits/withdrawals permanently broken until a
+            # redeploy. An admin-deactivated (but not deleted) default is
+            # NOT "missing" and is left alone.
+            await self.ensure_default_payment_methods()
+            all_methods = await self.payments.list_all()
+        return [m for m in all_methods if m.active] if active_only else all_methods
 
     async def upsert_payment_method(
         self,
@@ -139,29 +142,30 @@ class AdminService:
     async def delete_payment_method(self, method_id: str) -> None:
         await self.payments.delete(method_id)
 
+    # The baseline set of payment methods that must always be available to
+    # players. Each is only ever CREATED if its key is missing - an admin
+    # editing or deactivating one of these later is never overwritten or
+    # silently resurrected by this. (To fully remove one, set it inactive
+    # from the admin panel rather than deleting it, since deleting would
+    # cause it to be re-created on the next restart.)
+    DEFAULT_PAYMENT_METHODS = [
+        dict(key="telebirr_yonas", name="Telebirr", account_info="+251909823587", account_holder="Yonas Girma", display_order=0),
+        dict(key="cbe_yonas", name="CBE Birr", account_info="+251909823587", account_holder="Yonas Girma", display_order=1),
+        dict(key="telebirr_temesgen", name="Telebirr", account_info="0924362627", account_holder="Temesgen Girma", display_order=2),
+        dict(key="cbe_temesgen", name="CBE Birr", account_info="0924362627", account_holder="Temesgen Girma", display_order=3),
+    ]
+
     async def seed_default_payment_methods_if_empty(self) -> None:
-        """First-boot convenience: seed Telebirr + CBE Birr with the
-        account details given at setup time. Admins can edit/replace these
-        immediately from the admin panel - this just avoids an empty
-        deposit screen on a brand new deployment (or after someone empties
-        the collection out directly in Firestore)."""
-        existing = await self.payments.list_all()
-        if existing:
-            return
-        await self.upsert_payment_method(
-            key="telebirr",
-            name="Telebirr",
-            account_info="+251909823587",
-            account_holder="Yonas Girma",
-            display_order=0,
-        )
-        await self.upsert_payment_method(
-            key="cbe",
-            name="CBE Birr",
-            account_info="+251909823587",
-            account_holder="Yonas Girma",
-            display_order=1,
-        )
+        """Back-compat alias - ensures every baseline payment method
+        exists, whether the collection was totally empty or just missing
+        one or two entries (e.g. after a new default was added)."""
+        await self.ensure_default_payment_methods()
+
+    async def ensure_default_payment_methods(self) -> None:
+        existing_keys = {m.key for m in await self.payments.list_all()}
+        for defaults in self.DEFAULT_PAYMENT_METHODS:
+            if defaults["key"] not in existing_keys:
+                await self.upsert_payment_method(**defaults)
 
     # ------------------------------------------------------------------
     # Runtime settings
@@ -177,6 +181,7 @@ class AdminService:
             "stake_amount",
             "free_credit_amount",
             "lobby_countdown_seconds",
+            "draw_interval",
             "min_deposit",
             "max_deposit",
             "min_withdrawal",

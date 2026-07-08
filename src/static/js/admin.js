@@ -102,7 +102,7 @@ async function loadPaymentMethods() {
   list.innerHTML = methods
     .map(
       (m) => `<div class="admin-row" data-id="${m.id}">
-        <div class="info"><strong>${m.name}</strong> (${m.key}) - ${m.account_info}${m.account_holder ? " / " + m.account_holder : ""}<br>
+        <div class="info"><strong>${m.name}</strong> (${m.key}) - ${m.account_info} / ${m.account_holder || "Yonas Girma"}<br>
         <span class="muted">${m.active ? "Active" : "Inactive"} · deposit:${m.supports_deposit} · withdrawal:${m.supports_withdrawal}</span></div>
         <div class="actions">
           <button class="btn-approve" data-action="edit-method" data-id="${m.id}">Edit</button>
@@ -173,6 +173,7 @@ async function loadSettings() {
   document.getElementById("s-stake").value = s.stake_amount;
   document.getElementById("s-bonus").value = s.free_credit_amount;
   document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
+  document.getElementById("s-draw-interval").value = s.draw_interval;
   document.getElementById("s-min-dep").value = s.min_deposit;
   document.getElementById("s-max-dep").value = s.max_deposit;
   document.getElementById("s-min-wd").value = s.min_withdrawal;
@@ -189,6 +190,7 @@ document.getElementById("settings-form").addEventListener("submit", async (e) =>
         stake_amount: Number(document.getElementById("s-stake").value),
         free_credit_amount: Number(document.getElementById("s-bonus").value),
         lobby_countdown_seconds: Number(document.getElementById("s-countdown").value),
+        draw_interval: Number(document.getElementById("s-draw-interval").value),
         min_deposit: Number(document.getElementById("s-min-dep").value),
         max_deposit: Number(document.getElementById("s-max-dep").value),
         min_withdrawal: Number(document.getElementById("s-min-wd").value),

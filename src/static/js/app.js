@@ -508,12 +508,44 @@ function handleWsMessage(msg) {
       if (state.room.called_numbers.length > priorCount) maybeAutoMark(msg.number);
       break;
     }
-    case "claim_result":
-      if (msg.player_id !== state.playerId && msg.valid) {
-        document.getElementById("game-message").textContent = "Another player got BINGO! Round over.";
-      }
+    case "winner_announced":
+      showWinnerOverlay(msg);
+      break;
+    case "game_finished":
+      updateWinnerOverlayWithPayout(msg);
       break;
   }
+}
+
+function showWinnerOverlay(msg) {
+  const isMe = msg.player_id === state.playerId;
+  document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${msg.card.cartela_number}!`;
+  document.getElementById("winner-payout").classList.add("hidden");
+  document.getElementById("winner-payout").textContent = "";
+
+  const cardEl = document.getElementById("winner-card");
+  cardEl.innerHTML = "";
+  cardEl.appendChild(buildCardElement({ grid: msg.card.grid, cartela_number: msg.card.cartela_number }, { compact: true }));
+
+  document.getElementById("winner-overlay").classList.remove("hidden");
+
+  // Mark this card as claimed locally so this client's own auto-bingo
+  // doesn't keep firing while the celebration plays out.
+  if (isMe) state.claimedCardIds.add(state.myCards.find((c) => c.cartela_number === msg.card.cartela_number)?.id);
+}
+
+function updateWinnerOverlayWithPayout(msg) {
+  const payoutEl = document.getElementById("winner-payout");
+  const isMe = msg.player_id === state.playerId;
+  payoutEl.textContent = isMe ? `You won ${msg.payout} ETB!` : `${msg.player_name} won ${msg.payout} ETB`;
+  payoutEl.classList.remove("hidden");
+  if (isMe) refreshWallet();
+
+  setTimeout(() => {
+    document.getElementById("winner-overlay").classList.add("hidden");
+    loadSession();
+  }, 1800);
 }
 
 function maybeAutoMark(number) {
@@ -592,11 +624,38 @@ function selectDepositMethod(key) {
   const box = document.getElementById("deposit-account-info");
   if (method) {
     box.innerHTML = `<strong>${method.name}</strong><br>` +
-      (method.account_holder ? `Name: ${method.account_holder}<br>` : "") +
-      `P.number: <strong>${method.account_info}</strong>` +
+      `Name: ${method.account_holder || "Yonas Girma"}<br>` +
+      `P.number: <span class="copyable" data-copy="${method.account_info}" title="Tap to copy">${method.account_info} 📋</span>` +
       (method.instructions ? `<br><span class="muted small">${method.instructions}</span>` : "");
     box.classList.remove("hidden");
+    wireCopyableElements(box);
   }
+}
+
+/** Any element with data-copy="<value>" becomes tap-to-copy with a
+ * "Copied!" confirmation toast - used for every payment account number
+ * shown anywhere in the app. */
+function wireCopyableElements(root) {
+  root.querySelectorAll("[data-copy]").forEach((el) => {
+    el.addEventListener("click", async () => {
+      const value = el.dataset.copy;
+      try {
+        await navigator.clipboard.writeText(value);
+      } catch (e) {
+        // Clipboard API unavailable (older in-app browsers) - fall back
+        // to a temporary selectable text field.
+        const tmp = document.createElement("textarea");
+        tmp.value = value;
+        tmp.style.position = "fixed";
+        tmp.style.opacity = "0";
+        document.body.appendChild(tmp);
+        tmp.select();
+        try { document.execCommand("copy"); } catch (e2) { /* give up silently */ }
+        document.body.removeChild(tmp);
+      }
+      toast("Copied!", "success");
+    });
+  });
 }
 
 function wireDepositScreenshotInput() {
@@ -670,8 +729,13 @@ async function openWithdrawModal() {
   document.getElementById("withdraw-address-step").classList.remove("hidden");
   document.getElementById("withdraw-form-step").classList.add("hidden");
   try {
-    const limits = await api(`/api/wallet/${state.playerId}/limits`);
-    document.getElementById("withdraw-limits").textContent = `Min ${limits.min_withdrawal} ETB - Max ${limits.max_withdrawal} ETB`;
+    const [limits, wallet] = await Promise.all([
+      api(`/api/wallet/${state.playerId}/limits`),
+      api(`/api/wallet/${state.playerId}`),
+    ]);
+    document.getElementById("withdraw-limits").textContent =
+      `Withdrawable (winnings only): ${wallet.won_balance} ETB · Min ${limits.min_withdrawal} ETB · Max ${limits.max_withdrawal} ETB. ` +
+      `Deposited funds are playable but not withdrawable.`;
   } catch (e) { /* non-fatal */ }
   openModal("withdraw-modal");
 }
@@ -741,11 +805,69 @@ async function openHistoryModal() {
 }
 
 // ---------------------------------------------------------------------
+// Profile drawer
+// ---------------------------------------------------------------------
+const SUPPORT_TELEGRAM_LINK = "https://t.me/yonasgr";
+
+function openProfileDrawer() {
+  document.getElementById("profile-backdrop").classList.remove("hidden");
+  document.getElementById("profile-drawer").classList.add("open");
+  populateProfileDrawer();
+}
+
+function closeProfileDrawer() {
+  document.getElementById("profile-backdrop").classList.add("hidden");
+  document.getElementById("profile-drawer").classList.remove("open");
+}
+
+async function populateProfileDrawer() {
+  const fields = document.getElementById("profile-fields");
+  fields.innerHTML = `<p class="muted small">Loading...</p>`;
+
+  const tgUser = tg?.initDataUnsafe?.user;
+  let profile = null;
+  try {
+    profile = await api(`/api/profile/${state.playerId}`);
+  } catch (e) {
+    fields.innerHTML = `<p class="muted small">Couldn't load profile info.</p>`;
+    return;
+  }
+
+  const rows = [
+    ["Name", tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : profile.display_name || "-"],
+    ["Telegram username", tgUser?.username ? `@${tgUser.username}` : "-"],
+    ["User ID", tgUser?.id || profile.telegram_id || "-"],
+    ["Contact", profile.phone_number || "Not shared"],
+    ["Account status", profile.is_registered ? "Registered" : "Incomplete registration"],
+    ["Balance (total real)", `${profile.balance} ETB`],
+    ["Won balance (withdrawable)", `${profile.won_balance} ETB`],
+    ["Deposited (lifetime)", `${profile.lifetime_deposited} ETB`],
+    ["Bonus balance (playable only)", `${profile.bonus_balance} ETB`],
+  ];
+
+  fields.innerHTML = rows
+    .map(([label, value]) => `<div class="profile-field"><span class="label">${label}</span><span class="value">${value}</span></div>`)
+    .join("");
+}
+
+function openSupport() {
+  if (tg?.openTelegramLink) {
+    tg.openTelegramLink(SUPPORT_TELEGRAM_LINK);
+  } else {
+    window.open(SUPPORT_TELEGRAM_LINK, "_blank");
+  }
+}
+
+// ---------------------------------------------------------------------
 // Wire up
 // ---------------------------------------------------------------------
 function wireEvents() {
   document.getElementById("deposit-btn").addEventListener("click", openDepositModal);
   document.getElementById("withdraw-btn").addEventListener("click", openWithdrawModal);
+  document.getElementById("profile-btn").addEventListener("click", openProfileDrawer);
+  document.getElementById("profile-close-btn").addEventListener("click", closeProfileDrawer);
+  document.getElementById("profile-backdrop").addEventListener("click", closeProfileDrawer);
+  document.getElementById("support-btn").addEventListener("click", openSupport);
   document.getElementById("balance-btn").addEventListener("click", openHistoryModal);
   document.getElementById("deposit-submit-btn").addEventListener("click", submitDeposit);
   document.getElementById("save-address-btn").addEventListener("click", saveWithdrawAddress);
