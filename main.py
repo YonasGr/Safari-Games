@@ -12,11 +12,27 @@ Usage:
     python main.py api        # run only the FastAPI server
 """
 import logging
+import os
 import sys
 from multiprocessing import Process
 
 import uvicorn
 
+# --- Dynamic Credentials Bootstrap Logic ---
+# Reconstruct the Firebase credentials JSON file on the fly if passed as an env secret
+firebase_config_path = os.getenv("FIREBASE_CONFIG_PATH", "/app/secrets/firebase.json")
+firebase_raw_data = os.getenv("FIREBASE_SERVICE_ACCOUNT_DATA")
+
+if firebase_raw_data and not os.path.exists(firebase_config_path):
+    try:
+        # Dynamically ensure target directories exist
+        os.makedirs(os.path.dirname(firebase_config_path), exist_ok=True)
+        with open(firebase_config_path, "w", encoding="utf-8") as f:
+            f.write(firebase_raw_data.strip())
+    except Exception as credential_error:
+        print(f"Error restoring service account configurations: {credential_error}", file=sys.stderr)
+
+# Now safely import internal code dependencies
 from src.core.config import settings
 
 logging.basicConfig(
