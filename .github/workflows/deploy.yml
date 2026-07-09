@@ -1,0 +1,216 @@
+name: Test, Build, and Deploy to Azure
+
+# Runs on every push to main: tests the code, builds one Docker image, pushes
+# it to Azure Container Registry, then redeploys BOTH Azure Container
+# Instances (the API and the bot) from that same image - exactly the two
+# `az container create` commands you were running by hand, now automatic.
+#
+# ACI doesn't reliably support swapping just the image on a running
+# container group, so (matching what you found necessary manually) each
+# deploy DELETES the existing container group and recreates it fresh. This
+# means each deploy has a short downtime window (roughly the time it takes
+# ACI to pull the image and start the container, usually well under a
+# minute) - acceptable for this app since the Mini App/bot reconnect on
+# their own, but worth knowing.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {} # lets you trigger a deploy manually from the Actions tab
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false # never cancel a deploy that's already redeploying containers
+
+env:
+  ACR_LOGIN_SERVER: safaribingo.azurecr.io
+  IMAGE_NAME: bingo-api
+  RESOURCE_GROUP: bingo-rg
+  LOCATION: southafricanorth
+  API_CONTAINER_NAME: bingo-web-api
+  BOT_CONTAINER_NAME: bingo-bot
+  API_DNS_LABEL: safaribingo-api
+  PUBLIC_BASE_URL: https://bingo.yonasgr.me
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run test suite
+        env:
+          TELEGRAM_BOT_TOKEN: test
+          FIREBASE_PROJECT_ID: test
+          SECRET_KEY: test
+        run: pytest
+
+  build-and-push:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      image_tag: ${{ steps.vars.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag (short commit SHA)
+        id: vars
+        run: echo "image_tag=$(echo ${{ github.sha }} | cut -c1-12)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.image_tag }}
+            ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Write Firebase service account file
+        run: printf '%s' "$FIREBASE_ADMIN_SDK_JSON" > firebase.json
+        env:
+          FIREBASE_ADMIN_SDK_JSON: ${{ secrets.FIREBASE_ADMIN_SDK_JSON }}
+
+      - name: Deploy API container (bingo-web-api)
+        run: |
+          IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+
+          az container delete \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.API_CONTAINER_NAME }}" \
+            --yes || true
+
+          az container create \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.API_CONTAINER_NAME }}" \
+            --image "$IMAGE" \
+            --location "${{ env.LOCATION }}" \
+            --os-type Linux \
+            --cpu 1 \
+            --memory 1.5 \
+            --registry-login-server "${{ env.ACR_LOGIN_SERVER }}" \
+            --registry-username "${{ secrets.ACR_USERNAME }}" \
+            --registry-password "${{ secrets.ACR_PASSWORD }}" \
+            --ip-address public \
+            --ports 8000 \
+            --dns-name-label "${{ env.API_DNS_LABEL }}" \
+            --secrets-mount-path /app/secrets \
+            --secrets firebase.json="$(cat firebase.json)" \
+            --environment-variables \
+              PORT="8000" \
+              HOST="0.0.0.0" \
+              FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
+              FIREBASE_CONFIG_PATH="/app/secrets/firebase.json" \
+              APP_ENV="production" \
+              DEBUG="False" \
+              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
+              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
+              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
+              PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
+              PAYMENT_METHODS="Telebirr,CBE Birr" \
+              MAX_PLAYERS_PER_ROOM="100" \
+              DEFAULT_DRAW_INTERVAL="2" \
+              AUTO_MARK_ENABLED="False" \
+              GAME_STAKE_AMOUNT="10" \
+              FREE_CREDIT_AMOUNT="50" \
+              MIN_PLAYERS_TO_START="1" \
+              LOBBY_COUNTDOWN_SECONDS="30" \
+              MIN_DEPOSIT_AMOUNT="50" \
+              MAX_DEPOSIT_AMOUNT="70000" \
+              MIN_WITHDRAWAL_AMOUNT="200" \
+              MAX_WITHDRAWAL_AMOUNT="10000"
+
+      - name: Deploy bot container (bingo-bot)
+        run: |
+          IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+
+          az container delete \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.BOT_CONTAINER_NAME }}" \
+            --yes || true
+
+          az container create \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.BOT_CONTAINER_NAME }}" \
+            --image "$IMAGE" \
+            --location "${{ env.LOCATION }}" \
+            --os-type Linux \
+            --cpu 1 \
+            --memory 1.5 \
+            --registry-login-server "${{ env.ACR_LOGIN_SERVER }}" \
+            --registry-username "${{ secrets.ACR_USERNAME }}" \
+            --registry-password "${{ secrets.ACR_PASSWORD }}" \
+            --secrets-mount-path /app/secrets \
+            --secrets firebase.json="$(cat firebase.json)" \
+            --command-line "python main.py bot" \
+            --environment-variables \
+              HOST="0.0.0.0" \
+              PORT="8000" \
+              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
+              TELEGRAM_GAME_SHORT_NAME="bingo" \
+              FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
+              FIREBASE_CONFIG_PATH="/app/secrets/firebase.json" \
+              APP_ENV="production" \
+              DEBUG="False" \
+              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
+              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
+              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
+              PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
+              PAYMENT_METHODS="Telebirr,CBE Birr" \
+              MAX_PLAYERS_PER_ROOM="100" \
+              DEFAULT_DRAW_INTERVAL="2" \
+              AUTO_MARK_ENABLED="False" \
+              GAME_STAKE_AMOUNT="10" \
+              FREE_CREDIT_AMOUNT="50" \
+              MIN_PLAYERS_TO_START="1" \
+              LOBBY_COUNTDOWN_SECONDS="30" \
+              MIN_DEPOSIT_AMOUNT="50" \
+              MAX_DEPOSIT_AMOUNT="70000" \
+              MIN_WITHDRAWAL_AMOUNT="200" \
+              MAX_WITHDRAWAL_AMOUNT="10000"
+
+      - name: Clean up local secret file
+        if: always()
+        run: rm -f firebase.json
+
+      - name: Wait for API to come up and check health
+        run: |
+          for i in $(seq 1 12); do
+            if curl -sf "${{ env.PUBLIC_BASE_URL }}/health" > /dev/null; then
+              echo "API is healthy."
+              exit 0
+            fi
+            echo "Waiting for API to respond... ($i/12)"
+            sleep 10
+          done
+          echo "::warning::API did not respond to /health within 2 minutes - check the Azure Portal / container logs."

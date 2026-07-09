@@ -183,3 +183,90 @@ schemaless, so new fields just start appearing in new documents.
 **Security note:** never commit `.env`, `firebase-service-account.json`,
 or any real credentials to version control. `.gitignore` already excludes
 these files.
+
+## 9. Automated deploys to Azure Container Instances via GitHub Actions
+
+If you're running on Azure Container Instances (as opposed to
+Render/Railway/Fly.io above), `.github/workflows/deploy.yml` automates
+what would otherwise be manual `az container create` commands: every push
+to `main` runs the test suite, builds the Docker image, pushes it to your
+Azure Container Registry, and redeploys both the API and bot container
+instances from it.
+
+### One-time setup
+
+**Create an Azure service principal for GitHub Actions** (don't reuse
+your personal `az login` credentials):
+
+```bash
+az ad sp create-for-rbac \
+  --name "bingo-github-actions" \
+  --role contributor \
+  --scopes /subscriptions/<YOUR_SUBSCRIPTION_ID>/resourceGroups/bingo-rg \
+  --sdk-auth
+```
+
+(Get your subscription ID with `az account show --query id -o tsv`.)
+
+This prints a JSON block - copy the whole thing, you'll paste it into a
+GitHub secret below. Treat it like a password; it grants contributor
+access to your `bingo-rg` resource group only.
+
+**Add these repository secrets** (Settings -> Secrets and variables ->
+Actions -> New repository secret):
+
+| Secret name | Value |
+|---|---|
+| `AZURE_CREDENTIALS` | The entire JSON block from the command above |
+| `ACR_USERNAME` | `az acr credential show --name <your-acr> --query username -o tsv` |
+| `ACR_PASSWORD` | `az acr credential show --name <your-acr> --query "passwords[0].value" -o tsv` |
+| `TELEGRAM_BOT_TOKEN` | Your bot token from @BotFather |
+| `FIREBASE_PROJECT_ID` | Your Firebase project ID |
+| `FIREBASE_ADMIN_SDK_JSON` | The entire contents of your Firebase service account JSON file (paste the whole file - GitHub secrets support multi-line values) |
+| `SECRET_KEY` | Your app's secret key |
+| `SUPER_ADMIN_TELEGRAM_ID` | Your Telegram numeric ID |
+| `ADMIN_TELEGRAM_IDS` | Comma-separated admin Telegram IDs |
+| `ADMIN_PANEL_ACCESS_TOKEN` | A long random value (`openssl rand -hex 32`) for admin-panel-outside-Telegram access, or leave empty to disable that fallback |
+
+None of these are ever written to the repo or printed to logs - the
+workflow only references them as `${{ secrets.NAME }}`.
+
+Non-secret config (resource group name, ACR login server, container
+names, region, your domain, game/deposit/withdrawal tuning values) is
+hardcoded directly in `.github/workflows/deploy.yml` near the top and in
+each `--environment-variables` block - edit those and push if you need to
+change them, no need to touch Azure directly.
+
+### Deploying
+
+```bash
+git push origin main
+```
+
+Watch it run under the repo's **Actions** tab: test -> build & push ->
+deploy. You can also trigger it manually without a new commit from
+**Actions -> Test, Build, and Deploy to Azure -> Run workflow**.
+
+### How it handles updates
+
+ACI doesn't reliably support swapping just the image on a running
+container group, so (matching what manual deploys required) each run
+deletes and recreates both container instances from the freshly-pushed
+image. There's a brief gap - usually under a minute - while the new
+container pulls and starts; the Mini App and bot both reconnect on their
+own.
+
+### Rollback
+
+Revert the bad commit and push (redeploys the previous code), or re-run
+an older successful workflow from the Actions tab ("Re-run all jobs") to
+redeploy that exact commit again.
+
+### Still manual
+
+- First-time infrastructure (ACR, resource group, custom domain/DNS) -
+  the pipeline only manages the two container instances, not the
+  registry, resource group, or DNS records.
+- Rotating secrets - update the GitHub secret; the workflow always reads
+  the current value on the next run.
+
