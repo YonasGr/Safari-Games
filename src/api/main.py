@@ -1,5 +1,5 @@
 """
-FastAPI application for Ethio Bingo.
+FastAPI application for Safric Bingo.
 
 Serves the REST API, WebSocket real-time updates, and the Telegram Mini
 App frontend. All persistence goes through the service layer
@@ -196,9 +196,9 @@ async def lifespan(app: FastAPI):
         await resume_active_room_if_needed()
     except Exception:  # noqa: BLE001
         logger.exception("Failed to resume the active room after restart")
-    logger.info("Ethio Bingo API starting up")
+    logger.info("Safric Bingo API starting up")
     yield
-    logger.info("Ethio Bingo API shutting down")
+    logger.info("Safric Bingo API shutting down")
 
 
 async def resume_active_room_if_needed():
@@ -239,7 +239,7 @@ async def resume_active_room_if_needed():
             asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
 
 
-app = FastAPI(title="Ethio Bingo API", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -304,7 +304,7 @@ def _save_screenshot(data_url: str) -> str:
 
 @app.get("/")
 async def root():
-    return {"message": "Ethio Bingo API", "version": "4.0.0"}
+    return {"message": "Safric Bingo API", "version": "4.0.0"}
 
 
 @app.get("/health")

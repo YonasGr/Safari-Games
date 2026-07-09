@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Ethio Bingo - Main Entry Point
+Safric Bingo - Main Entry Point
 
 Runs the Telegram bot and/or the FastAPI server. Persistence is Cloud
 Firestore (see src/core/firebase.py) - there is no local database to
@@ -46,7 +46,7 @@ def run_api():
 
 def main():
     try:
-        logger.info("Starting Ethio Bingo (env=%s)...", settings.app_env)
+        logger.info("Starting Safric Bingo (env=%s)...", settings.app_env)
 
         mode = sys.argv[1] if len(sys.argv) > 1 else None
 

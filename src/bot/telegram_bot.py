@@ -1,5 +1,5 @@
 """
-Ethio Bingo Telegram Bot.
+Safric Bingo Telegram Bot.
 
 Handles registration (phone + payment name), the wallet (balance, top-up
 with screenshot -> admin approval, one-time free credit), and launching the
@@ -134,7 +134,7 @@ class EthioBingoBot:
                 one_time_keyboard=True,
             )
             await update.message.reply_text(
-                "🎉 *Welcome to Ethio Bingo!*\n\n"
+                "🎉 *Welcome to Safric Bingo!*\n\n"
                 "Before you can play, please share your contact info - it's used "
                 "to confirm your identity for payments and support.",
                 parse_mode="Markdown",
@@ -417,7 +417,7 @@ class EthioBingoBot:
             return
 
         keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("🎮 Open Ethio Bingo", web_app=WebAppInfo(url=self._game_url()))
+            InlineKeyboardButton("🎮 Open Safric Bingo", web_app=WebAppInfo(url=self._game_url()))
         ]])
         await message.reply_text(
             "🎮 Tap below to open the game. If a round is already running, you'll see it live and can "
@@ -428,7 +428,7 @@ class EthioBingoBot:
     async def help_command(self, update, context: ContextTypes.DEFAULT_TYPE):
         _, message = self._user_and_message(update)
         help_text = f"""
-📖 *Ethio Bingo - How to Play*
+📖 *Safric Bingo - How to Play*
 
 This is a *live global game* - everyone online plays the same round together.
 
@@ -584,7 +584,7 @@ Good luck! 🍀
 
     def run(self):
         """Run the bot with long-polling."""
-        logger.info("Starting Ethio Bingo Bot...")
+        logger.info("Starting Safric Bingo Bot...")
         asyncio.run(self._run_polling_without_updater())
 
     async def _run_polling_without_updater(self):

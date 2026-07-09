@@ -1,4 +1,4 @@
-// Ethio Bingo - Mini App frontend
+// Safric Bingo - Mini App frontend
 // One live global session: pick a cartela (free), watch others join in
 // real time, 30s countdown, then everyone reserved gets charged and the
 // round starts together - even a single player is enough.
@@ -909,8 +909,8 @@ async function main() {
 function showLoadError(e) {
   const view = document.getElementById("loading-view");
   view.innerHTML = `
-    <p style="font-size:2rem;">⚠️</p>
-    <p>Failed to load the game.</p>
+    <p style="font-size:2.5rem;">⚠️</p>
+    <h3 style="margin-bottom: 0.5rem">Failed to load the game</h3>
     <p class="muted small" style="max-width:320px;text-align:center;word-break:break-word;">${(e && e.message) || e}</p>
     <button id="retry-btn" class="primary-btn" style="margin-top:1rem;max-width:200px;">Retry</button>
   `;

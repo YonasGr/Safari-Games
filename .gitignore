@@ -63,4 +63,9 @@ tmp/
 temp/
 *.tmp
 
+# Node
+node_modules/
+package-lock.json
+npm-debug.log*
+
 ethio-bingo-ba74c-firebase-adminsdk-fbsvc-59c69aaa10.json
