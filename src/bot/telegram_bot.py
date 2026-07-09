@@ -452,19 +452,37 @@ class EthioBingoBot:
         try:
             if approve:
                 txn = await self.wallets.approve_topup(txn_id, str(admin_user.id))
-                result_text = f"✅ Approved by {admin_user.first_name} - {txn.amount} ETB credited."
+                result_text = (
+                    f"\n\n✅ *Approved* by {admin_user.first_name} — "
+                    f"{txn.amount} ETB credited to player."
+                )
             else:
                 txn = await self.wallets.reject_topup(txn_id, str(admin_user.id))
-                result_text = f"❌ Rejected by {admin_user.first_name}."
+                result_text = (
+                    f"\n\n❌ *Rejected* by {admin_user.first_name}."
+                )
         except TransactionNotFoundError:
             await query.answer("Transaction not found.", show_alert=True)
             return
 
         await query.answer("Done")
+        # Edit the message and REMOVE the inline keyboard so buttons disappear.
         try:
-            await query.edit_message_caption(caption=f"{query.message.caption}\n\n{result_text}")
+            await query.edit_message_caption(
+                caption=f"{query.message.caption}{result_text}",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup([]),
+            )
         except Exception:  # noqa: BLE001
-            pass
+            # Message may have no caption (text-only deposit) - try edit_message_text instead
+            try:
+                await query.edit_message_text(
+                    text=f"{query.message.text}{result_text}",
+                    parse_mode="Markdown",
+                    reply_markup=InlineKeyboardMarkup([]),
+                )
+            except Exception:  # noqa: BLE001
+                pass
 
         player = await self.players.get_by_id(txn.player_id)
         if player:
@@ -473,12 +491,19 @@ class EthioBingoBot:
                     wallet = await self.wallets.get_or_create_wallet(player.id)
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
-                        text=f"✅ Your top-up of {txn.amount} ETB was approved!\n💰 New balance: {wallet.balance} ETB",
+                        text=(
+                            f"✅ Your top-up of *{txn.amount} ETB* was approved by {admin_user.first_name}!\n"
+                            f"💰 New balance: *{wallet.balance} ETB*"
+                        ),
+                        parse_mode="Markdown",
                     )
                 else:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
-                        text="❌ Your top-up request was rejected. Please contact support or try again with a clear screenshot.",
+                        text=(
+                            "❌ Your top-up request was rejected. "
+                            "Please contact support or try again with a clear screenshot."
+                        ),
                     )
             except Exception:  # noqa: BLE001
                 logger.exception("Failed to notify player %s of top-up decision", player.telegram_id)
@@ -493,17 +518,27 @@ class EthioBingoBot:
         try:
             if approve:
                 txn = await self.wallets.approve_withdrawal(txn_id, str(admin_user.id))
-                result_text = f"✅ Marked paid by {admin_user.first_name} - {abs(txn.amount)} ETB sent."
+                result_text = (
+                    f"\n\n✅ *Marked paid* by {admin_user.first_name} — "
+                    f"{abs(txn.amount)} ETB sent to player."
+                )
             else:
                 txn = await self.wallets.reject_withdrawal(txn_id, str(admin_user.id))
-                result_text = f"❌ Rejected & refunded by {admin_user.first_name}."
+                result_text = (
+                    f"\n\n❌ *Rejected & refunded* by {admin_user.first_name}."
+                )
         except TransactionNotFoundError:
             await query.answer("Transaction not found.", show_alert=True)
             return
 
         await query.answer("Done")
+        # Edit the message and REMOVE the inline keyboard so buttons disappear.
         try:
-            await query.edit_message_text(text=f"{query.message.text}\n\n{result_text}", parse_mode="Markdown")
+            await query.edit_message_text(
+                text=f"{query.message.text}{result_text}",
+                parse_mode="Markdown",
+                reply_markup=InlineKeyboardMarkup([]),
+            )
         except Exception:  # noqa: BLE001
             pass
 
@@ -513,16 +548,22 @@ class EthioBingoBot:
                 if approve:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
-                        text=f"✅ Your withdrawal of {abs(txn.amount)} ETB has been sent to {txn.withdrawal_address}!",
+                        text=(
+                            f"✅ Your withdrawal of *{abs(txn.amount)} ETB* has been sent "
+                            f"to {txn.withdrawal_address} by {admin_user.first_name}!"
+                        ),
+                        parse_mode="Markdown",
                     )
                 else:
                     wallet = await self.wallets.get_or_create_wallet(player.id)
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            f"❌ Your withdrawal request was rejected and the {abs(txn.amount)} ETB has been "
-                            f"refunded.\n💰 Withdrawable balance: {wallet.won_balance} ETB"
+                            f"❌ Your withdrawal request was rejected and the "
+                            f"*{abs(txn.amount)} ETB* has been refunded.\n"
+                            f"💰 Withdrawable balance: *{wallet.won_balance} ETB*"
                         ),
+                        parse_mode="Markdown",
                     )
             except Exception:  # noqa: BLE001
                 logger.exception("Failed to notify player %s of withdrawal decision", player.telegram_id)

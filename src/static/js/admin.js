@@ -103,7 +103,7 @@ async function loadDeposits() {
   if (!deposits.length) {
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "No pending deposits.";
+    p.textContent = "No pending deposits. ✅";
     list.appendChild(p);
     return;
   }
@@ -136,20 +136,29 @@ async function loadDeposits() {
     }
     card.appendChild(info);
 
-    const actions = document.createElement("div");
-    actions.className = "data-actions";
-    const btnApprove = document.createElement("button");
-    btnApprove.className = "btn-approve";
-    btnApprove.dataset.action = "approve-deposit";
-    btnApprove.dataset.id = d.id;
-    btnApprove.textContent = "Approve";
-    const btnReject = document.createElement("button");
-    btnReject.className = "btn-reject";
-    btnReject.dataset.action = "reject-deposit";
-    btnReject.dataset.id = d.id;
-    btnReject.textContent = "Reject";
-    actions.append(btnApprove, btnReject);
-    card.appendChild(actions);
+    // Check if already processed (status not pending)
+    if (d.status && d.status !== "pending") {
+      const statusDiv = document.createElement("div");
+      statusDiv.className = `action-status ${d.status === "approved" ? "approved" : "rejected"}`;
+      const adminLabel = d.reviewed_by ? ` by ${d.reviewed_by}` : "";
+      statusDiv.textContent = d.status === "approved" ? `✅ Approved${adminLabel}` : `❌ Rejected${adminLabel}`;
+      card.appendChild(statusDiv);
+    } else {
+      const actions = document.createElement("div");
+      actions.className = "data-actions";
+      const btnApprove = document.createElement("button");
+      btnApprove.className = "btn-approve";
+      btnApprove.dataset.action = "approve-deposit";
+      btnApprove.dataset.id = d.id;
+      btnApprove.textContent = "✅ Approve";
+      const btnReject = document.createElement("button");
+      btnReject.className = "btn-reject";
+      btnReject.dataset.action = "reject-deposit";
+      btnReject.dataset.id = d.id;
+      btnReject.textContent = "❌ Reject";
+      actions.append(btnApprove, btnReject);
+      card.appendChild(actions);
+    }
 
     frag.appendChild(card);
   });
@@ -164,7 +173,7 @@ async function loadWithdrawals() {
   if (!withdrawals.length) {
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "No pending withdrawals.";
+    p.textContent = "No pending withdrawals. ✅";
     list.appendChild(p);
     return;
   }
@@ -185,20 +194,29 @@ async function loadWithdrawals() {
     info.append(primary, secondary);
     card.appendChild(info);
 
-    const actions = document.createElement("div");
-    actions.className = "data-actions";
-    const btnApprove = document.createElement("button");
-    btnApprove.className = "btn-approve";
-    btnApprove.dataset.action = "approve-withdrawal";
-    btnApprove.dataset.id = w.id;
-    btnApprove.textContent = "Mark Paid";
-    const btnReject = document.createElement("button");
-    btnReject.className = "btn-reject";
-    btnReject.dataset.action = "reject-withdrawal";
-    btnReject.dataset.id = w.id;
-    btnReject.textContent = "Reject";
-    actions.append(btnApprove, btnReject);
-    card.appendChild(actions);
+    // Check if already processed
+    if (w.status && w.status !== "pending") {
+      const statusDiv = document.createElement("div");
+      statusDiv.className = `action-status ${w.status === "approved" ? "approved" : "rejected"}`;
+      const adminLabel = w.reviewed_by ? ` by ${w.reviewed_by}` : "";
+      statusDiv.textContent = w.status === "approved" ? `✅ Paid${adminLabel}` : `❌ Rejected${adminLabel}`;
+      card.appendChild(statusDiv);
+    } else {
+      const actions = document.createElement("div");
+      actions.className = "data-actions";
+      const btnApprove = document.createElement("button");
+      btnApprove.className = "btn-approve";
+      btnApprove.dataset.action = "approve-withdrawal";
+      btnApprove.dataset.id = w.id;
+      btnApprove.textContent = "✅ Mark Paid";
+      const btnReject = document.createElement("button");
+      btnReject.className = "btn-reject";
+      btnReject.dataset.action = "reject-withdrawal";
+      btnReject.dataset.id = w.id;
+      btnReject.textContent = "❌ Reject";
+      actions.append(btnApprove, btnReject);
+      card.appendChild(actions);
+    }
 
     frag.appendChild(card);
   });
@@ -508,13 +526,41 @@ document.addEventListener("click", async (e) => {
   const btn = e.target.closest("button[data-action]");
   if (!btn) return;
   const { action, id } = btn.dataset;
+
+  // Immediately disable the action buttons on this card to prevent double-click
+  const card = btn.closest(".data-card");
+  const actionsDiv = card?.querySelector(".data-actions");
+  if (actionsDiv) {
+    actionsDiv.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  }
+
   try {
-    if (action === "approve-deposit") { await api(`/api/admin/deposits/${id}/approve`, { method: "POST" }); await loadDeposits(); toast("Deposit approved", "success"); }
-    if (action === "reject-deposit") { await api(`/api/admin/deposits/${id}/reject`, { method: "POST", body: "{}" }); await loadDeposits(); toast("Deposit rejected", "success"); }
-    if (action === "approve-withdrawal") { await api(`/api/admin/withdrawals/${id}/approve`, { method: "POST" }); await loadWithdrawals(); toast("Withdrawal marked paid", "success"); }
-    if (action === "reject-withdrawal") { await api(`/api/admin/withdrawals/${id}/reject`, { method: "POST", body: "{}" }); await loadWithdrawals(); toast("Withdrawal rejected & refunded", "success"); }
-    if (action === "delete-method") { await api(`/api/admin/payment-methods/${id}`, { method: "DELETE" }); await loadPaymentMethods(); toast("Payment method deleted", "success"); }
-    if (action === "remove-admin") { await api(`/api/admin/admins/${id}`, { method: "DELETE" }); await loadAdmins(); toast("Admin removed", "success"); }
+    if (action === "approve-deposit") {
+      await api(`/api/admin/deposits/${id}/approve`, { method: "POST" });
+      if (actionsDiv) actionsDiv.replaceWith(makeStatusPill("approved", "You"));
+      await loadDeposits();
+      toast("Deposit approved ✅", "success");
+    }
+    if (action === "reject-deposit") {
+      await api(`/api/admin/deposits/${id}/reject`, { method: "POST", body: "{}" });
+      if (actionsDiv) actionsDiv.replaceWith(makeStatusPill("rejected", "You"));
+      await loadDeposits();
+      toast("Deposit rejected", "success");
+    }
+    if (action === "approve-withdrawal") {
+      await api(`/api/admin/withdrawals/${id}/approve`, { method: "POST" });
+      if (actionsDiv) actionsDiv.replaceWith(makeStatusPill("approved", "You"));
+      await loadWithdrawals();
+      toast("Withdrawal marked paid ✅", "success");
+    }
+    if (action === "reject-withdrawal") {
+      await api(`/api/admin/withdrawals/${id}/reject`, { method: "POST", body: "{}" });
+      if (actionsDiv) actionsDiv.replaceWith(makeStatusPill("rejected", "You"));
+      await loadWithdrawals();
+      toast("Withdrawal rejected & refunded", "success");
+    }
+    if (action === "delete-method")  { await api(`/api/admin/payment-methods/${id}`, { method: "DELETE" }); await loadPaymentMethods(); toast("Payment method deleted", "success"); }
+    if (action === "remove-admin")   { await api(`/api/admin/admins/${id}`, { method: "DELETE" }); await loadAdmins(); toast("Admin removed", "success"); }
     if (action === "edit-method") {
       const methods = document.getElementById("payment-methods-list")._methods || [];
       const m = methods.find((x) => x.id === id);
@@ -532,9 +578,19 @@ document.addEventListener("click", async (e) => {
       }
     }
   } catch (err) {
+    // Re-enable buttons on failure so the admin can retry
+    if (actionsDiv) actionsDiv.querySelectorAll("button").forEach((b) => { b.disabled = false; });
     toast(err.message, "error");
   }
 });
+
+/** Creates an inline status badge to replace the action buttons after a decision. */
+function makeStatusPill(status, adminName) {
+  const pill = document.createElement("div");
+  pill.className = `action-status ${status === "approved" ? "approved" : "rejected"}`;
+  pill.textContent = status === "approved" ? `✅ Approved by ${adminName}` : `❌ Rejected by ${adminName}`;
+  return pill;
+}
 
 async function main() {
   wireNav();

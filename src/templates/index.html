@@ -10,23 +10,25 @@
 <body>
 <div id="app-shell">
 
-  <!-- Always-on header: balances + actions. Hidden until identity/wallet load. -->
+  <!-- Always-on header: balances + profile/auto toggle. Hidden until identity/wallet load. -->
   <header id="top-bar" class="hidden">
     <div class="topbar-balances">
       <button id="balance-btn" class="balance-pill" title="Tap for transaction history" aria-label="Transaction History">
-        <span>Balance: <strong id="balance-real">0</strong> ETB</span>
+        <span class="balance-label">Balance</span>
+        <span><strong id="balance-real">0</strong> ETB</span>
       </button>
       <button id="balance-bonus-pill" class="balance-pill bonus hidden" title="Playable, not withdrawable">
-        <span>Bonus: <strong id="balance-bonus">0</strong> ETB</span>
+        <span class="balance-label">Bonus</span>
+        <span><strong id="balance-bonus">0</strong> ETB</span>
       </button>
     </div>
     <div class="topbar-actions">
-      <button id="profile-btn" class="icon-btn" title="Profile" aria-label="Profile">👤</button>
       <button id="auto-bingo-toggle" class="toggle-btn" title="Auto-claim BINGO the instant your card completes" aria-label="Auto-claim BINGO">
         <span class="toggle-dot"></span><span class="toggle-label">Auto</span>
       </button>
-      <button id="deposit-btn" class="pill-btn deposit">Deposit</button>
-      <button id="withdraw-btn" class="pill-btn withdraw">Withdraw</button>
+      <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
+        <span class="profile-icon-emoji">👤</span>
+      </button>
     </div>
   </header>
 
@@ -41,7 +43,7 @@
     <div id="lobby-view" class="view">
       <div class="lobby-header">
         <h2>🎟️ Pick Your Cartela</h2>
-        <p class="muted">Reserve any free number below - it's free until the round starts. You can optionally play up to 2 cartelas.</p>
+        <p class="muted">Reserve any free number below – it's free until the round starts. You can optionally play up to 2 cartelas.</p>
         <div id="countdown-banner" class="countdown-banner hidden">
           Round starts in <strong id="countdown-seconds">30</strong>s · <span id="players-joined-count">0</span> player(s) joined
         </div>
@@ -51,6 +53,35 @@
       <div id="my-cartelas-preview" class="my-cartelas-preview hidden"></div>
 
       <div id="cartela-grid" class="cartela-grid"></div>
+    </div>
+
+    <!-- Shown when a game is in progress and this user has no cartela -->
+    <div id="waiting-view" class="view">
+      <div class="waiting-screen">
+        <div class="waiting-icon">🎲</div>
+        <h2 class="waiting-title">Game in Progress</h2>
+        <p class="waiting-desc">A round is already underway. Hang tight — you can join the next one as soon as it ends.</p>
+
+        <div class="waiting-stats" id="waiting-stats">
+          <div class="waiting-stat">
+            <span class="waiting-stat-value" id="wait-numbers-called">—</span>
+            <span class="waiting-stat-label">Numbers Called</span>
+          </div>
+          <div class="waiting-stat">
+            <span class="waiting-stat-value" id="wait-prize-pool">— ETB</span>
+            <span class="waiting-stat-label">Prize Pool</span>
+          </div>
+          <div class="waiting-stat">
+            <span class="waiting-stat-value" id="wait-players">—</span>
+            <span class="waiting-stat-label">Players</span>
+          </div>
+        </div>
+
+        <div class="waiting-pulse">
+          <span class="waiting-pulse-dot"></span>
+          <span class="waiting-pulse-text">Live game running...</span>
+        </div>
+      </div>
     </div>
 
     <div id="game-view" class="view">
@@ -135,16 +166,32 @@
   <div id="profile-backdrop" class="drawer-backdrop hidden"></div>
   <aside id="profile-drawer" class="profile-drawer" role="complementary" aria-labelledby="profile-title">
     <div class="drawer-header">
-      <h3 id="profile-title">Profile</h3>
-      <button class="modal-close" id="profile-close-btn" aria-label="Close Profile">&times;</button>
+      <h3 id="profile-title">My Profile</h3>
+      <button class="drawer-close-btn" id="profile-close-btn" aria-label="Close Profile">&times;</button>
     </div>
-    <div class="profile-avatar">👤</div>
+
+    <div class="profile-avatar-wrap">
+      <div class="profile-avatar">👤</div>
+    </div>
+
     <div id="profile-fields" class="profile-fields"></div>
-    <button id="support-btn" class="secondary-btn">💬 Support</button>
+
+    <!-- Wallet actions moved into profile drawer -->
+    <div class="profile-actions">
+      <button id="profile-deposit-btn" class="profile-action-btn deposit-action">
+        <span class="action-icon">💳</span>
+        <span class="action-label">Deposit</span>
+      </button>
+      <button id="profile-withdraw-btn" class="profile-action-btn withdraw-action">
+        <span class="action-icon">🏧</span>
+        <span class="action-label">Withdraw</span>
+      </button>
+    </div>
+
+    <button id="support-btn" class="support-btn">💬 Contact Support</button>
   </aside>
 
-  <!-- Winner celebration overlay - shown to EVERY connected player the
-       instant a valid claim locks in the win, for the full 2s window. -->
+  <!-- Winner celebration overlay -->
   <div id="winner-overlay" class="winner-overlay hidden">
     <div class="winner-overlay-content">
       <div class="winner-confetti">🎉</div>

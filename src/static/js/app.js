@@ -317,11 +317,8 @@ async function loadSession() {
       showView("game-view");
       renderGameScreen();
     } else {
-      // Not part of this round - spectator-friendly waiting message.
-      showView("lobby-view");
-      document.getElementById("lobby-status").textContent = "A round is already in progress - the board will refresh when it ends.";
-      document.getElementById("cartela-grid").innerHTML = "";
-      document.getElementById("my-cartelas-preview").classList.add("hidden");
+      // Not part of this round - show a rich waiting screen with live game info.
+      showWaitingScreen(room);
     }
   } else {
     // finished / any other transient state - fall back to lobby view;
@@ -337,6 +334,23 @@ function renderGameScreen() {
   document.getElementById("prize-pool").textContent = state.room.prize_pool;
   renderCalledNumbers(state.room.called_numbers || []);
   renderMyCards();
+}
+
+/** Renders a rich, informative screen for users who joined while a game was already running. */
+function showWaitingScreen(room) {
+  showView("waiting-view");
+
+  const calledCount = (room.called_numbers || []).length;
+  const playerCount = new Set((room.players || []).map((p) => p.id)).size;
+  const prizePool   = room.prize_pool || 0;
+
+  const numEl    = document.getElementById("wait-numbers-called");
+  const prizeEl  = document.getElementById("wait-prize-pool");
+  const playerEl = document.getElementById("wait-players");
+
+  if (numEl)    numEl.textContent    = calledCount;
+  if (prizeEl)  prizeEl.textContent  = `${prizePool} ETB`;
+  if (playerEl) playerEl.textContent = playerCount;
 }
 
 function renderCalledNumbers(numbers) {
@@ -538,6 +552,7 @@ function showWinnerOverlay(msg) {
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
+  // Build compact winner card - CSS .winner-card wraps it for correct sizing
   cardEl.appendChild(buildCardElement({ grid: msg.card.grid, cartela_number: msg.card.cartela_number }, { compact: true }));
 
   document.getElementById("winner-overlay").classList.remove("hidden");
@@ -1057,11 +1072,21 @@ function openSupport() {
 // Wire up
 // ---------------------------------------------------------------------
 function wireEvents() {
-  document.getElementById("deposit-btn").addEventListener("click", openDepositModal);
-  document.getElementById("withdraw-btn").addEventListener("click", openWithdrawModal);
+  // Profile drawer: open/close
   document.getElementById("profile-btn").addEventListener("click", openProfileDrawer);
   document.getElementById("profile-close-btn").addEventListener("click", closeProfileDrawer);
   document.getElementById("profile-backdrop").addEventListener("click", closeProfileDrawer);
+
+  // Deposit & Withdraw are now inside the profile drawer
+  document.getElementById("profile-deposit-btn").addEventListener("click", () => {
+    closeProfileDrawer();
+    openDepositModal();
+  });
+  document.getElementById("profile-withdraw-btn").addEventListener("click", () => {
+    closeProfileDrawer();
+    openWithdrawModal();
+  });
+
   document.getElementById("support-btn").addEventListener("click", openSupport);
   document.getElementById("balance-btn").addEventListener("click", openHistoryModal);
   document.getElementById("deposit-submit-btn").addEventListener("click", submitDeposit);
