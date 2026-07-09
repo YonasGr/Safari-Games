@@ -350,12 +350,19 @@ function renderCalledNumbers(numbers) {
     setTimeout(() => current.classList.remove("pulse"), 200);
   }
   const history = document.getElementById("called-history");
-  history.innerHTML = numbers
+  history.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  numbers
     .slice()
     .reverse()
     .slice(0, 20)
-    .map((n) => `<span class="called-chip">${formatCall(n)}</span>`)
-    .join("");
+    .forEach((n) => {
+      const span = document.createElement("span");
+      span.className = "called-chip";
+      span.textContent = formatCall(n);
+      frag.appendChild(span);
+    });
+  history.appendChild(frag);
 }
 
 function renderMyCards() {
@@ -602,13 +609,23 @@ async function openDepositModal() {
     return;
   }
   const list = document.getElementById("deposit-methods");
-  list.innerHTML = state.paymentMethods
-    .filter((m) => m.supports_deposit)
-    .map((m) => `<button class="method-btn" data-key="${m.key}">${m.name}</button>`)
-    .join("") || `<p class="muted small">No payment methods are configured yet - please contact support.</p>`;
-  list.querySelectorAll(".method-btn").forEach((btn) =>
-    btn.addEventListener("click", () => selectDepositMethod(btn.dataset.key))
-  );
+  list.innerHTML = "";
+  const methods = state.paymentMethods.filter((m) => m.supports_deposit);
+  if (methods.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted small";
+    p.textContent = "No payment methods are configured yet - please contact support.";
+    list.appendChild(p);
+  } else {
+    methods.forEach((m) => {
+      const btn = document.createElement("button");
+      btn.className = "method-btn";
+      btn.dataset.key = m.key;
+      btn.textContent = m.name;
+      btn.addEventListener("click", () => selectDepositMethod(m.key));
+      list.appendChild(btn);
+    });
+  }
   document.getElementById("deposit-account-info").classList.add("hidden");
   document.getElementById("deposit-screenshot").value = "";
   document.getElementById("deposit-screenshot-preview").classList.add("hidden");
@@ -722,13 +739,23 @@ async function openWithdrawModal() {
     state.withdrawAccounts = {};
   }
   const list = document.getElementById("withdraw-methods");
-  list.innerHTML = state.paymentMethods
-    .filter((m) => m.supports_withdrawal)
-    .map((m) => `<button class="method-btn" data-key="${m.key}">${m.name}</button>`)
-    .join("") || `<p class="muted small">No withdrawal methods are configured yet - please contact support.</p>`;
-  list.querySelectorAll(".method-btn").forEach((btn) =>
-    btn.addEventListener("click", () => selectWithdrawMethod(btn.dataset.key))
-  );
+  list.innerHTML = "";
+  const methods = state.paymentMethods.filter((m) => m.supports_withdrawal);
+  if (methods.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted small";
+    p.textContent = "No withdrawal methods are configured yet - please contact support.";
+    list.appendChild(p);
+  } else {
+    methods.forEach((m) => {
+      const btn = document.createElement("button");
+      btn.className = "method-btn";
+      btn.dataset.key = m.key;
+      btn.textContent = m.name;
+      btn.addEventListener("click", () => selectWithdrawMethod(m.key));
+      list.appendChild(btn);
+    });
+  }
   document.getElementById("withdraw-address-step").classList.remove("hidden");
   document.getElementById("withdraw-form-step").classList.add("hidden");
   try {
@@ -795,15 +822,34 @@ async function submitWithdrawal() {
 async function openHistoryModal() {
   const res = await api(`/api/wallet/${state.playerId}/transactions`);
   const list = document.getElementById("history-list");
-  list.innerHTML = res.transactions
-    .map(
-      (t) => `<div class="history-row">
-        <span>${t.type.replace(/_/g, " ")}</span>
-        <span class="${t.amount >= 0 ? "positive" : "negative"}">${t.amount >= 0 ? "+" : ""}${t.amount} ETB</span>
-        <span class="muted small">${t.status}</span>
-      </div>`
-    )
-    .join("") || `<p class="muted">No transactions yet.</p>`;
+  list.innerHTML = "";
+  if (res.transactions.length === 0) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No transactions yet.";
+    list.appendChild(p);
+  } else {
+    const frag = document.createDocumentFragment();
+    res.transactions.forEach((t) => {
+      const row = document.createElement("div");
+      row.className = "history-row";
+
+      const type = document.createElement("span");
+      type.textContent = t.type.replace(/_/g, " ");
+
+      const amt = document.createElement("span");
+      amt.className = t.amount >= 0 ? "positive" : "negative";
+      amt.textContent = `${t.amount >= 0 ? "+" : ""}${t.amount} ETB`;
+
+      const status = document.createElement("span");
+      status.className = "muted small";
+      status.textContent = t.status;
+
+      row.append(type, amt, status);
+      frag.appendChild(row);
+    });
+    list.appendChild(frag);
+  }
   openModal("history-modal");
 }
 
@@ -848,9 +894,24 @@ async function populateProfileDrawer() {
     ["Bonus balance (playable only)", `${profile.bonus_balance} ETB`],
   ];
 
-  fields.innerHTML = rows
-    .map(([label, value]) => `<div class="profile-field"><span class="label">${label}</span><span class="value">${value}</span></div>`)
-    .join("");
+  fields.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  rows.forEach(([label, value]) => {
+    const div = document.createElement("div");
+    div.className = "profile-field";
+
+    const labelSpan = document.createElement("span");
+    labelSpan.className = "label";
+    labelSpan.textContent = label;
+
+    const valueSpan = document.createElement("span");
+    valueSpan.className = "value";
+    valueSpan.textContent = value;
+
+    div.append(labelSpan, valueSpan);
+    frag.appendChild(div);
+  });
+  fields.appendChild(frag);
 }
 
 function openSupport() {
