@@ -78,39 +78,117 @@ function wireTabs() {
 async function loadDeposits() {
   const { deposits } = await api("/api/admin/deposits/pending");
   const list = document.getElementById("deposits-list");
-  list.innerHTML = deposits.length
-    ? deposits
-        .map(
-          (d) => `<div class="admin-row" data-id="${d.id}">
-            <div class="info"><strong>${d.player_name}</strong><br>${d.amount} ETB via ${d.payment_method}<br><span class="muted">${new Date(d.created_at).toLocaleString()}</span>
-            ${d.screenshot_url ? `<br><a href="${d.screenshot_url}" target="_blank"><img src="${d.screenshot_url}" class="deposit-thumb" alt="Payment screenshot"></a>` : ""}</div>
-            <div class="actions">
-              <button class="btn-approve" data-action="approve-deposit" data-id="${d.id}">Approve</button>
-              <button class="btn-reject" data-action="reject-deposit" data-id="${d.id}">Reject</button>
-            </div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted">No pending deposits.</p>`;
+  list.innerHTML = "";
+  if (!deposits.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No pending deposits.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  deposits.forEach((d) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.dataset.id = d.id;
+
+    const info = document.createElement("div");
+    info.className = "info";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = d.player_name;
+    info.appendChild(nameStrong);
+    info.appendChild(document.createElement("br"));
+    info.appendChild(document.createTextNode(`${d.amount} ETB via ${d.payment_method}`));
+    info.appendChild(document.createElement("br"));
+    const dateSpan = document.createElement("span");
+    dateSpan.className = "muted";
+    dateSpan.textContent = new Date(d.created_at).toLocaleString();
+    info.appendChild(dateSpan);
+    if (d.screenshot_url) {
+      info.appendChild(document.createElement("br"));
+      const a = document.createElement("a");
+      a.href = d.screenshot_url;
+      a.target = "_blank";
+      const img = document.createElement("img");
+      img.src = d.screenshot_url;
+      img.className = "deposit-thumb";
+      img.alt = "Payment screenshot";
+      a.appendChild(img);
+      info.appendChild(a);
+    }
+    row.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const btnApprove = document.createElement("button");
+    btnApprove.className = "btn-approve";
+    btnApprove.dataset.action = "approve-deposit";
+    btnApprove.dataset.id = d.id;
+    btnApprove.textContent = "Approve";
+    const btnReject = document.createElement("button");
+    btnReject.className = "btn-reject";
+    btnReject.dataset.action = "reject-deposit";
+    btnReject.dataset.id = d.id;
+    btnReject.textContent = "Reject";
+    actions.append(btnApprove, btnReject);
+    row.appendChild(actions);
+
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
 }
 
 // --- Withdrawals ---
 async function loadWithdrawals() {
   const { withdrawals } = await api("/api/admin/withdrawals/pending");
   const list = document.getElementById("withdrawals-list");
-  list.innerHTML = withdrawals.length
-    ? withdrawals
-        .map(
-          (w) => `<div class="admin-row" data-id="${w.id}">
-            <div class="info"><strong>${w.legal_name}</strong> (${w.player_name})<br>${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address}<br><span class="muted">${new Date(w.created_at).toLocaleString()}</span></div>
-            <div class="actions">
-              <button class="btn-approve" data-action="approve-withdrawal" data-id="${w.id}">Mark Paid</button>
-              <button class="btn-reject" data-action="reject-withdrawal" data-id="${w.id}">Reject & Refund</button>
-            </div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted">No pending withdrawals.</p>`;
+  list.innerHTML = "";
+  if (!withdrawals.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No pending withdrawals.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  withdrawals.forEach((w) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.dataset.id = w.id;
+
+    const info = document.createElement("div");
+    info.className = "info";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = w.legal_name;
+    info.appendChild(nameStrong);
+    info.appendChild(document.createTextNode(` (${w.player_name})`));
+    info.appendChild(document.createElement("br"));
+    info.appendChild(document.createTextNode(`${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address}`));
+    info.appendChild(document.createElement("br"));
+    const dateSpan = document.createElement("span");
+    dateSpan.className = "muted";
+    dateSpan.textContent = new Date(w.created_at).toLocaleString();
+    info.appendChild(dateSpan);
+    row.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const btnApprove = document.createElement("button");
+    btnApprove.className = "btn-approve";
+    btnApprove.dataset.action = "approve-withdrawal";
+    btnApprove.dataset.id = w.id;
+    btnApprove.textContent = "Mark Paid";
+    const btnReject = document.createElement("button");
+    btnReject.className = "btn-reject";
+    btnReject.dataset.action = "reject-withdrawal";
+    btnReject.dataset.id = w.id;
+    btnReject.textContent = "Reject & Refund";
+    actions.append(btnApprove, btnReject);
+    row.appendChild(actions);
+
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
 }
 
 // --- Overview ---
@@ -128,9 +206,21 @@ async function loadOverviewStats() {
       ["Games played (recent)", s.games_played_recent],
       ["Paid out (recent)", `${s.total_paid_out_recent} ETB`],
     ];
-    box.innerHTML = stats
-      .map(([label, value]) => `<div class="stat-box"><div class="stat-value">${value}</div><div class="stat-label">${label}</div></div>`)
-      .join("");
+    box.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    stats.forEach(([label, value]) => {
+      const statBox = document.createElement("div");
+      statBox.className = "stat-box";
+      const valDiv = document.createElement("div");
+      valDiv.className = "stat-value";
+      valDiv.textContent = value;
+      const labDiv = document.createElement("div");
+      labDiv.className = "stat-label";
+      labDiv.textContent = label;
+      statBox.append(valDiv, labDiv);
+      frag.appendChild(statBox);
+    });
+    box.appendChild(frag);
   } catch (e) {
     toast("Failed to load overview stats", "error");
   }
@@ -141,27 +231,55 @@ async function loadGames() {
   try {
     const { games } = await api("/api/admin/games?limit=50");
     const list = document.getElementById("games-list");
-    list.innerHTML = games.length
-      ? games
-          .map((g) => {
-            const winners = g.winners.length
-              ? g.winners
-                  .map(
-                    (w) =>
-                      `<div class="winner-row">🏆 <strong>${w.player_name}</strong> - Cartela #${w.cartela_number} - ${w.payout} ETB</div>`
-                  )
-                  .join("")
-              : `<span class="muted small">No winner yet</span>`;
-            return `<div class="admin-row" data-id="${g.id}" style="flex-direction:column;align-items:stretch;">
-              <div class="info">
-                <strong>${g.state.toUpperCase()}</strong> · ${g.players_count} cartela(s) · ${g.called_numbers_count} numbers called · Pool: ${g.prize_pool} ETB
-                <br><span class="muted small">${new Date(g.created_at).toLocaleString()}</span>
-                ${winners}
-              </div>
-            </div>`;
-          })
-          .join("")
-      : `<p class="muted">No games yet.</p>`;
+    list.innerHTML = "";
+    if (!games.length) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "No games yet.";
+      list.appendChild(p);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    games.forEach((g) => {
+      const row = document.createElement("div");
+      row.className = "admin-row";
+      row.dataset.id = g.id;
+      row.style.flexDirection = "column";
+      row.style.alignItems = "stretch";
+
+      const info = document.createElement("div");
+      info.className = "info";
+      const stateStrong = document.createElement("strong");
+      stateStrong.textContent = g.state.toUpperCase();
+      info.appendChild(stateStrong);
+      info.appendChild(document.createTextNode(` · ${g.players_count} cartela(s) · ${g.called_numbers_count} numbers called · Pool: ${g.prize_pool} ETB`));
+      info.appendChild(document.createElement("br"));
+      const dateSpan = document.createElement("span");
+      dateSpan.className = "muted small";
+      dateSpan.textContent = new Date(g.created_at).toLocaleString();
+      info.appendChild(dateSpan);
+
+      if (g.winners.length) {
+        g.winners.forEach((w) => {
+          const winRow = document.createElement("div");
+          winRow.className = "winner-row";
+          winRow.textContent = "🏆 ";
+          const wName = document.createElement("strong");
+          wName.textContent = w.player_name;
+          winRow.appendChild(wName);
+          winRow.appendChild(document.createTextNode(` - Cartela #${w.cartela_number} - ${w.payout} ETB`));
+          info.appendChild(winRow);
+        });
+      } else {
+        const noWinner = document.createElement("span");
+        noWinner.className = "muted small";
+        noWinner.textContent = " No winner yet";
+        info.appendChild(noWinner);
+      }
+      row.appendChild(info);
+      frag.appendChild(row);
+    });
+    list.appendChild(frag);
   } catch (e) {
     toast("Failed to load games", "error");
   }
@@ -189,37 +307,81 @@ async function loadUsers() {
 
 function renderUsers(users) {
   const list = document.getElementById("users-list");
-  list.innerHTML = users.length
-    ? users
-        .map(
-          (u) => `<div class="admin-row" data-id="${u.id}">
-        <div class="info">
-          <strong>${u.display_name}</strong> (${u.telegram_id})<br>
-          ${u.phone_number || "No phone"} · ${u.registration_state}<br>
-          <span class="muted small">Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Bonus: ${u.bonus_balance} ETB · Lifetime deposited: ${u.lifetime_deposited} ETB</span>
-        </div>
-      </div>`
-        )
-        .join("")
-    : `<p class="muted">No registered users yet.</p>`;
+  list.innerHTML = "";
+  if (!users.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No registered users yet.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  users.forEach((u) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.dataset.id = u.id;
+
+    const info = document.createElement("div");
+    info.className = "info";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = u.display_name;
+    info.appendChild(nameStrong);
+    info.appendChild(document.createTextNode(` (${u.telegram_id})`));
+    info.appendChild(document.createElement("br"));
+    info.appendChild(document.createTextNode(`${u.phone_number || "No phone"} · ${u.registration_state}`));
+    info.appendChild(document.createElement("br"));
+    const statsSpan = document.createElement("span");
+    statsSpan.className = "muted small";
+    statsSpan.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Bonus: ${u.bonus_balance} ETB · Lifetime deposited: ${u.lifetime_deposited} ETB`;
+    info.appendChild(statsSpan);
+    row.appendChild(info);
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
 }
 
 // --- Payment methods ---
 async function loadPaymentMethods() {
   const { methods } = await api("/api/admin/payment-methods");
   const list = document.getElementById("payment-methods-list");
-  list.innerHTML = methods
-    .map(
-      (m) => `<div class="admin-row" data-id="${m.id}">
-        <div class="info"><strong>${m.name}</strong> (${m.key}) - ${m.account_info} / ${m.account_holder || "Yonas Girma"}<br>
-        <span class="muted">${m.active ? "Active" : "Inactive"} · deposit:${m.supports_deposit} · withdrawal:${m.supports_withdrawal}</span></div>
-        <div class="actions">
-          <button class="btn-approve" data-action="edit-method" data-id="${m.id}">Edit</button>
-          <button class="btn-delete" data-action="delete-method" data-id="${m.id}">Delete</button>
-        </div>
-      </div>`
-    )
-    .join("");
+  list.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  methods.forEach((m) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.dataset.id = m.id;
+
+    const info = document.createElement("div");
+    info.className = "info";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = m.name;
+    info.appendChild(nameStrong);
+    info.appendChild(document.createTextNode(` (${m.key}) - ${m.account_info} / ${m.account_holder || "Yonas Girma"}`));
+    info.appendChild(document.createElement("br"));
+    const statusSpan = document.createElement("span");
+    statusSpan.className = "muted";
+    statusSpan.textContent = `${m.active ? "Active" : "Inactive"} · deposit:${m.supports_deposit} · withdrawal:${m.supports_withdrawal}`;
+    info.appendChild(statusSpan);
+    row.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    const btnEdit = document.createElement("button");
+    btnEdit.className = "btn-approve";
+    btnEdit.dataset.action = "edit-method";
+    btnEdit.dataset.id = m.id;
+    btnEdit.textContent = "Edit";
+    const btnDelete = document.createElement("button");
+    btnDelete.className = "btn-delete";
+    btnDelete.dataset.action = "delete-method";
+    btnDelete.dataset.id = m.id;
+    btnDelete.textContent = "Delete";
+    actions.append(btnEdit, btnDelete);
+    row.appendChild(actions);
+
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
   list._methods = methods;
 }
 
@@ -253,14 +415,32 @@ document.getElementById("payment-method-form").addEventListener("submit", async 
 async function loadAdmins() {
   const { admins } = await api("/api/admin/admins");
   const list = document.getElementById("admins-list");
-  list.innerHTML = admins
-    .map(
-      (a) => `<div class="admin-row" data-id="${a.telegram_id}">
-        <div class="info">${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}</div>
-        <div class="actions">${a.is_super_admin ? "" : `<button class="btn-delete" data-action="remove-admin" data-id="${a.telegram_id}">Remove</button>`}</div>
-      </div>`
-    )
-    .join("");
+  list.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  admins.forEach((a) => {
+    const row = document.createElement("div");
+    row.className = "admin-row";
+    row.dataset.id = a.telegram_id;
+
+    const info = document.createElement("div");
+    info.className = "info";
+    info.textContent = `${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}`;
+    row.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    if (!a.is_super_admin) {
+      const btnRemove = document.createElement("button");
+      btnRemove.className = "btn-delete";
+      btnRemove.dataset.action = "remove-admin";
+      btnRemove.dataset.id = a.telegram_id;
+      btnRemove.textContent = "Remove";
+      actions.appendChild(btnRemove);
+    }
+    row.appendChild(actions);
+    frag.appendChild(row);
+  });
+  list.appendChild(frag);
 }
 
 document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
@@ -352,11 +532,24 @@ async function main() {
   if (state.inTelegram) {
     // Inside Telegram: identity is proven by the signed initData itself -
     // no manual ID entry, nothing to spoof.
-    document.getElementById("login-screen").innerHTML = `<h2>🔐 Signing in...</h2><p class="muted">Verifying your Telegram identity.</p>`;
+    const loginScreen = document.getElementById("login-screen");
+    loginScreen.innerHTML = "";
+    const h2 = document.createElement("h2");
+    h2.textContent = "🔐 Signing in...";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Verifying your Telegram identity.";
+    loginScreen.append(h2, p);
     try {
       await login();
     } catch (err) {
-      document.getElementById("login-screen").innerHTML = `<h2>🔐 Access Denied</h2><p class="error-text">${err.message}</p>`;
+      loginScreen.innerHTML = "";
+      const h2Err = document.createElement("h2");
+      h2Err.textContent = "🔐 Access Denied";
+      const pErr = document.createElement("p");
+      pErr.className = "error-text";
+      pErr.textContent = err.message;
+      loginScreen.append(h2Err, pErr);
     }
     return;
   }

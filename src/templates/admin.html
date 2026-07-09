@@ -66,14 +66,19 @@
       <h3>Add / Update a Method</h3>
       <form id="payment-method-form" class="admin-form">
         <input type="hidden" id="pm-id" />
-        <label>Key (e.g. telebirr, cbe)<input id="pm-key" required /></label>
-        <label>Display name<input id="pm-name" required /></label>
-        <label>Account number / handle<input id="pm-account" required /></label>
-        <label>Account holder name (optional)<input id="pm-holder" /></label>
-        <label>Instructions (optional)<textarea id="pm-instructions"></textarea></label>
-        <label class="checkbox"><input type="checkbox" id="pm-active" checked /> Active</label>
-        <label class="checkbox"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
-        <label class="checkbox"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
+        <label for="pm-key">Key (e.g. telebirr, cbe)</label>
+        <input id="pm-key" required />
+        <label for="pm-name">Display name</label>
+        <input id="pm-name" required />
+        <label for="pm-account">Account number / handle</label>
+        <input id="pm-account" required />
+        <label for="pm-holder">Account holder name (optional)</label>
+        <input id="pm-holder" />
+        <label for="pm-instructions">Instructions (optional)</label>
+        <textarea id="pm-instructions"></textarea>
+        <label class="checkbox" for="pm-active"><input type="checkbox" id="pm-active" checked /> Active</label>
+        <label class="checkbox" for="pm-deposit"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
+        <label class="checkbox" for="pm-withdrawal"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
         <button type="submit" class="primary-btn">Save Payment Method</button>
       </form>
     </section>
@@ -83,7 +88,8 @@
       <div id="admins-list" class="admin-list"></div>
       <h3>Add Admin</h3>
       <form id="add-admin-form" class="admin-form">
-        <label>Telegram numeric ID<input id="new-admin-id" required /></label>
+        <label for="new-admin-id">Telegram numeric ID</label>
+        <input id="new-admin-id" required />
         <button type="submit" class="primary-btn">Add Admin</button>
       </form>
     </section>
@@ -91,15 +97,24 @@
     <section id="tab-settings" class="tab-panel">
       <h2>System Settings</h2>
       <form id="settings-form" class="admin-form">
-        <label>Stake amount per round (ETB)<input type="number" id="s-stake" /></label>
-        <label>Registration bonus (ETB, bonus balance)<input type="number" id="s-bonus" /></label>
-        <label>Lobby countdown (seconds)<input type="number" id="s-countdown" /></label>
-        <label>Draw interval (seconds between each number called)<input type="number" id="s-draw-interval" /></label>
-        <label>Min deposit (ETB)<input type="number" id="s-min-dep" /></label>
-        <label>Max deposit (ETB)<input type="number" id="s-max-dep" /></label>
-        <label>Min withdrawal (ETB)<input type="number" id="s-min-wd" /></label>
-        <label>Max withdrawal (ETB)<input type="number" id="s-max-wd" /></label>
-        <label>Payout ratio (0-1, share of prize pool paid to winner)<input type="number" step="0.01" id="s-payout" /></label>
+        <label for="s-stake">Stake amount per round (ETB)</label>
+        <input type="number" id="s-stake" />
+        <label for="s-bonus">Registration bonus (ETB, bonus balance)</label>
+        <input type="number" id="s-bonus" />
+        <label for="s-countdown">Lobby countdown (seconds)</label>
+        <input type="number" id="s-countdown" />
+        <label for="s-draw-interval">Draw interval (seconds between each number called)</label>
+        <input type="number" id="s-draw-interval" />
+        <label for="s-min-dep">Min deposit (ETB)</label>
+        <input type="number" id="s-min-dep" />
+        <label for="s-max-dep">Max deposit (ETB)</label>
+        <input type="number" id="s-max-dep" />
+        <label for="s-min-wd">Min withdrawal (ETB)</label>
+        <input type="number" id="s-min-wd" />
+        <label for="s-max-wd">Max withdrawal (ETB)</label>
+        <input type="number" id="s-max-wd" />
+        <label for="s-payout">Payout ratio (0-1, share of prize pool paid to winner)</label>
+        <input type="number" step="0.01" id="s-payout" />
         <button type="submit" class="primary-btn">Save Settings</button>
       </form>
     </section>

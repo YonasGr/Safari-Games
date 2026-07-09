@@ -205,7 +205,9 @@ function buildCardElement(card, { compact = false, showRelease = false, interact
   if (compact) {
     const title = document.createElement("div");
     title.className = "preview-card-title";
-    title.innerHTML = `<span>Cartela #${card.cartela_number}</span>`;
+    const span = document.createElement("span");
+    span.textContent = `Cartela #${card.cartela_number}`;
+    title.appendChild(span);
     if (showRelease) {
       const btn = document.createElement("button");
       btn.className = "text-btn";
@@ -643,10 +645,27 @@ function selectDepositMethod(key) {
   const method = state.paymentMethods.find((m) => m.key === key);
   const box = document.getElementById("deposit-account-info");
   if (method) {
-    box.innerHTML = `<strong>${method.name}</strong><br>` +
-      `Name: ${method.account_holder || "Yonas Girma"}<br>` +
-      `P.number: <span class="copyable" data-copy="${method.account_info}" title="Tap to copy">${method.account_info} 📋</span>` +
-      (method.instructions ? `<br><span class="muted small">${method.instructions}</span>` : "");
+    box.innerHTML = "";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = method.name;
+    box.appendChild(nameStrong);
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode(`Name: ${method.account_holder || "Yonas Girma"}`));
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode("P.number: "));
+    const copySpan = document.createElement("span");
+    copySpan.className = "copyable";
+    copySpan.dataset.copy = method.account_info;
+    copySpan.title = "Tap to copy";
+    copySpan.textContent = `${method.account_info} 📋`;
+    box.appendChild(copySpan);
+    if (method.instructions) {
+      box.appendChild(document.createElement("br"));
+      const instrSpan = document.createElement("span");
+      instrSpan.className = "muted small";
+      instrSpan.textContent = method.instructions;
+      box.appendChild(instrSpan);
+    }
     box.classList.remove("hidden");
     wireCopyableElements(box);
   }
@@ -871,14 +890,22 @@ function closeProfileDrawer() {
 
 async function populateProfileDrawer() {
   const fields = document.getElementById("profile-fields");
-  fields.innerHTML = `<p class="muted small">Loading...</p>`;
+  fields.innerHTML = "";
+  const loadingMsg = document.createElement("p");
+  loadingMsg.className = "muted small";
+  loadingMsg.textContent = "Loading...";
+  fields.appendChild(loadingMsg);
 
   const tgUser = tg?.initDataUnsafe?.user;
   let profile = null;
   try {
     profile = await api(`/api/profile/${state.playerId}`);
   } catch (e) {
-    fields.innerHTML = `<p class="muted small">Couldn't load profile info.</p>`;
+    fields.innerHTML = "";
+    const errorMsg = document.createElement("p");
+    errorMsg.className = "muted small";
+    errorMsg.textContent = "Couldn't load profile info.";
+    fields.appendChild(errorMsg);
     return;
   }
 
@@ -969,13 +996,32 @@ async function main() {
 
 function showLoadError(e) {
   const view = document.getElementById("loading-view");
-  view.innerHTML = `
-    <p style="font-size:2.5rem;">⚠️</p>
-    <h3 style="margin-bottom: 0.5rem">Failed to load the game</h3>
-    <p class="muted small" style="max-width:320px;text-align:center;word-break:break-word;">${(e && e.message) || e}</p>
-    <button id="retry-btn" class="primary-btn" style="margin-top:1rem;max-width:200px;">Retry</button>
-  `;
-  document.getElementById("retry-btn").addEventListener("click", () => location.reload());
+  view.innerHTML = "";
+
+  const icon = document.createElement("p");
+  icon.style.fontSize = "2.5rem";
+  icon.textContent = "⚠️";
+
+  const title = document.createElement("h3");
+  title.style.marginBottom = "0.5rem";
+  title.textContent = "Failed to load the game";
+
+  const msg = document.createElement("p");
+  msg.className = "muted small";
+  msg.style.maxWidth = "320px";
+  msg.style.textAlign = "center";
+  msg.style.wordBreak = "break-word";
+  msg.textContent = (e && e.message) || e;
+
+  const btn = document.createElement("button");
+  btn.id = "retry-btn";
+  btn.className = "primary-btn";
+  btn.style.marginTop = "1rem";
+  btn.style.maxWidth = "200px";
+  btn.textContent = "Retry";
+  btn.addEventListener("click", () => location.reload());
+
+  view.append(icon, title, msg, btn);
 }
 
 main();
