@@ -203,14 +203,45 @@ jobs:
         if: always()
         run: rm -f firebase.json
 
+      - name: Show container state (diagnostics)
+        if: always()
+        run: |
+          echo "=== bingo-web-api ==="
+          az container show \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.API_CONTAINER_NAME }}" \
+            --query "{state:instanceView.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image, fqdn:ipAddress.fqdn}" \
+            -o table || true
+          echo ""
+          echo "=== bingo-bot ==="
+          az container show \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.BOT_CONTAINER_NAME }}" \
+            --query "{state:instanceView.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image}" \
+            -o table || true
+
       - name: Wait for API to come up and check health
         run: |
-          for i in $(seq 1 12); do
+          for i in $(seq 1 18); do
             if curl -sf "${{ env.PUBLIC_BASE_URL }}/health" > /dev/null; then
               echo "API is healthy."
               exit 0
             fi
-            echo "Waiting for API to respond... ($i/12)"
+            echo "Waiting for API to respond... ($i/18)"
             sleep 10
           done
-          echo "::warning::API did not respond to /health within 2 minutes - check the Azure Portal / container logs."
+
+          echo "::error::API did not respond to /health within 3 minutes - deploy considered FAILED."
+          echo ""
+          echo "=== Last container events (bingo-web-api) ==="
+          az container show \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.API_CONTAINER_NAME }}" \
+            --query "containers[0].instanceView.events" -o table || true
+          echo ""
+          echo "=== Recent logs (bingo-web-api) ==="
+          az container logs \
+            --resource-group "${{ env.RESOURCE_GROUP }}" \
+            --name "${{ env.API_CONTAINER_NAME }}" \
+            --tail 100 || true
+          exit 1
