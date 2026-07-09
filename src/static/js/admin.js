@@ -1,7 +1,7 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 
-const state = { telegramId: null, isSuperAdmin: false };
+const state = { telegramId: null, adminToken: null, isSuperAdmin: false, inTelegram: !!tg?.initData };
 
 function toast(msg, kind = "info") {
   const el = document.getElementById("admin-toast");
@@ -13,34 +13,52 @@ function toast(msg, kind = "info") {
 }
 
 async function api(path, options = {}) {
-  const res = await fetch(path, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      "X-Telegram-Id": state.telegramId || "",
-      ...(options.headers || {}),
-    },
-  });
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  // Preferred: Telegram's own signed initData - cryptographically proves
+  // who's calling, can't be spoofed by typing a different id. Only used
+  // when this panel was actually opened from within Telegram.
+  if (state.inTelegram && tg?.initData) {
+    headers["X-Telegram-Init-Data"] = tg.initData;
+  } else {
+    // Fallback for a plain desktop browser (no Telegram context to sign
+    // anything): a claimed Telegram ID is only honored server-side if
+    // paired with the correct admin token secret.
+    headers["X-Telegram-Id"] = state.telegramId || "";
+    headers["X-Admin-Token"] = state.adminToken || "";
+  }
+  const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Request failed");
   return data;
 }
 
-async function login(telegramId) {
-  state.telegramId = telegramId;
+async function login() {
   const me = await api("/api/admin/me");
-  if (!me.is_admin) throw new Error("This Telegram ID is not registered as an admin.");
+  if (!me.is_admin) throw new Error("Access denied - this identity is not registered as an admin.");
   state.isSuperAdmin = me.is_super_admin;
-  localStorage.setItem("ethio_bingo_admin_id", telegramId);
+  if (!state.inTelegram) {
+    localStorage.setItem("ethio_bingo_admin_id", state.telegramId);
+    localStorage.setItem("ethio_bingo_admin_token", state.adminToken);
+  }
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("admin-shell").classList.remove("hidden");
   document.getElementById("role-badge").textContent = state.isSuperAdmin ? "Super Admin" : "Admin";
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
-  await Promise.all([loadDeposits(), loadWithdrawals(), loadPaymentMethods(), state.isSuperAdmin && loadAdmins(), state.isSuperAdmin && loadSettings()]);
+  await Promise.all([
+    loadOverviewStats(),
+    loadDeposits(),
+    loadWithdrawals(),
+    loadPaymentMethods(),
+    loadUsers(),
+    loadGames(),
+    state.isSuperAdmin && loadAdmins(),
+    state.isSuperAdmin && loadSettings(),
+  ]);
 }
 
 function logout() {
   localStorage.removeItem("ethio_bingo_admin_id");
+  localStorage.removeItem("ethio_bingo_admin_token");
   location.reload();
 }
 
@@ -93,6 +111,97 @@ async function loadWithdrawals() {
         )
         .join("")
     : `<p class="muted">No pending withdrawals.</p>`;
+}
+
+// --- Overview ---
+async function loadOverviewStats() {
+  try {
+    const s = await api("/api/admin/report");
+    const box = document.getElementById("overview-stats");
+    const stats = [
+      ["Room state", s.room_state],
+      ["Players in round", s.players_in_round],
+      ["Prize pool", `${s.prize_pool} ETB`],
+      ["Pending deposits", s.pending_deposits],
+      ["Pending withdrawals", s.pending_withdrawals],
+      ["Registered users", s.registered_users],
+      ["Games played (recent)", s.games_played_recent],
+      ["Paid out (recent)", `${s.total_paid_out_recent} ETB`],
+    ];
+    box.innerHTML = stats
+      .map(([label, value]) => `<div class="stat-box"><div class="stat-value">${value}</div><div class="stat-label">${label}</div></div>`)
+      .join("");
+  } catch (e) {
+    toast("Failed to load overview stats", "error");
+  }
+}
+
+// --- Games ---
+async function loadGames() {
+  try {
+    const { games } = await api("/api/admin/games?limit=50");
+    const list = document.getElementById("games-list");
+    list.innerHTML = games.length
+      ? games
+          .map((g) => {
+            const winners = g.winners.length
+              ? g.winners
+                  .map(
+                    (w) =>
+                      `<div class="winner-row">🏆 <strong>${w.player_name}</strong> - Cartela #${w.cartela_number} - ${w.payout} ETB</div>`
+                  )
+                  .join("")
+              : `<span class="muted small">No winner yet</span>`;
+            return `<div class="admin-row" data-id="${g.id}" style="flex-direction:column;align-items:stretch;">
+              <div class="info">
+                <strong>${g.state.toUpperCase()}</strong> · ${g.players_count} cartela(s) · ${g.called_numbers_count} numbers called · Pool: ${g.prize_pool} ETB
+                <br><span class="muted small">${new Date(g.created_at).toLocaleString()}</span>
+                ${winners}
+              </div>
+            </div>`;
+          })
+          .join("")
+      : `<p class="muted">No games yet.</p>`;
+  } catch (e) {
+    toast("Failed to load games", "error");
+  }
+}
+
+// --- Users ---
+let _allUsers = [];
+async function loadUsers() {
+  try {
+    const { users } = await api("/api/admin/users?limit=200");
+    _allUsers = users;
+    renderUsers(users);
+    const search = document.getElementById("users-search");
+    search.oninput = () => {
+      const q = search.value.trim().toLowerCase();
+      const filtered = q
+        ? _allUsers.filter((u) => (u.display_name || "").toLowerCase().includes(q) || u.telegram_id.includes(q))
+        : _allUsers;
+      renderUsers(filtered);
+    };
+  } catch (e) {
+    toast("Failed to load users", "error");
+  }
+}
+
+function renderUsers(users) {
+  const list = document.getElementById("users-list");
+  list.innerHTML = users.length
+    ? users
+        .map(
+          (u) => `<div class="admin-row" data-id="${u.id}">
+        <div class="info">
+          <strong>${u.display_name}</strong> (${u.telegram_id})<br>
+          ${u.phone_number || "No phone"} · ${u.registration_state}<br>
+          <span class="muted small">Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Bonus: ${u.bonus_balance} ETB · Lifetime deposited: ${u.lifetime_deposited} ETB</span>
+        </div>
+      </div>`
+        )
+        .join("")
+    : `<p class="muted">No registered users yet.</p>`;
 }
 
 // --- Payment methods ---
@@ -239,25 +348,49 @@ document.addEventListener("click", async (e) => {
 
 async function main() {
   wireTabs();
-  const tgUser = tg?.initDataUnsafe?.user;
-  const savedId = localStorage.getItem("ethio_bingo_admin_id");
-  const prefill = (tgUser && String(tgUser.id)) || savedId || "";
-  document.getElementById("login-telegram-id").value = prefill;
+
+  if (state.inTelegram) {
+    // Inside Telegram: identity is proven by the signed initData itself -
+    // no manual ID entry, nothing to spoof.
+    document.getElementById("login-screen").innerHTML = `<h2>🔐 Signing in...</h2><p class="muted">Verifying your Telegram identity.</p>`;
+    try {
+      await login();
+    } catch (err) {
+      document.getElementById("login-screen").innerHTML = `<h2>🔐 Access Denied</h2><p class="error-text">${err.message}</p>`;
+    }
+    return;
+  }
+
+  // Plain browser (no Telegram context): requires both a claimed
+  // Telegram ID and the admin token secret - disabled entirely unless
+  // ADMIN_PANEL_ACCESS_TOKEN is configured server-side.
+  const savedId = localStorage.getItem("ethio_bingo_admin_id") || "";
+  const savedToken = localStorage.getItem("ethio_bingo_admin_token") || "";
+  document.getElementById("login-telegram-id").value = savedId;
+  document.getElementById("login-admin-token").value = savedToken;
 
   document.getElementById("login-btn").addEventListener("click", async () => {
     const id = document.getElementById("login-telegram-id").value.trim();
-    if (!id) return;
+    const token = document.getElementById("login-admin-token").value.trim();
+    if (!id || !token) {
+      document.getElementById("login-error").textContent = "Both Telegram ID and admin token are required outside Telegram.";
+      return;
+    }
+    state.telegramId = id;
+    state.adminToken = token;
     try {
-      await login(id);
+      await login();
     } catch (err) {
       document.getElementById("login-error").textContent = err.message;
     }
   });
   document.getElementById("logout-btn").addEventListener("click", logout);
 
-  if (prefill) {
+  if (savedId && savedToken) {
+    state.telegramId = savedId;
+    state.adminToken = savedToken;
     try {
-      await login(prefill);
+      await login();
     } catch (err) {
       document.getElementById("login-error").textContent = err.message;
     }

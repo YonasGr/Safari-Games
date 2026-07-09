@@ -14,13 +14,14 @@ starts - a single player online is enough, exactly like a physical hall
 with one number-caller and any number of cards in play.
 """
 import asyncio
+import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Dict, Set
 
-from fastapi import Body, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -28,6 +29,7 @@ from fastapi.templating import Jinja2Templates
 
 from src.core.config import settings
 from src.core.firebase import init_firebase
+from src.core.telegram_auth import extract_telegram_id
 from src.repositories import PlayerRepository
 from src.services import (
     CartelaTakenError,
@@ -113,16 +115,73 @@ def get_admin_service() -> AdminService:
     return _admin_service
 
 
-async def require_admin(x_telegram_id: str | None) -> str:
-    if not x_telegram_id or not await get_admin_service().is_admin(x_telegram_id):
+async def _resolve_telegram_id(
+    x_telegram_init_data: str | None,
+    x_admin_token: str | None,
+    x_telegram_id: str | None,
+) -> str | None:
+    """The ONLY function that turns request headers into a trusted
+    Telegram id. Preferred path: verify the signed `initData` Telegram's
+    own WebView provides (cryptographically unspoofable). Fallback path
+    (desktop browser, no Telegram context): a claimed X-Telegram-Id is
+    only honored if it's paired with the correct X-Admin-Token secret -
+    without that secret configured server-side, the fallback is disabled
+    entirely and only real Telegram sessions can authenticate."""
+    if x_telegram_init_data:
+        verified_id = extract_telegram_id(x_telegram_init_data)
+        # If initData was provided but doesn't verify, it's either
+        # tampered with or stale - explicitly deny rather than silently
+        # falling through to the weaker fallback path.
+        return verified_id
+
+    if settings.admin_panel_access_token and x_admin_token and x_telegram_id:
+        if hmac.compare_digest(x_admin_token, settings.admin_panel_access_token):
+            return x_telegram_id
+
+    return None
+
+
+async def require_admin_dep(
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
+) -> str:
+    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
+    if not telegram_id or not await get_admin_service().is_admin(telegram_id):
         raise HTTPException(status_code=403, detail="Admin access required")
-    return x_telegram_id
+    return telegram_id
 
 
-async def require_super_admin(x_telegram_id: str | None) -> str:
-    if not x_telegram_id or not await get_admin_service().is_super_admin(x_telegram_id):
+async def require_super_admin_dep(
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
+) -> str:
+    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
+    if not telegram_id or not await get_admin_service().is_super_admin(telegram_id):
         raise HTTPException(status_code=403, detail="Super admin access required")
-    return x_telegram_id
+    return telegram_id
+
+
+async def _require_player_identity(
+    player_id: str,
+    x_telegram_init_data: str | None,
+) -> None:
+    """Player-scoped endpoints must confirm the caller actually IS the
+    Telegram user behind `player_id`, not just someone who guessed/knows
+    the id (player ids are deterministic - `tg_<telegram_id>` - so they
+    are guessable, not secret). Web-only sessions (`web_<uuid>`, no
+    Telegram identity behind them at all) have no signature to check
+    against and keep the prior trust model; every `tg_`-prefixed id now
+    requires a matching, cryptographically-verified initData."""
+    if not player_id.startswith("tg_"):
+        return
+    verified_id = extract_telegram_id(x_telegram_init_data)
+    if not verified_id or f"tg_{verified_id}" != player_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Identity verification failed - please reopen the app from Telegram.",
+        )
 
 
 @asynccontextmanager
@@ -328,7 +387,12 @@ async def get_session_by_id(room_id: str):
 
 
 @app.get("/api/session/{room_id}/my-card")
-async def get_my_card(room_id: str, player_id: str):
+async def get_my_card(
+    room_id: str,
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     cards = await get_room_service().cards.list_by_room_and_owner(room_id, player_id)
     if not cards:
         return {"card": None}
@@ -337,10 +401,15 @@ async def get_my_card(room_id: str, player_id: str):
 
 
 @app.get("/api/session/{room_id}/my-cards")
-async def get_my_cards(room_id: str, player_id: str):
+async def get_my_cards(
+    room_id: str,
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Returns ALL cartelas this player holds in the round (up to
     `cards_per_player`, currently 2) - players may optionally play two
     cartelas at once."""
+    await _require_player_identity(player_id, x_telegram_init_data)
     cards = await get_room_service().cards.list_by_room_and_owner(room_id, player_id)
     return {
         "cards": [
@@ -351,7 +420,11 @@ async def get_my_cards(room_id: str, player_id: str):
 
 
 @app.post("/api/session/{room_id}/select-cartela")
-async def select_cartela(room_id: str, payload: dict = Body(...)):
+async def select_cartela(
+    room_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Body: {player_id, cartela_number}. Just reserves the cartela and
     generates the player's card - nothing is charged until the round
     actually starts (see lobby_countdown_task)."""
@@ -359,6 +432,7 @@ async def select_cartela(room_id: str, payload: dict = Body(...)):
     cartela_number = payload.get("cartela_number")
     if not player_id or cartela_number is None:
         raise HTTPException(status_code=400, detail="player_id and cartela_number are required")
+    await _require_player_identity(player_id, x_telegram_init_data)
 
     try:
         cartela_number = int(cartela_number)
@@ -400,7 +474,11 @@ async def select_cartela(room_id: str, payload: dict = Body(...)):
 
 
 @app.post("/api/session/{room_id}/release-cartela")
-async def release_cartela(room_id: str, payload: dict = Body(...)):
+async def release_cartela(
+    room_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Body: {player_id, card_id?}. Lets a player change their mind before
     the round starts - free to do since nothing was charged yet. If
     card_id is omitted, releases every cartela the player holds."""
@@ -408,6 +486,7 @@ async def release_cartela(room_id: str, payload: dict = Body(...)):
     card_id = payload.get("card_id")
     if not player_id:
         raise HTTPException(status_code=400, detail="player_id is required")
+    await _require_player_identity(player_id, x_telegram_init_data)
     try:
         room = await get_room_service().release_cartela(room_id, player_id, card_id=card_id)
     except RoomNotFoundError:
@@ -420,7 +499,11 @@ async def release_cartela(room_id: str, payload: dict = Body(...)):
 
 
 @app.post("/api/session/{room_id}/claim")
-async def claim_bingo(room_id: str, payload: dict = Body(...)):
+async def claim_bingo(
+    room_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Submit a bingo claim. Body: {player_id, card_id}
 
     Winner flow: the instant a claim is valid AND wins the settlement race
@@ -433,6 +516,7 @@ async def claim_bingo(room_id: str, payload: dict = Body(...)):
     card_id = payload.get("card_id")
     if not player_id or not card_id:
         raise HTTPException(status_code=400, detail="player_id and card_id are required")
+    await _require_player_identity(player_id, x_telegram_init_data)
 
     try:
         outcome = await get_room_service().attempt_claim(room_id, player_id, card_id)
@@ -480,7 +564,11 @@ async def claim_bingo(room_id: str, payload: dict = Body(...)):
 # ---------------------------------------------------------------------------
 
 @app.get("/api/wallet/{player_id}")
-async def get_wallet(player_id: str):
+async def get_wallet(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     wallet = await get_wallet_service().get_or_create_wallet(player_id)
     return {
         "player_id": player_id,
@@ -513,6 +601,8 @@ async def list_payment_methods():
 
 @app.get("/api/wallet/{player_id}/limits")
 async def get_wallet_limits(player_id: str):
+    # No player-specific data returned here (just the current global
+    # config), so this one is intentionally left unauthenticated.
     s = await get_admin_service().get_settings()
     return {
         "min_deposit": s.min_deposit,
@@ -524,11 +614,16 @@ async def get_wallet_limits(player_id: str):
 
 
 @app.post("/api/wallet/{player_id}/deposit")
-async def request_deposit(player_id: str, payload: dict = Body(...)):
+async def request_deposit(
+    player_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Body: {amount, payment_method, screenshot_base64?}. Player says they
     already sent the money; an admin approves it after checking their own
     account. `screenshot_base64` is an optional data URL
     (e.g. "data:image/jpeg;base64,...") of the payment confirmation."""
+    await _require_player_identity(player_id, x_telegram_init_data)
     amount = payload.get("amount")
     payment_method = payload.get("payment_method")
     screenshot_base64 = payload.get("screenshot_base64")
@@ -557,15 +652,24 @@ async def request_deposit(player_id: str, payload: dict = Body(...)):
 
 
 @app.get("/api/wallet/{player_id}/withdrawal-accounts")
-async def get_withdrawal_accounts(player_id: str):
+async def get_withdrawal_accounts(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     player = await PlayerRepository().get_by_id(player_id)
     return {"accounts": player.withdrawal_accounts if player else {}}
 
 
 @app.post("/api/wallet/{player_id}/withdrawal-accounts")
-async def set_withdrawal_account(player_id: str, payload: dict = Body(...)):
+async def set_withdrawal_account(
+    player_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Body: {method_key, address}. Players must set this once per method
     before they can withdraw through it."""
+    await _require_player_identity(player_id, x_telegram_init_data)
     method_key = payload.get("method_key")
     address = payload.get("address")
     if not method_key or not address:
@@ -579,9 +683,14 @@ async def set_withdrawal_account(player_id: str, payload: dict = Body(...)):
 
 
 @app.post("/api/wallet/{player_id}/withdraw")
-async def request_withdrawal(player_id: str, payload: dict = Body(...)):
+async def request_withdrawal(
+    player_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Body: {amount, payment_method, legal_name}. Uses the withdrawal
     address already saved for that method."""
+    await _require_player_identity(player_id, x_telegram_init_data)
     amount = payload.get("amount")
     payment_method = payload.get("payment_method")
     legal_name = payload.get("legal_name")
@@ -610,7 +719,12 @@ async def request_withdrawal(player_id: str, payload: dict = Body(...)):
 
 
 @app.get("/api/wallet/{player_id}/transactions")
-async def get_transactions(player_id: str, limit: int = 20):
+async def get_transactions(
+    player_id: str,
+    limit: int = 20,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     txns = await get_wallet_service().transaction_repo.list_by_player(player_id, limit)
     return {
         "transactions": [
@@ -633,7 +747,12 @@ async def get_transactions(player_id: str, limit: int = 20):
 # ---------------------------------------------------------------------------
 
 @app.post("/api/player/{player_id}/auto-bingo")
-async def set_auto_bingo(player_id: str, payload: dict = Body(...)):
+async def set_auto_bingo(
+    player_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     enabled = bool(payload.get("enabled"))
     player_repo = PlayerRepository()
     player = await player_repo.get_by_id(player_id)
@@ -646,7 +765,11 @@ async def set_auto_bingo(player_id: str, payload: dict = Body(...)):
 
 
 @app.get("/api/player/{player_id}")
-async def get_player_prefs(player_id: str):
+async def get_player_prefs(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
     player = await PlayerRepository().get_by_id(player_id)
     if not player:
         return {"auto_bingo_enabled": False, "display_name": None, "registered": False}
@@ -658,12 +781,16 @@ async def get_player_prefs(player_id: str):
 
 
 @app.get("/api/profile/{player_id}")
-async def get_profile(player_id: str):
+async def get_profile(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Everything the profile drawer needs in one call: identity fields
     the backend actually knows (phone, registration status) plus the full
     wallet breakdown (deposited vs. won vs. bonus). Telegram-specific
     fields like username are read client-side from the Mini App's own
     initData instead of round-tripping them here."""
+    await _require_player_identity(player_id, x_telegram_init_data)
     player = await PlayerRepository().get_by_id(player_id)
     wallet = await get_wallet_service().get_or_create_wallet(player_id)
     return {
@@ -681,27 +808,31 @@ async def get_profile(player_id: str):
 
 
 # ---------------------------------------------------------------------------
-# Admin endpoints - gated by X-Telegram-Id header via AdminService
+# Admin endpoints - gated by verified Telegram identity (see
+# require_admin_dep / require_super_admin_dep above)
 # ---------------------------------------------------------------------------
 
 @app.get("/api/admin/me")
-async def admin_me(x_telegram_id: str | None = Header(default=None)):
+async def admin_me(
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
+    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
+):
+    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
     admin_service = get_admin_service()
-    is_admin = bool(x_telegram_id) and await admin_service.is_admin(x_telegram_id)
-    is_super = bool(x_telegram_id) and await admin_service.is_super_admin(x_telegram_id)
+    is_admin = bool(telegram_id) and await admin_service.is_admin(telegram_id)
+    is_super = bool(telegram_id) and await admin_service.is_super_admin(telegram_id)
     return {"is_admin": is_admin, "is_super_admin": is_super}
 
 
 @app.get("/api/admin/admins")
-async def admin_list_admins(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_list_admins(admin_id: str = Depends(require_admin_dep)):
     admins = await get_admin_service().list_admins()
     return {"admins": [{"telegram_id": a.telegram_id, "is_super_admin": a.is_super_admin, "added_by": a.added_by} for a in admins]}
 
 
 @app.post("/api/admin/admins")
-async def admin_add_admin(payload: dict = Body(...), x_telegram_id: str | None = Header(default=None)):
-    requester = await require_super_admin(x_telegram_id)
+async def admin_add_admin(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
     new_id = payload.get("telegram_id")
     if not new_id:
         raise HTTPException(status_code=400, detail="telegram_id is required")
@@ -713,8 +844,7 @@ async def admin_add_admin(payload: dict = Body(...), x_telegram_id: str | None =
 
 
 @app.delete("/api/admin/admins/{telegram_id}")
-async def admin_remove_admin(telegram_id: str, x_telegram_id: str | None = Header(default=None)):
-    requester = await require_super_admin(x_telegram_id)
+async def admin_remove_admin(telegram_id: str, requester: str = Depends(require_super_admin_dep)):
     try:
         await get_admin_service().remove_admin(requester, telegram_id)
     except NotSuperAdminError as e:
@@ -723,8 +853,7 @@ async def admin_remove_admin(telegram_id: str, x_telegram_id: str | None = Heade
 
 
 @app.get("/api/admin/payment-methods")
-async def admin_list_payment_methods(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_list_payment_methods(admin_id: str = Depends(require_admin_dep)):
     methods = await get_admin_service().list_payment_methods()
     return {
         "methods": [
@@ -746,8 +875,7 @@ async def admin_list_payment_methods(x_telegram_id: str | None = Header(default=
 
 
 @app.post("/api/admin/payment-methods")
-async def admin_upsert_payment_method(payload: dict = Body(...), x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_upsert_payment_method(payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
     method = await get_admin_service().upsert_payment_method(
         key=payload.get("key"),
         name=payload.get("name"),
@@ -764,22 +892,19 @@ async def admin_upsert_payment_method(payload: dict = Body(...), x_telegram_id: 
 
 
 @app.delete("/api/admin/payment-methods/{method_id}")
-async def admin_delete_payment_method(method_id: str, x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_delete_payment_method(method_id: str, admin_id: str = Depends(require_admin_dep)):
     await get_admin_service().delete_payment_method(method_id)
     return {"message": "Payment method deleted"}
 
 
 @app.get("/api/admin/settings")
-async def admin_get_settings(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_get_settings(admin_id: str = Depends(require_admin_dep)):
     s = await get_admin_service().get_settings()
     return s.model_dump()
 
 
 @app.put("/api/admin/settings")
-async def admin_update_settings(payload: dict = Body(...), x_telegram_id: str | None = Header(default=None)):
-    requester = await require_super_admin(x_telegram_id)
+async def admin_update_settings(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
     try:
         s = await get_admin_service().update_settings(requester, payload)
     except NotSuperAdminError as e:
@@ -788,8 +913,7 @@ async def admin_update_settings(payload: dict = Body(...), x_telegram_id: str | 
 
 
 @app.get("/api/admin/deposits/pending")
-async def admin_pending_deposits(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_pending_deposits(admin_id: str = Depends(require_admin_dep)):
     txns = await get_wallet_service().list_pending_topups()
     player_repo = PlayerRepository()
     out = []
@@ -804,8 +928,7 @@ async def admin_pending_deposits(x_telegram_id: str | None = Header(default=None
 
 
 @app.post("/api/admin/deposits/{transaction_id}/approve")
-async def admin_approve_deposit(transaction_id: str, x_telegram_id: str | None = Header(default=None)):
-    admin_id = await require_admin(x_telegram_id)
+async def admin_approve_deposit(transaction_id: str, admin_id: str = Depends(require_admin_dep)):
     try:
         txn = await get_wallet_service().approve_topup(transaction_id, admin_id)
     except TransactionNotFoundError:
@@ -814,8 +937,7 @@ async def admin_approve_deposit(transaction_id: str, x_telegram_id: str | None =
 
 
 @app.post("/api/admin/deposits/{transaction_id}/reject")
-async def admin_reject_deposit(transaction_id: str, payload: dict = Body(default={}), x_telegram_id: str | None = Header(default=None)):
-    admin_id = await require_admin(x_telegram_id)
+async def admin_reject_deposit(transaction_id: str, payload: dict = Body(default={}), admin_id: str = Depends(require_admin_dep)):
     try:
         txn = await get_wallet_service().reject_topup(transaction_id, admin_id, payload.get("note", ""))
     except TransactionNotFoundError:
@@ -824,8 +946,7 @@ async def admin_reject_deposit(transaction_id: str, payload: dict = Body(default
 
 
 @app.get("/api/admin/withdrawals/pending")
-async def admin_pending_withdrawals(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_pending_withdrawals(admin_id: str = Depends(require_admin_dep)):
     txns = await get_wallet_service().list_pending_withdrawals()
     player_repo = PlayerRepository()
     out = []
@@ -840,8 +961,7 @@ async def admin_pending_withdrawals(x_telegram_id: str | None = Header(default=N
 
 
 @app.post("/api/admin/withdrawals/{transaction_id}/approve")
-async def admin_approve_withdrawal(transaction_id: str, x_telegram_id: str | None = Header(default=None)):
-    admin_id = await require_admin(x_telegram_id)
+async def admin_approve_withdrawal(transaction_id: str, admin_id: str = Depends(require_admin_dep)):
     try:
         txn = await get_wallet_service().approve_withdrawal(transaction_id, admin_id)
     except TransactionNotFoundError:
@@ -850,8 +970,7 @@ async def admin_approve_withdrawal(transaction_id: str, x_telegram_id: str | Non
 
 
 @app.post("/api/admin/withdrawals/{transaction_id}/reject")
-async def admin_reject_withdrawal(transaction_id: str, payload: dict = Body(default={}), x_telegram_id: str | None = Header(default=None)):
-    admin_id = await require_admin(x_telegram_id)
+async def admin_reject_withdrawal(transaction_id: str, payload: dict = Body(default={}), admin_id: str = Depends(require_admin_dep)):
     try:
         txn = await get_wallet_service().reject_withdrawal(transaction_id, admin_id, payload.get("note", ""))
     except TransactionNotFoundError:
@@ -859,12 +978,69 @@ async def admin_reject_withdrawal(transaction_id: str, payload: dict = Body(defa
     return {"status": txn.status}
 
 
+@app.get("/api/admin/users")
+async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_admin_dep)):
+    """Registered users with their wallet breakdown - for the admin
+    panel's Users tab. Ordered most-recently-registered first."""
+    players = await PlayerRepository().list_all(limit=limit)
+    wallet_service = get_wallet_service()
+    out = []
+    for p in players:
+        wallet = await wallet_service.get_or_create_wallet(p.id)
+        out.append({
+            "id": p.id,
+            "telegram_id": p.telegram_id,
+            "display_name": p.display_name,
+            "phone_number": p.phone_number,
+            "registration_state": p.registration_state,
+            "balance": wallet.balance,
+            "won_balance": wallet.won_balance,
+            "bonus_balance": wallet.bonus_balance,
+            "lifetime_deposited": wallet.lifetime_deposited,
+            "created_at": p.created_at.isoformat(),
+        })
+    return {"users": out, "total_shown": len(out)}
+
+
+@app.get("/api/admin/games")
+async def admin_list_games(limit: int = 50, admin_id: str = Depends(require_admin_dep)):
+    """Recent rounds (finished and in-progress) with full winner detail -
+    who won, which cartela, how much - for the admin panel's Games tab."""
+    rooms = await get_room_service().rooms.list_recent(limit=limit)
+    player_repo = PlayerRepository()
+    out = []
+    for room in rooms:
+        winners_detail = []
+        for w in room.winners:
+            wp = await player_repo.get_by_id(w.get("player_id"))
+            winners_detail.append({
+                "player_id": w.get("player_id"),
+                "player_name": wp.display_name if wp else w.get("player_id"),
+                "cartela_number": w.get("cartela_number"),
+                "payout": w.get("payout"),
+                "timestamp": w.get("timestamp"),
+            })
+        out.append({
+            "id": room.id,
+            "state": room.state,
+            "stake_amount": room.stake_amount,
+            "prize_pool": room.prize_pool,
+            "players_count": len(room.taken_cartelas),
+            "called_numbers_count": len(room.called_numbers),
+            "winners": winners_detail,
+            "created_at": room.created_at.isoformat(),
+        })
+    return {"games": out, "total_shown": len(out)}
+
+
 @app.get("/api/admin/report")
-async def admin_report(x_telegram_id: str | None = Header(default=None)):
-    await require_admin(x_telegram_id)
+async def admin_report(admin_id: str = Depends(require_admin_dep)):
     room = await get_room_service().get_or_create_waiting_session()
     pending_deposits = await get_wallet_service().list_pending_topups()
     pending_withdrawals = await get_wallet_service().list_pending_withdrawals()
+    recent_games = await get_room_service().rooms.list_recent(limit=200)
+    finished_games = [r for r in recent_games if r.state == "finished"]
+    total_paid_out = sum(w.get("payout", 0) for r in finished_games for w in r.winners)
     return {
         "room_state": room.state,
         "players_in_round": len(room.taken_cartelas),
@@ -872,6 +1048,9 @@ async def admin_report(x_telegram_id: str | None = Header(default=None)):
         "called_numbers": len(room.called_numbers),
         "pending_deposits": len(pending_deposits),
         "pending_withdrawals": len(pending_withdrawals),
+        "registered_users": await PlayerRepository().count(),
+        "games_played_recent": len(finished_games),
+        "total_paid_out_recent": total_paid_out,
     }
 
 

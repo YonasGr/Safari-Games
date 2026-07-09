@@ -61,6 +61,14 @@ class Settings(BaseSettings):
     # environment on first startup. The super admin can promote/demote other
     # admins from the admin panel; nothing else needs an env var again.
     super_admin_telegram_id: Optional[str] = None
+    # Optional secret required (alongside a claimed Telegram ID) to use the
+    # admin panel OUTSIDE of Telegram's own WebView, where there's no
+    # initData signature to verify. If unset, admin panel access is
+    # restricted to opening it from within Telegram (recommended) - the
+    # panel simply has no way to authenticate a plain browser tab without
+    # this token. Set a long random value and share it only with admins
+    # who genuinely need desktop-browser access.
+    admin_panel_access_token: Optional[str] = None
     # Legacy fallback list (comma-separated Telegram numeric IDs). Still
     # honored for backwards compatibility, but new admins should be managed
     # via AdminService/the admin panel instead of editing env vars.

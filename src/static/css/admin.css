@@ -82,6 +82,27 @@ input, textarea {
 }
 .admin-row .info { font-size: 0.85rem; }
 .deposit-thumb { max-width: 140px; max-height: 140px; border-radius: 0.4rem; margin-top: 0.4rem; display: block; }
+
+.overview-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.5rem;
+  padding: 0.8rem;
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border-color);
+}
+.stat-box { text-align: center; }
+.stat-box .stat-value { font-size: 1.2rem; font-weight: 800; color: var(--primary-color); }
+.stat-box .stat-label { font-size: 0.68rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.03em; }
+
+#users-search {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+  margin-bottom: 0.8rem;
+}
+.winner-row { border-left: 3px solid var(--success-color); padding-left: 0.5rem; margin-top: 0.3rem; }
 .admin-row .actions { display: flex; gap: 0.4rem; }
 .btn-approve, .btn-reject, .btn-delete {
   border: none;

@@ -84,6 +84,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("topup", self.topup_command))
         self.app.add_handler(CommandHandler("pending", self.pending_command))
         self.app.add_handler(CommandHandler("report", self.report_command))
+        self.app.add_handler(CommandHandler("admin", self.admin_command))
 
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
         self.app.add_handler(MessageHandler(filters.PHOTO, self.photo_received))
@@ -94,6 +95,10 @@ class EthioBingoBot:
     def _game_url(self) -> str:
         base = (settings.public_base_url or "").rstrip("/")
         return f"{base}/app"
+
+    def _admin_url(self) -> str:
+        base = (settings.public_base_url or "").rstrip("/")
+        return f"{base}/admin"
 
     async def _is_admin(self, user_id: int) -> bool:
         if user_id in settings.admin_ids:
@@ -507,6 +512,26 @@ Good luck! 🍀
             f"(use /pending to review)",
             parse_mode="Markdown",
         )
+
+    async def admin_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        user = update.effective_user
+        if not await self._is_admin(user.id):
+            await update.message.reply_text("You're not authorized to use this.")
+            return
+        if not settings.public_base_url:
+            await update.message.reply_text(
+                "⚠️ PUBLIC_BASE_URL isn't configured on the server, so the admin panel link can't be built."
+            )
+            return
+        # IMPORTANT: this must be a `web_app` button (WebAppInfo), not a
+        # plain URL/link button - only WebApp buttons get Telegram's
+        # signed initData populated, which is what /admin uses to verify
+        # who you are. Tapping a plain link opens it in Telegram's in-app
+        # browser with no signature at all, and you'd be denied access.
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("🛠️ Open Admin Panel", web_app=WebAppInfo(url=self._admin_url()))
+        ]])
+        await update.message.reply_text("Tap below to open the admin panel:", reply_markup=keyboard)
 
     # ------------------------------------------------------------------
     # Callback routing

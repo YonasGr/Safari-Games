@@ -1,5 +1,5 @@
 """Firestore repository for game rooms."""
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from google.cloud.firestore import Query
 
@@ -33,3 +33,9 @@ class RoomRepository(BaseRepository):
         if not docs:
             return None
         return GameRoom(**docs[0].to_dict())
+
+    async def list_recent(self, limit: int = 50) -> List[GameRoom]:
+        """Most recent rounds (any state) - powers the admin panel's Games
+        tab (who won, which cartela, how much)."""
+        query = self.collection.order_by("created_at", direction=Query.DESCENDING).limit(limit)
+        return [GameRoom(**d.to_dict()) async for d in query.stream()]

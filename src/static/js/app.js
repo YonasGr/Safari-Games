@@ -90,10 +90,13 @@ function toast(msg, kind = "info") {
 }
 
 async function api(path, options = {}) {
-  const res = await fetch(`${API}${path}`, {
-    ...options,
-    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
-  });
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  // Telegram's own signed initData string - the backend verifies this
+  // cryptographically to confirm the caller really is the Telegram user
+  // behind `state.playerId`, rather than trusting a bare id. Omitted for
+  // web-only (non-Telegram) sessions, which have no signature to send.
+  if (tg?.initData) headers["X-Telegram-Init-Data"] = tg.initData;
+  const res = await fetch(`${API}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
   return data;

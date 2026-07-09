@@ -1,5 +1,7 @@
 """Firestore repository for players."""
-from typing import Optional
+from typing import List, Optional
+
+from google.cloud.firestore import Query
 
 from src.models.schemas import Player, utcnow
 from src.repositories.base import BaseRepository
@@ -20,6 +22,23 @@ class PlayerRepository(BaseRepository):
         if not docs:
             return None
         return Player(**docs[0].to_dict())
+
+    async def list_all(self, limit: int = 100) -> List[Player]:
+        """Most-recently-registered players first - powers the admin
+        panel's Users tab."""
+        query = self.collection.order_by("created_at", direction=Query.DESCENDING).limit(limit)
+        return [Player(**d.to_dict()) async for d in query.stream()]
+
+    async def count(self) -> int:
+        try:
+            agg = await self.collection.count().get()
+            # google-cloud-firestore's aggregation query returns a nested
+            # list of AggregationResult objects.
+            return int(agg[0][0].value)
+        except Exception:  # noqa: BLE001
+            # Older firestore client versions (or any other hiccup) - fall
+            # back to a plain count. Fine for admin-dashboard purposes.
+            return len(await self.list_all(limit=10_000))
 
     async def create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
         # IMPORTANT: id is deterministic (`tg_<telegram_id>`), NOT a random
