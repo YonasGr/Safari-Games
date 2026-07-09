@@ -42,7 +42,12 @@ async function login() {
   }
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("admin-shell").classList.remove("hidden");
-  document.getElementById("role-badge").textContent = state.isSuperAdmin ? "Super Admin" : "Admin";
+
+  const badgeText = state.isSuperAdmin ? "Super Admin" : "Admin";
+  document.getElementById("role-badge").textContent = badgeText;
+  const mobileBadge = document.getElementById("role-badge-mobile");
+  if (mobileBadge) mobileBadge.textContent = badgeText;
+
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
   await Promise.all([
     loadOverviewStats(),
@@ -62,55 +67,142 @@ function logout() {
   location.reload();
 }
 
-// --- Tabs ---
-function wireTabs() {
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
+// --- Navigation ---
+function wireNav() {
+  const sidebar = document.getElementById("admin-sidebar");
+  const overlay = document.getElementById("sidebar-overlay");
+
+  const closeSidebar = () => {
+    sidebar.classList.remove("open");
+    overlay.classList.remove("open");
+  };
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (window.innerWidth <= 992) closeSidebar();
     });
   });
+
+  document.getElementById("menu-toggle")?.addEventListener("click", () => {
+    sidebar.classList.add("open");
+    overlay.classList.add("open");
+  });
+
+  overlay?.addEventListener("click", closeSidebar);
 }
 
 // --- Deposits ---
 async function loadDeposits() {
   const { deposits } = await api("/api/admin/deposits/pending");
   const list = document.getElementById("deposits-list");
-  list.innerHTML = deposits.length
-    ? deposits
-        .map(
-          (d) => `<div class="admin-row" data-id="${d.id}">
-            <div class="info"><strong>${d.player_name}</strong><br>${d.amount} ETB via ${d.payment_method}<br><span class="muted">${new Date(d.created_at).toLocaleString()}</span>
-            ${d.screenshot_url ? `<br><a href="${d.screenshot_url}" target="_blank"><img src="${d.screenshot_url}" class="deposit-thumb" alt="Payment screenshot"></a>` : ""}</div>
-            <div class="actions">
-              <button class="btn-approve" data-action="approve-deposit" data-id="${d.id}">Approve</button>
-              <button class="btn-reject" data-action="reject-deposit" data-id="${d.id}">Reject</button>
-            </div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted">No pending deposits.</p>`;
+  list.innerHTML = "";
+  if (!deposits.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No pending deposits.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  deposits.forEach((d) => {
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = d.id;
+
+    const info = document.createElement("div");
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = d.player_name;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${d.amount} ETB via ${d.payment_method} · ${new Date(d.created_at).toLocaleString()}`;
+    info.append(primary, secondary);
+
+    if (d.screenshot_url) {
+      const a = document.createElement("a");
+      a.href = d.screenshot_url;
+      a.target = "_blank";
+      const img = document.createElement("img");
+      img.src = d.screenshot_url;
+      img.className = "deposit-thumb";
+      img.alt = "Payment screenshot";
+      a.appendChild(img);
+      info.appendChild(a);
+    }
+    card.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "data-actions";
+    const btnApprove = document.createElement("button");
+    btnApprove.className = "btn-approve";
+    btnApprove.dataset.action = "approve-deposit";
+    btnApprove.dataset.id = d.id;
+    btnApprove.textContent = "Approve";
+    const btnReject = document.createElement("button");
+    btnReject.className = "btn-reject";
+    btnReject.dataset.action = "reject-deposit";
+    btnReject.dataset.id = d.id;
+    btnReject.textContent = "Reject";
+    actions.append(btnApprove, btnReject);
+    card.appendChild(actions);
+
+    frag.appendChild(card);
+  });
+  list.appendChild(frag);
 }
 
 // --- Withdrawals ---
 async function loadWithdrawals() {
   const { withdrawals } = await api("/api/admin/withdrawals/pending");
   const list = document.getElementById("withdrawals-list");
-  list.innerHTML = withdrawals.length
-    ? withdrawals
-        .map(
-          (w) => `<div class="admin-row" data-id="${w.id}">
-            <div class="info"><strong>${w.legal_name}</strong> (${w.player_name})<br>${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address}<br><span class="muted">${new Date(w.created_at).toLocaleString()}</span></div>
-            <div class="actions">
-              <button class="btn-approve" data-action="approve-withdrawal" data-id="${w.id}">Mark Paid</button>
-              <button class="btn-reject" data-action="reject-withdrawal" data-id="${w.id}">Reject & Refund</button>
-            </div>
-          </div>`
-        )
-        .join("")
-    : `<p class="muted">No pending withdrawals.</p>`;
+  list.innerHTML = "";
+  if (!withdrawals.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No pending withdrawals.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  withdrawals.forEach((w) => {
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = w.id;
+
+    const info = document.createElement("div");
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${w.legal_name} (${w.player_name})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address} · ${new Date(w.created_at).toLocaleString()}`;
+    info.append(primary, secondary);
+    card.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "data-actions";
+    const btnApprove = document.createElement("button");
+    btnApprove.className = "btn-approve";
+    btnApprove.dataset.action = "approve-withdrawal";
+    btnApprove.dataset.id = w.id;
+    btnApprove.textContent = "Mark Paid";
+    const btnReject = document.createElement("button");
+    btnReject.className = "btn-reject";
+    btnReject.dataset.action = "reject-withdrawal";
+    btnReject.dataset.id = w.id;
+    btnReject.textContent = "Reject";
+    actions.append(btnApprove, btnReject);
+    card.appendChild(actions);
+
+    frag.appendChild(card);
+  });
+  list.appendChild(frag);
 }
 
 // --- Overview ---
@@ -119,18 +211,30 @@ async function loadOverviewStats() {
     const s = await api("/api/admin/report");
     const box = document.getElementById("overview-stats");
     const stats = [
-      ["Room state", s.room_state],
-      ["Players in round", s.players_in_round],
-      ["Prize pool", `${s.prize_pool} ETB`],
-      ["Pending deposits", s.pending_deposits],
-      ["Pending withdrawals", s.pending_withdrawals],
-      ["Registered users", s.registered_users],
-      ["Games played (recent)", s.games_played_recent],
-      ["Paid out (recent)", `${s.total_paid_out_recent} ETB`],
+      ["Room State", s.room_state.toUpperCase()],
+      ["Players Active", s.players_in_round],
+      ["Current Pool", `${s.prize_pool} ETB`],
+      ["Pending Deposits", s.pending_deposits],
+      ["Pending Withdrawals", s.pending_withdrawals],
+      ["Registered Users", s.registered_users],
+      ["Recent Games", s.games_played_recent],
+      ["Recent Payouts", `${s.total_paid_out_recent} ETB`],
     ];
-    box.innerHTML = stats
-      .map(([label, value]) => `<div class="stat-box"><div class="stat-value">${value}</div><div class="stat-label">${label}</div></div>`)
-      .join("");
+    box.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    stats.forEach(([label, value]) => {
+      const card = document.createElement("div");
+      card.className = "stat-card";
+      const lab = document.createElement("div");
+      lab.className = "label";
+      lab.textContent = label;
+      const val = document.createElement("div");
+      val.className = "value";
+      val.textContent = value;
+      card.append(lab, val);
+      frag.appendChild(card);
+    });
+    box.appendChild(frag);
   } catch (e) {
     toast("Failed to load overview stats", "error");
   }
@@ -141,27 +245,47 @@ async function loadGames() {
   try {
     const { games } = await api("/api/admin/games?limit=50");
     const list = document.getElementById("games-list");
-    list.innerHTML = games.length
-      ? games
-          .map((g) => {
-            const winners = g.winners.length
-              ? g.winners
-                  .map(
-                    (w) =>
-                      `<div class="winner-row">🏆 <strong>${w.player_name}</strong> - Cartela #${w.cartela_number} - ${w.payout} ETB</div>`
-                  )
-                  .join("")
-              : `<span class="muted small">No winner yet</span>`;
-            return `<div class="admin-row" data-id="${g.id}" style="flex-direction:column;align-items:stretch;">
-              <div class="info">
-                <strong>${g.state.toUpperCase()}</strong> · ${g.players_count} cartela(s) · ${g.called_numbers_count} numbers called · Pool: ${g.prize_pool} ETB
-                <br><span class="muted small">${new Date(g.created_at).toLocaleString()}</span>
-                ${winners}
-              </div>
-            </div>`;
-          })
-          .join("")
-      : `<p class="muted">No games yet.</p>`;
+    list.innerHTML = "";
+    if (!games.length) {
+      const p = document.createElement("p");
+      p.className = "muted";
+      p.textContent = "No games yet.";
+      list.appendChild(p);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    games.forEach((g) => {
+      const card = document.createElement("div");
+      card.className = "data-card";
+      card.style.flexDirection = "column";
+      card.style.alignItems = "stretch";
+
+      const info = document.createElement("div");
+      info.className = "data-info";
+      const primary = document.createElement("div");
+      primary.className = "primary";
+      primary.textContent = `${g.state.toUpperCase()} · ${g.players_count} cartelas · Pool: ${g.prize_pool} ETB`;
+      const secondary = document.createElement("div");
+      secondary.className = "secondary";
+      secondary.textContent = `${g.called_numbers_count} numbers drawn · ${new Date(g.created_at).toLocaleString()}`;
+      info.append(primary, secondary);
+
+      if (g.winners.length) {
+        g.winners.forEach((w) => {
+          const winRow = document.createElement("div");
+          winRow.className = "winner-row";
+          winRow.textContent = "🏆 ";
+          const wName = document.createElement("strong");
+          wName.textContent = w.player_name;
+          winRow.appendChild(wName);
+          winRow.appendChild(document.createTextNode(` - Cartela #${w.cartela_number} - ${w.payout} ETB`));
+          info.appendChild(winRow);
+        });
+      }
+      card.appendChild(info);
+      frag.appendChild(card);
+    });
+    list.appendChild(frag);
   } catch (e) {
     toast("Failed to load games", "error");
   }
@@ -189,37 +313,82 @@ async function loadUsers() {
 
 function renderUsers(users) {
   const list = document.getElementById("users-list");
-  list.innerHTML = users.length
-    ? users
-        .map(
-          (u) => `<div class="admin-row" data-id="${u.id}">
-        <div class="info">
-          <strong>${u.display_name}</strong> (${u.telegram_id})<br>
-          ${u.phone_number || "No phone"} · ${u.registration_state}<br>
-          <span class="muted small">Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Bonus: ${u.bonus_balance} ETB · Lifetime deposited: ${u.lifetime_deposited} ETB</span>
-        </div>
-      </div>`
-        )
-        .join("")
-    : `<p class="muted">No registered users yet.</p>`;
+  list.innerHTML = "";
+  if (!users.length) {
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "No registered users yet.";
+    list.appendChild(p);
+    return;
+  }
+  const frag = document.createDocumentFragment();
+  users.forEach((u) => {
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = u.id;
+
+    const info = document.createElement("div");
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${u.display_name} (${u.telegram_id})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${u.phone_number || "No phone"} · ${u.registration_state}`;
+    const stats = document.createElement("div");
+    stats.className = "secondary";
+    stats.style.marginTop = "4px";
+    stats.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Lifetime: ${u.lifetime_deposited} ETB`;
+    info.append(primary, secondary, stats);
+    card.appendChild(info);
+    frag.appendChild(card);
+  });
+  list.appendChild(frag);
 }
 
 // --- Payment methods ---
 async function loadPaymentMethods() {
   const { methods } = await api("/api/admin/payment-methods");
   const list = document.getElementById("payment-methods-list");
-  list.innerHTML = methods
-    .map(
-      (m) => `<div class="admin-row" data-id="${m.id}">
-        <div class="info"><strong>${m.name}</strong> (${m.key}) - ${m.account_info} / ${m.account_holder || "Yonas Girma"}<br>
-        <span class="muted">${m.active ? "Active" : "Inactive"} · deposit:${m.supports_deposit} · withdrawal:${m.supports_withdrawal}</span></div>
-        <div class="actions">
-          <button class="btn-approve" data-action="edit-method" data-id="${m.id}">Edit</button>
-          <button class="btn-delete" data-action="delete-method" data-id="${m.id}">Delete</button>
-        </div>
-      </div>`
-    )
-    .join("");
+  list.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  methods.forEach((m) => {
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = m.id;
+
+    const info = document.createElement("div");
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${m.name} (${m.key})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${m.account_info} / ${m.account_holder || "Yonas Girma"}`;
+    const status = document.createElement("div");
+    status.className = "secondary";
+    status.textContent = `${m.active ? "Active" : "Inactive"} · Dep: ${m.supports_deposit} · Wd: ${m.supports_withdrawal}`;
+    info.append(primary, secondary, status);
+    card.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "data-actions";
+    const btnEdit = document.createElement("button");
+    btnEdit.className = "btn-approve";
+    btnEdit.dataset.action = "edit-method";
+    btnEdit.dataset.id = m.id;
+    btnEdit.textContent = "Edit";
+    const btnDelete = document.createElement("button");
+    btnDelete.className = "btn-delete";
+    btnDelete.dataset.action = "delete-method";
+    btnDelete.dataset.id = m.id;
+    btnDelete.textContent = "Delete";
+    actions.append(btnEdit, btnDelete);
+    card.appendChild(actions);
+
+    frag.appendChild(card);
+  });
+  list.appendChild(frag);
   list._methods = methods;
 }
 
@@ -253,14 +422,35 @@ document.getElementById("payment-method-form").addEventListener("submit", async 
 async function loadAdmins() {
   const { admins } = await api("/api/admin/admins");
   const list = document.getElementById("admins-list");
-  list.innerHTML = admins
-    .map(
-      (a) => `<div class="admin-row" data-id="${a.telegram_id}">
-        <div class="info">${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}</div>
-        <div class="actions">${a.is_super_admin ? "" : `<button class="btn-delete" data-action="remove-admin" data-id="${a.telegram_id}">Remove</button>`}</div>
-      </div>`
-    )
-    .join("");
+  list.innerHTML = "";
+  const frag = document.createDocumentFragment();
+  admins.forEach((a) => {
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = a.telegram_id;
+
+    const info = document.createElement("div");
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}`;
+    info.appendChild(primary);
+    card.appendChild(info);
+
+    const actions = document.createElement("div");
+    actions.className = "data-actions";
+    if (!a.is_super_admin) {
+      const btnRemove = document.createElement("button");
+      btnRemove.className = "btn-delete";
+      btnRemove.dataset.action = "remove-admin";
+      btnRemove.dataset.id = a.telegram_id;
+      btnRemove.textContent = "Remove";
+      actions.appendChild(btnRemove);
+    }
+    card.appendChild(actions);
+    frag.appendChild(card);
+  });
+  list.appendChild(frag);
 }
 
 document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
@@ -347,16 +537,29 @@ document.addEventListener("click", async (e) => {
 });
 
 async function main() {
-  wireTabs();
+  wireNav();
 
   if (state.inTelegram) {
     // Inside Telegram: identity is proven by the signed initData itself -
     // no manual ID entry, nothing to spoof.
-    document.getElementById("login-screen").innerHTML = `<h2>🔐 Signing in...</h2><p class="muted">Verifying your Telegram identity.</p>`;
+    const loginScreen = document.getElementById("login-screen");
+    loginScreen.innerHTML = "";
+    const h2 = document.createElement("h2");
+    h2.textContent = "🔐 Signing in...";
+    const p = document.createElement("p");
+    p.className = "muted";
+    p.textContent = "Verifying your Telegram identity.";
+    loginScreen.append(h2, p);
     try {
       await login();
     } catch (err) {
-      document.getElementById("login-screen").innerHTML = `<h2>🔐 Access Denied</h2><p class="error-text">${err.message}</p>`;
+      loginScreen.innerHTML = "";
+      const h2Err = document.createElement("h2");
+      h2Err.textContent = "🔐 Access Denied";
+      const pErr = document.createElement("p");
+      pErr.className = "error-text";
+      pErr.textContent = err.message;
+      loginScreen.append(h2Err, pErr);
     }
     return;
   }

@@ -205,7 +205,9 @@ function buildCardElement(card, { compact = false, showRelease = false, interact
   if (compact) {
     const title = document.createElement("div");
     title.className = "preview-card-title";
-    title.innerHTML = `<span>Cartela #${card.cartela_number}</span>`;
+    const span = document.createElement("span");
+    span.textContent = `Cartela #${card.cartela_number}`;
+    title.appendChild(span);
     if (showRelease) {
       const btn = document.createElement("button");
       btn.className = "text-btn";
@@ -611,18 +613,33 @@ async function openDepositModal() {
   const list = document.getElementById("deposit-methods");
   list.innerHTML = "";
   const methods = state.paymentMethods.filter((m) => m.supports_deposit);
+
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
     p.textContent = "No payment methods are configured yet - please contact support.";
     list.appendChild(p);
   } else {
-    methods.forEach((m) => {
+    const groups = {};
+    methods.forEach(m => {
+      if (!groups[m.name]) groups[m.name] = [];
+      groups[m.name].push(m);
+    });
+
+    Object.keys(groups).sort().forEach(name => {
+      const group = groups[name];
       const btn = document.createElement("button");
       btn.className = "method-btn";
-      btn.dataset.key = m.key;
-      btn.textContent = m.name;
-      btn.addEventListener("click", () => selectDepositMethod(m.key));
+      btn.textContent = name;
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#deposit-methods .method-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        if (group.length === 1) {
+          selectDepositMethod(group[0].key);
+        } else {
+          showDepositAccountSelector(name, group);
+        }
+      });
       list.appendChild(btn);
     });
   }
@@ -639,14 +656,30 @@ async function openDepositModal() {
 
 function selectDepositMethod(key) {
   state.selectedDepositMethod = key;
-  document.querySelectorAll("#deposit-methods .method-btn").forEach((b) => b.classList.toggle("selected", b.dataset.key === key));
   const method = state.paymentMethods.find((m) => m.key === key);
   const box = document.getElementById("deposit-account-info");
   if (method) {
-    box.innerHTML = `<strong>${method.name}</strong><br>` +
-      `Name: ${method.account_holder || "Yonas Girma"}<br>` +
-      `P.number: <span class="copyable" data-copy="${method.account_info}" title="Tap to copy">${method.account_info} 📋</span>` +
-      (method.instructions ? `<br><span class="muted small">${method.instructions}</span>` : "");
+    box.innerHTML = "";
+    const nameStrong = document.createElement("strong");
+    nameStrong.textContent = method.name;
+    box.appendChild(nameStrong);
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode(`Name: ${method.account_holder || "Yonas Girma"}`));
+    box.appendChild(document.createElement("br"));
+    box.appendChild(document.createTextNode("P.number: "));
+    const copySpan = document.createElement("span");
+    copySpan.className = "copyable";
+    copySpan.dataset.copy = method.account_info;
+    copySpan.title = "Tap to copy";
+    copySpan.textContent = `${method.account_info} 📋`;
+    box.appendChild(copySpan);
+    if (method.instructions) {
+      box.appendChild(document.createElement("br"));
+      const instrSpan = document.createElement("span");
+      instrSpan.className = "muted small";
+      instrSpan.textContent = method.instructions;
+      box.appendChild(instrSpan);
+    }
     box.classList.remove("hidden");
     wireCopyableElements(box);
   }
@@ -741,18 +774,33 @@ async function openWithdrawModal() {
   const list = document.getElementById("withdraw-methods");
   list.innerHTML = "";
   const methods = state.paymentMethods.filter((m) => m.supports_withdrawal);
+
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
     p.textContent = "No withdrawal methods are configured yet - please contact support.";
     list.appendChild(p);
   } else {
-    methods.forEach((m) => {
+    const groups = {};
+    methods.forEach(m => {
+      if (!groups[m.name]) groups[m.name] = [];
+      groups[m.name].push(m);
+    });
+
+    Object.keys(groups).sort().forEach(name => {
+      const group = groups[name];
       const btn = document.createElement("button");
       btn.className = "method-btn";
-      btn.dataset.key = m.key;
-      btn.textContent = m.name;
-      btn.addEventListener("click", () => selectWithdrawMethod(m.key));
+      btn.textContent = name;
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#withdraw-methods .method-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        if (group.length === 1) {
+          selectWithdrawMethod(group[0].key);
+        } else {
+          showWithdrawAccountSelector(name, group);
+        }
+      });
       list.appendChild(btn);
     });
   }
@@ -770,9 +818,68 @@ async function openWithdrawModal() {
   openModal("withdraw-modal");
 }
 
+function showDepositAccountSelector(name, accounts) {
+  const box = document.getElementById("deposit-account-info");
+  box.innerHTML = "";
+  box.classList.remove("hidden");
+
+  const title = document.createElement("p");
+  title.className = "small muted";
+  title.style.marginBottom = "8px";
+  title.textContent = `Choose ${name} account:`;
+  box.appendChild(title);
+
+  const grid = document.createElement("div");
+  grid.style.display = "grid";
+  grid.style.gap = "8px";
+
+  accounts.forEach(m => {
+    const btn = document.createElement("button");
+    btn.className = "secondary-btn";
+    btn.style.fontSize = "0.85rem";
+    btn.style.padding = "10px";
+    btn.textContent = `${m.account_holder} (${m.account_info})`;
+    btn.addEventListener("click", () => selectDepositMethod(m.key));
+    grid.appendChild(btn);
+  });
+  box.appendChild(grid);
+}
+
+function showWithdrawAccountSelector(name, accounts) {
+  const step = document.getElementById("withdraw-address-step");
+  // Clear any previous selector if it exists
+  const old = step.querySelector(".account-selector");
+  if (old) old.remove();
+
+  const container = document.createElement("div");
+  container.className = "account-selector";
+  container.style.marginTop = "12px";
+
+  const title = document.createElement("p");
+  title.className = "small muted";
+  title.style.marginBottom = "8px";
+  title.textContent = `Select ${name} provider:`;
+  container.appendChild(title);
+
+  const grid = document.createElement("div");
+  grid.style.display = "grid";
+  grid.style.gap = "8px";
+
+  accounts.forEach(m => {
+    const btn = document.createElement("button");
+    btn.className = "secondary-btn";
+    btn.style.fontSize = "0.85rem";
+    btn.style.padding = "10px";
+    btn.textContent = m.account_holder;
+    btn.addEventListener("click", () => selectWithdrawMethod(m.key));
+    grid.appendChild(btn);
+  });
+  container.appendChild(grid);
+  step.appendChild(container);
+}
+
 function selectWithdrawMethod(key) {
   state.selectedWithdrawMethod = key;
-  document.querySelectorAll("#withdraw-methods .method-btn").forEach((b) => b.classList.toggle("selected", b.dataset.key === key));
   const method = state.paymentMethods.find((m) => m.key === key);
   document.getElementById("withdraw-method-name").textContent = method?.name || "payment";
   const existing = state.withdrawAccounts[key];
@@ -871,46 +978,70 @@ function closeProfileDrawer() {
 
 async function populateProfileDrawer() {
   const fields = document.getElementById("profile-fields");
-  fields.innerHTML = `<p class="muted small">Loading...</p>`;
+  fields.innerHTML = "";
+  const loadingMsg = document.createElement("p");
+  loadingMsg.className = "muted small";
+  loadingMsg.textContent = "Loading...";
+  fields.appendChild(loadingMsg);
 
   const tgUser = tg?.initDataUnsafe?.user;
   let profile = null;
   try {
     profile = await api(`/api/profile/${state.playerId}`);
   } catch (e) {
-    fields.innerHTML = `<p class="muted small">Couldn't load profile info.</p>`;
+    fields.innerHTML = "";
+    const errorMsg = document.createElement("p");
+    errorMsg.className = "muted small";
+    errorMsg.textContent = "Couldn't load profile info.";
+    fields.appendChild(errorMsg);
     return;
   }
 
-  const rows = [
-    ["Name", tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : profile.display_name || "-"],
-    ["Telegram username", tgUser?.username ? `@${tgUser.username}` : "-"],
-    ["User ID", tgUser?.id || profile.telegram_id || "-"],
-    ["Contact", profile.phone_number || "Not shared"],
-    ["Account status", profile.is_registered ? "Registered" : "Incomplete registration"],
-    ["Balance (total real)", `${profile.balance} ETB`],
-    ["Won balance (withdrawable)", `${profile.won_balance} ETB`],
-    ["Deposited (lifetime)", `${profile.lifetime_deposited} ETB`],
-    ["Bonus balance (playable only)", `${profile.bonus_balance} ETB`],
-  ];
-
   fields.innerHTML = "";
   const frag = document.createDocumentFragment();
-  rows.forEach(([label, value]) => {
-    const div = document.createElement("div");
-    div.className = "profile-field";
 
-    const labelSpan = document.createElement("span");
-    labelSpan.className = "label";
-    labelSpan.textContent = label;
+  // Helper to build a section
+  const addSection = (title, items) => {
+    const head = document.createElement("div");
+    head.className = "profile-section-title";
+    head.textContent = title;
+    frag.appendChild(head);
 
-    const valueSpan = document.createElement("span");
-    valueSpan.className = "value";
-    valueSpan.textContent = value;
+    const group = document.createElement("div");
+    group.className = "profile-group";
+    items.forEach(([label, value, extraClass]) => {
+      const field = document.createElement("div");
+      field.className = "profile-field";
+      const lbl = document.createElement("span");
+      lbl.className = "label";
+      lbl.textContent = label;
+      const val = document.createElement("span");
+      val.className = "value" + (extraClass ? ` ${extraClass}` : "");
+      val.textContent = value;
+      field.append(lbl, val);
+      group.appendChild(field);
+    });
+    frag.appendChild(group);
+  };
 
-    div.append(labelSpan, valueSpan);
-    frag.appendChild(div);
-  });
+  addSection("Identity", [
+    ["Name", tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : profile.display_name || "-"],
+    ["Username", tgUser?.username ? `@${tgUser.username}` : "-"],
+    ["User ID", String(tgUser?.id || profile.telegram_id || "-")],
+  ]);
+
+  addSection("Account", [
+    ["Contact", profile.phone_number || "Not shared"],
+    ["Status", profile.is_registered ? "Registered" : "Unregistered", profile.is_registered ? "success" : ""],
+  ]);
+
+  addSection("Wallet", [
+    ["Total Balance", `${profile.balance} ETB`, "highlight"],
+    ["Withdrawable", `${profile.won_balance} ETB`, "success"],
+    ["Bonus Credit", `${profile.bonus_balance} ETB`],
+    ["Lifetime In", `${profile.lifetime_deposited} ETB`],
+  ]);
+
   fields.appendChild(frag);
 }
 
@@ -969,13 +1100,32 @@ async function main() {
 
 function showLoadError(e) {
   const view = document.getElementById("loading-view");
-  view.innerHTML = `
-    <p style="font-size:2.5rem;">⚠️</p>
-    <h3 style="margin-bottom: 0.5rem">Failed to load the game</h3>
-    <p class="muted small" style="max-width:320px;text-align:center;word-break:break-word;">${(e && e.message) || e}</p>
-    <button id="retry-btn" class="primary-btn" style="margin-top:1rem;max-width:200px;">Retry</button>
-  `;
-  document.getElementById("retry-btn").addEventListener("click", () => location.reload());
+  view.innerHTML = "";
+
+  const icon = document.createElement("p");
+  icon.style.fontSize = "2.5rem";
+  icon.textContent = "⚠️";
+
+  const title = document.createElement("h3");
+  title.style.marginBottom = "0.5rem";
+  title.textContent = "Failed to load the game";
+
+  const msg = document.createElement("p");
+  msg.className = "muted small";
+  msg.style.maxWidth = "320px";
+  msg.style.textAlign = "center";
+  msg.style.wordBreak = "break-word";
+  msg.textContent = (e && e.message) || e;
+
+  const btn = document.createElement("button");
+  btn.id = "retry-btn";
+  btn.className = "primary-btn";
+  btn.style.marginTop = "1rem";
+  btn.style.maxWidth = "200px";
+  btn.textContent = "Retry";
+  btn.addEventListener("click", () => location.reload());
+
+  view.append(icon, title, msg, btn);
 }
 
 main();
