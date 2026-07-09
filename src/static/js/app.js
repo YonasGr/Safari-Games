@@ -727,7 +727,7 @@ function wireCopyableElements(root) {
 }
 
 function wireDepositScreenshotInput() {
-  document.getElementById("deposit-screenshot").addEventListener("change", (e) => {
+  document.getElementById("deposit-screenshot")?.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 6 * 1024 * 1024) {
@@ -1073,30 +1073,30 @@ function openSupport() {
 // ---------------------------------------------------------------------
 function wireEvents() {
   // Profile drawer: open/close
-  document.getElementById("profile-btn").addEventListener("click", openProfileDrawer);
-  document.getElementById("profile-close-btn").addEventListener("click", closeProfileDrawer);
-  document.getElementById("profile-backdrop").addEventListener("click", closeProfileDrawer);
+  document.getElementById("profile-btn")?.addEventListener("click", openProfileDrawer);
+  document.getElementById("profile-close-btn")?.addEventListener("click", closeProfileDrawer);
+  document.getElementById("profile-backdrop")?.addEventListener("click", closeProfileDrawer);
 
   // Deposit & Withdraw are now inside the profile drawer
-  document.getElementById("profile-deposit-btn").addEventListener("click", () => {
+  document.getElementById("profile-deposit-btn")?.addEventListener("click", () => {
     closeProfileDrawer();
     openDepositModal();
   });
-  document.getElementById("profile-withdraw-btn").addEventListener("click", () => {
+  document.getElementById("profile-withdraw-btn")?.addEventListener("click", () => {
     closeProfileDrawer();
     openWithdrawModal();
   });
 
-  document.getElementById("support-btn").addEventListener("click", openSupport);
-  document.getElementById("balance-btn").addEventListener("click", openHistoryModal);
-  document.getElementById("deposit-submit-btn").addEventListener("click", submitDeposit);
-  document.getElementById("save-address-btn").addEventListener("click", saveWithdrawAddress);
-  document.getElementById("withdraw-submit-btn").addEventListener("click", submitWithdrawal);
+  document.getElementById("support-btn")?.addEventListener("click", openSupport);
+  document.getElementById("balance-btn")?.addEventListener("click", openHistoryModal);
+  document.getElementById("deposit-submit-btn")?.addEventListener("click", submitDeposit);
+  document.getElementById("save-address-btn")?.addEventListener("click", saveWithdrawAddress);
+  document.getElementById("withdraw-submit-btn")?.addEventListener("click", submitWithdrawal);
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
   wireDepositScreenshotInput();
-  document.getElementById("auto-bingo-toggle").addEventListener("click", async () => {
+  document.getElementById("auto-bingo-toggle")?.addEventListener("click", async () => {
     state.autoBingo = !state.autoBingo;
     updateAutoBingoBtn();
     if (state.autoBingo) state.myCards.forEach((card) => maybeAutoClaim(card));

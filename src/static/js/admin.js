@@ -410,7 +410,7 @@ async function loadPaymentMethods() {
   list._methods = methods;
 }
 
-document.getElementById("payment-method-form").addEventListener("submit", async (e) => {
+document.getElementById("payment-method-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     await api("/api/admin/payment-methods", {
@@ -471,7 +471,7 @@ async function loadAdmins() {
   list.appendChild(frag);
 }
 
-document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
+document.getElementById("add-admin-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const id = document.getElementById("new-admin-id").value.trim();
   try {
@@ -498,7 +498,7 @@ async function loadSettings() {
   document.getElementById("s-payout").value = s.payout_ratio;
 }
 
-document.getElementById("settings-form").addEventListener("submit", async (e) => {
+document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
     await api("/api/admin/settings", {
@@ -628,7 +628,7 @@ async function main() {
   document.getElementById("login-telegram-id").value = savedId;
   document.getElementById("login-admin-token").value = savedToken;
 
-  document.getElementById("login-btn").addEventListener("click", async () => {
+  document.getElementById("login-btn")?.addEventListener("click", async () => {
     const id = document.getElementById("login-telegram-id").value.trim();
     const token = document.getElementById("login-admin-token").value.trim();
     if (!id || !token) {
@@ -643,7 +643,7 @@ async function main() {
       document.getElementById("login-error").textContent = err.message;
     }
   });
-  document.getElementById("logout-btn").addEventListener("click", logout);
+  document.getElementById("logout-btn")?.addEventListener("click", logout);
 
   if (savedId && savedToken) {
     state.telegramId = savedId;
