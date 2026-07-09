@@ -1,5 +1,6 @@
 const tg = window.Telegram?.WebApp;
 tg?.ready();
+tg?.expand();
 
 const state = { telegramId: null, adminToken: null, isSuperAdmin: false, inTelegram: !!tg?.initData };
 
