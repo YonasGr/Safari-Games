@@ -3,34 +3,40 @@
    =========================================================================== */
 
 :root {
-  /* --- Color Palette (OKLCH) --- */
-  --p-50: oklch(97% 0.015 260);
-  --p-100: oklch(92% 0.03 260);
-  --p-500: oklch(55% 0.20 260); /* Vibrant Sapphire */
-  --p-600: oklch(48% 0.18 260);
-  --p-700: oklch(40% 0.16 260);
+  /* --- Color Palette (OKLCH) - Canonical Design System Values --- */
+  --ethiopian-green: oklch(30% 0.05 170);
+  --ethiopian-green-light: oklch(40% 0.06 170);
+  --trust-blue: oklch(55% 0.18 265);
+  --festival-gold: oklch(72% 0.15 85);
+  --secondary-purple: oklch(50% 0.22 295);
+  --success-green: oklch(65% 0.18 160);
+  --danger-red: oklch(55% 0.22 30);
 
-  --s-500: oklch(65% 0.18 150); /* Success Emerald */
-  --d-500: oklch(60% 0.22 25);  /* Danger Ruby */
-  --w-500: oklch(75% 0.18 75);  /* Warning Gold */
-
-  --bg: oklch(99% 0.002 260);
+  --bg: oklch(95% 0.005 260);
   --surface: oklch(100% 0 0);
-  --ink: oklch(20% 0.03 260);
+  --ink: oklch(25% 0.02 260);
   --ink-muted: oklch(45% 0.02 260);
-  --border: oklch(90% 0.01 260);
+  --border: oklch(88% 0.01 260);
 
-  --marked-bg: oklch(85% 0.15 85);
+  --marked-bg: var(--festival-gold);
   --marked-ink: oklch(30% 0.10 85);
-  --free-space: oklch(60% 0.15 285);
+  --free-space: var(--secondary-purple);
 
-  --header-grad-1: oklch(35% 0.12 260);
-  --header-grad-2: oklch(25% 0.08 260);
+  /* --- Legacy Mapping for compatibility --- */
+  --p-50: oklch(92% 0.02 170);
+  --p-100: oklch(80% 0.02 170);
+  --p-500: var(--ethiopian-green);
+  --p-600: oklch(22% 0.05 170);
+  --p-700: oklch(15% 0.05 170);
+
+  --s-500: var(--success-green);
+  --d-500: var(--danger-red);
+  --w-500: var(--festival-gold);
 
   /* --- Spacing & Radius --- */
   --radius-sm: 6px;
   --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-lg: 16px; /* Max allowed radius */
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -115,7 +121,7 @@ h1, h2, h3 {
   align-items: center;
   gap: 0.5rem;
   padding: 0.75rem 1rem;
-  background: linear-gradient(165deg, var(--header-grad-1), var(--header-grad-2));
+  background: var(--ethiopian-green);
   color: #fff;
   box-shadow: 0 4px 12px oklch(0% 0 0 / 0.1);
 }
@@ -138,7 +144,7 @@ h1, h2, h3 {
 }
 .balance-pill:active { background: oklch(100% 0 0 / 0.2); }
 .balance-pill.bonus { background: oklch(85% 0.15 85 / 0.2); color: oklch(90% 0.05 85); border-color: oklch(85% 0.15 85 / 0.3); }
-.balance-label { font-size: 0.6rem; font-weight: 700; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.04em; }
+.balance-label { font-size: 0.7rem; font-weight: 700; opacity: 0.8; }
 
 .topbar-actions { display: flex; gap: 0.5rem; align-items: center; }
 
@@ -152,8 +158,8 @@ h1, h2, h3 {
   transition: transform 0.1s, filter 0.2s;
 }
 .pill-btn:active { transform: scale(0.96); }
-.pill-btn.deposit { background: var(--s-500); color: #fff; }
-.pill-btn.withdraw { background: #fff; color: var(--p-500); }
+.pill-btn.deposit { background: var(--trust-blue); color: #fff; }
+.pill-btn.withdraw { background: #fff; color: var(--trust-blue); }
 
 .toggle-btn {
   display: flex;
@@ -181,11 +187,11 @@ h1, h2, h3 {
 .countdown-banner {
   margin-top: 1rem;
   background: var(--w-500);
-  color: oklch(25% 0.05 75);
+  color: oklch(25% 0.05 85);
   font-weight: 800;
   border-radius: var(--radius-lg);
   padding: 0.75rem;
-  box-shadow: 0 4px 12px oklch(75% 0.18 75 / 0.3);
+  box-shadow: 0 4px 12px oklch(72% 0.15 85 / 0.3);
 }
 
 .cartela-grid {
@@ -215,7 +221,7 @@ h1, h2, h3 {
 .cartela-cell:active:not(:disabled) { transform: scale(0.9); }
 .cartela-cell:disabled { cursor: not-allowed; opacity: 0.5; }
 .cartela-cell.taken { background: var(--p-50); color: var(--ink-muted); border-style: dashed; }
-.cartela-cell.mine { background: var(--p-500); color: #fff; border-color: var(--p-600); box-shadow: 0 4px 8px oklch(55% 0.2 260 / 0.3); }
+.cartela-cell.mine { background: var(--trust-blue); color: #fff; border-color: oklch(42% 0.18 265); box-shadow: 0 4px 8px oklch(55% 0.18 265 / 0.3); }
 
 .text-btn { border: none; background: none; color: var(--p-500); font-weight: 700; cursor: pointer; padding: 4px 8px; border-radius: 4px; }
 .text-btn:hover { background: var(--p-50); }
@@ -277,9 +283,9 @@ h1, h2, h3 {
 .current-call {
   font-weight: 900;
   color: #fff;
-  background: radial-gradient(circle at 30% 30%, var(--p-500), var(--p-700));
+  background: var(--ethiopian-green);
   border: 4px solid #fff;
-  box-shadow: 0 12px 24px oklch(0% 0 0 / 0.2), inset 0 -4px 8px oklch(0% 0 0 / 0.3);
+  box-shadow: 0 12px 24px oklch(0% 0 0 / 0.2);
   border-radius: 50%;
   width: 100px;
   height: 100px;
@@ -374,10 +380,19 @@ h1, h2, h3 {
   cursor: pointer;
   transition: all 0.2s var(--ease-out-expo);
   user-select: none;
+  position: relative;
 }
 .card-cell:active { scale: 0.95; }
 .card-cell.free { background: var(--free-space); color: #fff; }
 .card-cell.marked { background: var(--marked-bg); color: var(--marked-ink); border-color: oklch(80% 0.1 85); transform: rotate(-2deg); }
+.card-cell.marked::after {
+  content: "✓";
+  position: absolute;
+  bottom: 1px;
+  right: 2px;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
 
 .bingo-claim-btn {
   display: block;
@@ -385,12 +400,11 @@ h1, h2, h3 {
   background: var(--d-500);
   color: #fff;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: 999px; /* Pill shaped for Bingo button */
   padding: 0.85rem 2rem;
   font-size: 1.1rem;
   font-weight: 900;
   cursor: pointer;
-  box-shadow: 0 4px 12px oklch(60% 0.22 25 / 0.4);
   transition: all 0.2s;
 }
 .bingo-claim-btn:active { transform: scale(0.95); box-shadow: 0 2px 4px oklch(60% 0.22 25 / 0.2); }
@@ -402,7 +416,6 @@ h1, h2, h3 {
   position: fixed;
   inset: 0;
   background: oklch(0% 0 0 / 0.4);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -414,8 +427,8 @@ h1, h2, h3 {
 .modal-content {
   background: var(--surface);
   width: 100%;
-  max-width: 500px;
-  border-radius: 20px 20px 0 0;
+  max-width: 480px; /* Capped per design rules */
+  border-radius: 16px 16px 0 0;
   padding: 1.5rem;
   max-height: 90vh;
   overflow-y: auto;
@@ -470,7 +483,7 @@ h1, h2, h3 {
   cursor: pointer;
 }
 
-.field-label { display: block; font-size: 0.8rem; font-weight: 800; margin: 1rem 0 0.4rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.02em; }
+.field-label { display: block; font-size: 0.8rem; font-weight: 800; margin: 1rem 0 0.4rem; color: var(--ink-muted); }
 input {
   width: 100%;
   padding: 0.75rem 1rem;
@@ -492,7 +505,7 @@ input:focus { outline: none; border-color: var(--p-500); background: #fff; }
   cursor: pointer;
   transition: all 0.2s;
 }
-.primary-btn { background: var(--p-500); color: #fff; box-shadow: 0 4px 12px oklch(55% 0.2 260 / 0.3); }
+.primary-btn { background: var(--trust-blue); color: #fff; }
 .primary-btn:active { transform: scale(0.98); }
 .primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .secondary-btn { background: var(--border); color: var(--ink); }
