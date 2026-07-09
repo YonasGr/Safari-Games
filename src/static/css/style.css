@@ -216,9 +216,10 @@ h1, h2, h3 {
   font-size: 0.9rem;
   color: var(--ink);
   cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
+  transition: all 0.15s var(--ease-out-expo);
+  box-shadow: 0 2px 0 var(--border);
 }
-.cartela-cell:active:not(:disabled) { transform: scale(0.9); }
+.cartela-cell:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 var(--border); }
 .cartela-cell:disabled { cursor: not-allowed; opacity: 0.5; }
 .cartela-cell.taken { background: var(--p-50); color: var(--ink-muted); border-style: dashed; }
 .cartela-cell.mine { background: var(--trust-blue); color: #fff; border-color: oklch(42% 0.18 265); box-shadow: 0 4px 8px oklch(55% 0.18 265 / 0.3); }
@@ -378,13 +379,21 @@ h1, h2, h3 {
   font-weight: 800;
   font-size: 1.1rem;
   cursor: pointer;
-  transition: all 0.2s var(--ease-out-expo);
+  transition: all 0.15s var(--ease-out-expo);
   user-select: none;
   position: relative;
+  box-shadow: 0 3px 0 var(--border);
 }
-.card-cell:active { scale: 0.95; }
-.card-cell.free { background: var(--free-space); color: #fff; }
-.card-cell.marked { background: var(--marked-bg); color: var(--marked-ink); border-color: oklch(80% 0.1 85); transform: rotate(-2deg); }
+.card-cell:active { transform: translateY(1px); box-shadow: 0 2px 0 var(--border); }
+.card-cell.free { background: var(--free-space); color: #fff; box-shadow: 0 3px 0 oklch(40% 0.18 300); }
+.card-cell.marked {
+  background: var(--marked-bg);
+  color: var(--marked-ink);
+  border-color: oklch(80% 0.1 85);
+  transform: rotate(-2deg);
+  box-shadow: 0 2px 0 oklch(65% 0.15 85);
+}
+.card-cell.marked:active { transform: rotate(-2deg) translateY(1px); box-shadow: 0 1px 0 oklch(65% 0.15 85); }
 .card-cell.marked::after {
   content: "✓";
   position: absolute;
@@ -405,9 +414,10 @@ h1, h2, h3 {
   font-size: 1.1rem;
   font-weight: 900;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.15s var(--ease-out-expo);
+  box-shadow: 0 4px 0 oklch(45% 0.22 30);
 }
-.bingo-claim-btn:active { transform: scale(0.95); box-shadow: 0 2px 4px oklch(60% 0.22 25 / 0.2); }
+.bingo-claim-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 oklch(45% 0.22 30); }
 
 .game-message { text-align: center; margin-top: 1rem; font-weight: 800; color: var(--p-600); min-height: 1.5rem; }
 
@@ -514,8 +524,7 @@ input:focus { outline: none; border-color: var(--p-500); background: #fff; }
 .winner-overlay {
   position: fixed;
   inset: 0;
-  background: oklch(0% 0 0 / 0.8);
-  backdrop-filter: blur(8px);
+  background: oklch(0% 0 0 / 0.85);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -556,8 +565,15 @@ input:focus { outline: none; border-color: var(--p-500); background: #fff; }
 .profile-avatar {
   width: 80px;
   height: 80px;
-  background: linear-gradient(135deg, var(--p-500), var(--p-700));
+  background: var(--ethiopian-green);
   margin: 1rem auto 2rem;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.5rem;
+  color: #fff;
+  box-shadow: 0 4px 12px oklch(0% 0 0 / 0.1);
 }
 
 /* --- Toast --- */
