@@ -127,8 +127,9 @@ jobs:
             --environment-variables \
               PORT="8000" \
               HOST="0.0.0.0" \
+              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
               FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-              FIREBASE_CONFIG_PATH="/app/secrets/firebase.json" \
+              FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
               APP_ENV="production" \
               DEBUG="False" \
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
@@ -178,7 +179,7 @@ jobs:
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
               TELEGRAM_GAME_SHORT_NAME="bingo" \
               FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-              FIREBASE_CONFIG_PATH="/app/secrets/firebase.json" \
+              FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
               APP_ENV="production" \
               DEBUG="False" \
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
@@ -210,14 +211,14 @@ jobs:
           az container show \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
             --name "${{ env.API_CONTAINER_NAME }}" \
-            --query "{state:instanceView.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image, fqdn:ipAddress.fqdn}" \
+            --query "{state:containers[0].instanceView.currentState.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image, fqdn:ipAddress.fqdn}" \
             -o table || true
           echo ""
           echo "=== bingo-bot ==="
           az container show \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
             --name "${{ env.BOT_CONTAINER_NAME }}" \
-            --query "{state:instanceView.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image}" \
+            --query "{state:containers[0].instanceView.currentState.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image}" \
             -o table || true
 
       - name: Wait for API to come up and check health
@@ -242,6 +243,5 @@ jobs:
           echo "=== Recent logs (bingo-web-api) ==="
           az container logs \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" \
-            --tail 100 || true
+            --name "${{ env.API_CONTAINER_NAME }}" || true
           exit 1
