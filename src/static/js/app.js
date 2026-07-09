@@ -613,18 +613,33 @@ async function openDepositModal() {
   const list = document.getElementById("deposit-methods");
   list.innerHTML = "";
   const methods = state.paymentMethods.filter((m) => m.supports_deposit);
+
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
     p.textContent = "No payment methods are configured yet - please contact support.";
     list.appendChild(p);
   } else {
-    methods.forEach((m) => {
+    const groups = {};
+    methods.forEach(m => {
+      if (!groups[m.name]) groups[m.name] = [];
+      groups[m.name].push(m);
+    });
+
+    Object.keys(groups).sort().forEach(name => {
+      const group = groups[name];
       const btn = document.createElement("button");
       btn.className = "method-btn";
-      btn.dataset.key = m.key;
-      btn.textContent = m.name;
-      btn.addEventListener("click", () => selectDepositMethod(m.key));
+      btn.textContent = name;
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#deposit-methods .method-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        if (group.length === 1) {
+          selectDepositMethod(group[0].key);
+        } else {
+          showDepositAccountSelector(name, group);
+        }
+      });
       list.appendChild(btn);
     });
   }
@@ -641,7 +656,6 @@ async function openDepositModal() {
 
 function selectDepositMethod(key) {
   state.selectedDepositMethod = key;
-  document.querySelectorAll("#deposit-methods .method-btn").forEach((b) => b.classList.toggle("selected", b.dataset.key === key));
   const method = state.paymentMethods.find((m) => m.key === key);
   const box = document.getElementById("deposit-account-info");
   if (method) {
@@ -760,18 +774,33 @@ async function openWithdrawModal() {
   const list = document.getElementById("withdraw-methods");
   list.innerHTML = "";
   const methods = state.paymentMethods.filter((m) => m.supports_withdrawal);
+
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
     p.textContent = "No withdrawal methods are configured yet - please contact support.";
     list.appendChild(p);
   } else {
-    methods.forEach((m) => {
+    const groups = {};
+    methods.forEach(m => {
+      if (!groups[m.name]) groups[m.name] = [];
+      groups[m.name].push(m);
+    });
+
+    Object.keys(groups).sort().forEach(name => {
+      const group = groups[name];
       const btn = document.createElement("button");
       btn.className = "method-btn";
-      btn.dataset.key = m.key;
-      btn.textContent = m.name;
-      btn.addEventListener("click", () => selectWithdrawMethod(m.key));
+      btn.textContent = name;
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#withdraw-methods .method-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        if (group.length === 1) {
+          selectWithdrawMethod(group[0].key);
+        } else {
+          showWithdrawAccountSelector(name, group);
+        }
+      });
       list.appendChild(btn);
     });
   }
@@ -789,9 +818,68 @@ async function openWithdrawModal() {
   openModal("withdraw-modal");
 }
 
+function showDepositAccountSelector(name, accounts) {
+  const box = document.getElementById("deposit-account-info");
+  box.innerHTML = "";
+  box.classList.remove("hidden");
+
+  const title = document.createElement("p");
+  title.className = "small muted";
+  title.style.marginBottom = "8px";
+  title.textContent = `Choose ${name} account:`;
+  box.appendChild(title);
+
+  const grid = document.createElement("div");
+  grid.style.display = "grid";
+  grid.style.gap = "8px";
+
+  accounts.forEach(m => {
+    const btn = document.createElement("button");
+    btn.className = "secondary-btn";
+    btn.style.fontSize = "0.85rem";
+    btn.style.padding = "10px";
+    btn.textContent = `${m.account_holder} (${m.account_info})`;
+    btn.addEventListener("click", () => selectDepositMethod(m.key));
+    grid.appendChild(btn);
+  });
+  box.appendChild(grid);
+}
+
+function showWithdrawAccountSelector(name, accounts) {
+  const step = document.getElementById("withdraw-address-step");
+  // Clear any previous selector if it exists
+  const old = step.querySelector(".account-selector");
+  if (old) old.remove();
+
+  const container = document.createElement("div");
+  container.className = "account-selector";
+  container.style.marginTop = "12px";
+
+  const title = document.createElement("p");
+  title.className = "small muted";
+  title.style.marginBottom = "8px";
+  title.textContent = `Select ${name} provider:`;
+  container.appendChild(title);
+
+  const grid = document.createElement("div");
+  grid.style.display = "grid";
+  grid.style.gap = "8px";
+
+  accounts.forEach(m => {
+    const btn = document.createElement("button");
+    btn.className = "secondary-btn";
+    btn.style.fontSize = "0.85rem";
+    btn.style.padding = "10px";
+    btn.textContent = m.account_holder;
+    btn.addEventListener("click", () => selectWithdrawMethod(m.key));
+    grid.appendChild(btn);
+  });
+  container.appendChild(grid);
+  step.appendChild(container);
+}
+
 function selectWithdrawMethod(key) {
   state.selectedWithdrawMethod = key;
-  document.querySelectorAll("#withdraw-methods .method-btn").forEach((b) => b.classList.toggle("selected", b.dataset.key === key));
   const method = state.paymentMethods.find((m) => m.key === key);
   document.getElementById("withdraw-method-name").textContent = method?.name || "payment";
   const existing = state.withdrawAccounts[key];

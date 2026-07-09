@@ -42,7 +42,12 @@ async function login() {
   }
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("admin-shell").classList.remove("hidden");
-  document.getElementById("role-badge").textContent = state.isSuperAdmin ? "Super Admin" : "Admin";
+
+  const badgeText = state.isSuperAdmin ? "Super Admin" : "Admin";
+  document.getElementById("role-badge").textContent = badgeText;
+  const mobileBadge = document.getElementById("role-badge-mobile");
+  if (mobileBadge) mobileBadge.textContent = badgeText;
+
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
   await Promise.all([
     loadOverviewStats(),
@@ -62,16 +67,32 @@ function logout() {
   location.reload();
 }
 
-// --- Tabs ---
-function wireTabs() {
-  document.querySelectorAll(".tab-btn").forEach((btn) => {
+// --- Navigation ---
+function wireNav() {
+  const sidebar = document.getElementById("admin-sidebar");
+  const overlay = document.getElementById("sidebar-overlay");
+
+  const closeSidebar = () => {
+    sidebar.classList.remove("open");
+    overlay.classList.remove("open");
+  };
+
+  document.querySelectorAll(".nav-item").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll(".nav-item").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      if (window.innerWidth <= 992) closeSidebar();
     });
   });
+
+  document.getElementById("menu-toggle")?.addEventListener("click", () => {
+    sidebar.classList.add("open");
+    overlay.classList.add("open");
+  });
+
+  overlay?.addEventListener("click", closeSidebar);
 }
 
 // --- Deposits ---
@@ -88,24 +109,21 @@ async function loadDeposits() {
   }
   const frag = document.createDocumentFragment();
   deposits.forEach((d) => {
-    const row = document.createElement("div");
-    row.className = "admin-row";
-    row.dataset.id = d.id;
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = d.id;
 
     const info = document.createElement("div");
-    info.className = "info";
-    const nameStrong = document.createElement("strong");
-    nameStrong.textContent = d.player_name;
-    info.appendChild(nameStrong);
-    info.appendChild(document.createElement("br"));
-    info.appendChild(document.createTextNode(`${d.amount} ETB via ${d.payment_method}`));
-    info.appendChild(document.createElement("br"));
-    const dateSpan = document.createElement("span");
-    dateSpan.className = "muted";
-    dateSpan.textContent = new Date(d.created_at).toLocaleString();
-    info.appendChild(dateSpan);
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = d.player_name;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${d.amount} ETB via ${d.payment_method} · ${new Date(d.created_at).toLocaleString()}`;
+    info.append(primary, secondary);
+
     if (d.screenshot_url) {
-      info.appendChild(document.createElement("br"));
       const a = document.createElement("a");
       a.href = d.screenshot_url;
       a.target = "_blank";
@@ -116,10 +134,10 @@ async function loadDeposits() {
       a.appendChild(img);
       info.appendChild(a);
     }
-    row.appendChild(info);
+    card.appendChild(info);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "data-actions";
     const btnApprove = document.createElement("button");
     btnApprove.className = "btn-approve";
     btnApprove.dataset.action = "approve-deposit";
@@ -131,9 +149,9 @@ async function loadDeposits() {
     btnReject.dataset.id = d.id;
     btnReject.textContent = "Reject";
     actions.append(btnApprove, btnReject);
-    row.appendChild(actions);
+    card.appendChild(actions);
 
-    frag.appendChild(row);
+    frag.appendChild(card);
   });
   list.appendChild(frag);
 }
@@ -152,27 +170,23 @@ async function loadWithdrawals() {
   }
   const frag = document.createDocumentFragment();
   withdrawals.forEach((w) => {
-    const row = document.createElement("div");
-    row.className = "admin-row";
-    row.dataset.id = w.id;
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = w.id;
 
     const info = document.createElement("div");
-    info.className = "info";
-    const nameStrong = document.createElement("strong");
-    nameStrong.textContent = w.legal_name;
-    info.appendChild(nameStrong);
-    info.appendChild(document.createTextNode(` (${w.player_name})`));
-    info.appendChild(document.createElement("br"));
-    info.appendChild(document.createTextNode(`${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address}`));
-    info.appendChild(document.createElement("br"));
-    const dateSpan = document.createElement("span");
-    dateSpan.className = "muted";
-    dateSpan.textContent = new Date(w.created_at).toLocaleString();
-    info.appendChild(dateSpan);
-    row.appendChild(info);
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${w.legal_name} (${w.player_name})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address} · ${new Date(w.created_at).toLocaleString()}`;
+    info.append(primary, secondary);
+    card.appendChild(info);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "data-actions";
     const btnApprove = document.createElement("button");
     btnApprove.className = "btn-approve";
     btnApprove.dataset.action = "approve-withdrawal";
@@ -182,11 +196,11 @@ async function loadWithdrawals() {
     btnReject.className = "btn-reject";
     btnReject.dataset.action = "reject-withdrawal";
     btnReject.dataset.id = w.id;
-    btnReject.textContent = "Reject & Refund";
+    btnReject.textContent = "Reject";
     actions.append(btnApprove, btnReject);
-    row.appendChild(actions);
+    card.appendChild(actions);
 
-    frag.appendChild(row);
+    frag.appendChild(card);
   });
   list.appendChild(frag);
 }
@@ -197,28 +211,28 @@ async function loadOverviewStats() {
     const s = await api("/api/admin/report");
     const box = document.getElementById("overview-stats");
     const stats = [
-      ["Room state", s.room_state],
-      ["Players in round", s.players_in_round],
-      ["Prize pool", `${s.prize_pool} ETB`],
-      ["Pending deposits", s.pending_deposits],
-      ["Pending withdrawals", s.pending_withdrawals],
-      ["Registered users", s.registered_users],
-      ["Games played (recent)", s.games_played_recent],
-      ["Paid out (recent)", `${s.total_paid_out_recent} ETB`],
+      ["Room State", s.room_state.toUpperCase()],
+      ["Players Active", s.players_in_round],
+      ["Current Pool", `${s.prize_pool} ETB`],
+      ["Pending Deposits", s.pending_deposits],
+      ["Pending Withdrawals", s.pending_withdrawals],
+      ["Registered Users", s.registered_users],
+      ["Recent Games", s.games_played_recent],
+      ["Recent Payouts", `${s.total_paid_out_recent} ETB`],
     ];
     box.innerHTML = "";
     const frag = document.createDocumentFragment();
     stats.forEach(([label, value]) => {
-      const statBox = document.createElement("div");
-      statBox.className = "stat-box";
-      const valDiv = document.createElement("div");
-      valDiv.className = "stat-value";
-      valDiv.textContent = value;
-      const labDiv = document.createElement("div");
-      labDiv.className = "stat-label";
-      labDiv.textContent = label;
-      statBox.append(valDiv, labDiv);
-      frag.appendChild(statBox);
+      const card = document.createElement("div");
+      card.className = "stat-card";
+      const lab = document.createElement("div");
+      lab.className = "label";
+      lab.textContent = label;
+      const val = document.createElement("div");
+      val.className = "value";
+      val.textContent = value;
+      card.append(lab, val);
+      frag.appendChild(card);
     });
     box.appendChild(frag);
   } catch (e) {
@@ -241,23 +255,20 @@ async function loadGames() {
     }
     const frag = document.createDocumentFragment();
     games.forEach((g) => {
-      const row = document.createElement("div");
-      row.className = "admin-row";
-      row.dataset.id = g.id;
-      row.style.flexDirection = "column";
-      row.style.alignItems = "stretch";
+      const card = document.createElement("div");
+      card.className = "data-card";
+      card.style.flexDirection = "column";
+      card.style.alignItems = "stretch";
 
       const info = document.createElement("div");
-      info.className = "info";
-      const stateStrong = document.createElement("strong");
-      stateStrong.textContent = g.state.toUpperCase();
-      info.appendChild(stateStrong);
-      info.appendChild(document.createTextNode(` · ${g.players_count} cartela(s) · ${g.called_numbers_count} numbers called · Pool: ${g.prize_pool} ETB`));
-      info.appendChild(document.createElement("br"));
-      const dateSpan = document.createElement("span");
-      dateSpan.className = "muted small";
-      dateSpan.textContent = new Date(g.created_at).toLocaleString();
-      info.appendChild(dateSpan);
+      info.className = "data-info";
+      const primary = document.createElement("div");
+      primary.className = "primary";
+      primary.textContent = `${g.state.toUpperCase()} · ${g.players_count} cartelas · Pool: ${g.prize_pool} ETB`;
+      const secondary = document.createElement("div");
+      secondary.className = "secondary";
+      secondary.textContent = `${g.called_numbers_count} numbers drawn · ${new Date(g.created_at).toLocaleString()}`;
+      info.append(primary, secondary);
 
       if (g.winners.length) {
         g.winners.forEach((w) => {
@@ -270,14 +281,9 @@ async function loadGames() {
           winRow.appendChild(document.createTextNode(` - Cartela #${w.cartela_number} - ${w.payout} ETB`));
           info.appendChild(winRow);
         });
-      } else {
-        const noWinner = document.createElement("span");
-        noWinner.className = "muted small";
-        noWinner.textContent = " No winner yet";
-        info.appendChild(noWinner);
       }
-      row.appendChild(info);
-      frag.appendChild(row);
+      card.appendChild(info);
+      frag.appendChild(card);
     });
     list.appendChild(frag);
   } catch (e) {
@@ -317,25 +323,25 @@ function renderUsers(users) {
   }
   const frag = document.createDocumentFragment();
   users.forEach((u) => {
-    const row = document.createElement("div");
-    row.className = "admin-row";
-    row.dataset.id = u.id;
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = u.id;
 
     const info = document.createElement("div");
-    info.className = "info";
-    const nameStrong = document.createElement("strong");
-    nameStrong.textContent = u.display_name;
-    info.appendChild(nameStrong);
-    info.appendChild(document.createTextNode(` (${u.telegram_id})`));
-    info.appendChild(document.createElement("br"));
-    info.appendChild(document.createTextNode(`${u.phone_number || "No phone"} · ${u.registration_state}`));
-    info.appendChild(document.createElement("br"));
-    const statsSpan = document.createElement("span");
-    statsSpan.className = "muted small";
-    statsSpan.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Bonus: ${u.bonus_balance} ETB · Lifetime deposited: ${u.lifetime_deposited} ETB`;
-    info.appendChild(statsSpan);
-    row.appendChild(info);
-    frag.appendChild(row);
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${u.display_name} (${u.telegram_id})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${u.phone_number || "No phone"} · ${u.registration_state}`;
+    const stats = document.createElement("div");
+    stats.className = "secondary";
+    stats.style.marginTop = "4px";
+    stats.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Lifetime: ${u.lifetime_deposited} ETB`;
+    info.append(primary, secondary, stats);
+    card.appendChild(info);
+    frag.appendChild(card);
   });
   list.appendChild(frag);
 }
@@ -347,25 +353,26 @@ async function loadPaymentMethods() {
   list.innerHTML = "";
   const frag = document.createDocumentFragment();
   methods.forEach((m) => {
-    const row = document.createElement("div");
-    row.className = "admin-row";
-    row.dataset.id = m.id;
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = m.id;
 
     const info = document.createElement("div");
-    info.className = "info";
-    const nameStrong = document.createElement("strong");
-    nameStrong.textContent = m.name;
-    info.appendChild(nameStrong);
-    info.appendChild(document.createTextNode(` (${m.key}) - ${m.account_info} / ${m.account_holder || "Yonas Girma"}`));
-    info.appendChild(document.createElement("br"));
-    const statusSpan = document.createElement("span");
-    statusSpan.className = "muted";
-    statusSpan.textContent = `${m.active ? "Active" : "Inactive"} · deposit:${m.supports_deposit} · withdrawal:${m.supports_withdrawal}`;
-    info.appendChild(statusSpan);
-    row.appendChild(info);
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${m.name} (${m.key})`;
+    const secondary = document.createElement("div");
+    secondary.className = "secondary";
+    secondary.textContent = `${m.account_info} / ${m.account_holder || "Yonas Girma"}`;
+    const status = document.createElement("div");
+    status.className = "secondary";
+    status.textContent = `${m.active ? "Active" : "Inactive"} · Dep: ${m.supports_deposit} · Wd: ${m.supports_withdrawal}`;
+    info.append(primary, secondary, status);
+    card.appendChild(info);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "data-actions";
     const btnEdit = document.createElement("button");
     btnEdit.className = "btn-approve";
     btnEdit.dataset.action = "edit-method";
@@ -377,9 +384,9 @@ async function loadPaymentMethods() {
     btnDelete.dataset.id = m.id;
     btnDelete.textContent = "Delete";
     actions.append(btnEdit, btnDelete);
-    row.appendChild(actions);
+    card.appendChild(actions);
 
-    frag.appendChild(row);
+    frag.appendChild(card);
   });
   list.appendChild(frag);
   list._methods = methods;
@@ -418,17 +425,20 @@ async function loadAdmins() {
   list.innerHTML = "";
   const frag = document.createDocumentFragment();
   admins.forEach((a) => {
-    const row = document.createElement("div");
-    row.className = "admin-row";
-    row.dataset.id = a.telegram_id;
+    const card = document.createElement("div");
+    card.className = "data-card";
+    card.dataset.id = a.telegram_id;
 
     const info = document.createElement("div");
-    info.className = "info";
-    info.textContent = `${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}`;
-    row.appendChild(info);
+    info.className = "data-info";
+    const primary = document.createElement("div");
+    primary.className = "primary";
+    primary.textContent = `${a.telegram_id} ${a.is_super_admin ? "👑 Super Admin" : ""}`;
+    info.appendChild(primary);
+    card.appendChild(info);
 
     const actions = document.createElement("div");
-    actions.className = "actions";
+    actions.className = "data-actions";
     if (!a.is_super_admin) {
       const btnRemove = document.createElement("button");
       btnRemove.className = "btn-delete";
@@ -437,8 +447,8 @@ async function loadAdmins() {
       btnRemove.textContent = "Remove";
       actions.appendChild(btnRemove);
     }
-    row.appendChild(actions);
-    frag.appendChild(row);
+    card.appendChild(actions);
+    frag.appendChild(card);
   });
   list.appendChild(frag);
 }
@@ -527,7 +537,7 @@ document.addEventListener("click", async (e) => {
 });
 
 async function main() {
-  wireTabs();
+  wireNav();
 
   if (state.inTelegram) {
     // Inside Telegram: identity is proven by the signed initData itself -

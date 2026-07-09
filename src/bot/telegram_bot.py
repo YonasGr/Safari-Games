@@ -82,6 +82,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("play", self.play_command))
         self.app.add_handler(CommandHandler("balance", self.balance_command))
         self.app.add_handler(CommandHandler("topup", self.topup_command))
+        self.app.add_handler(CommandHandler("withdraw", self.withdraw_command))
         self.app.add_handler(CommandHandler("pending", self.pending_command))
         self.app.add_handler(CommandHandler("report", self.report_command))
         self.app.add_handler(CommandHandler("admin", self.admin_command))
@@ -156,14 +157,20 @@ class EthioBingoBot:
         text = (
             f"👋 Welcome back, *{player.payment_name or player.display_name}*!\n\n"
             f"💰 Balance: *{wallet.balance} ETB*{bonus_line}\n"
+            f"🏆 Winnings (withdrawable): *{wallet.won_balance} ETB*\n"
             f"🎯 Each round costs *{settings.game_stake_amount} ETB* to join.\n\n"
-            "Deposits and withdrawals are handled inside the game (tap Play Now). "
             "Pick an option below:"
         )
         keyboard = [
             [InlineKeyboardButton("🎮 Play Now", callback_data="play_now")],
-            [InlineKeyboardButton("💳 Deposit", callback_data="topup"), InlineKeyboardButton("💰 Balance", callback_data="balance")],
-            [InlineKeyboardButton("❓ Help", callback_data="help")],
+            [
+                InlineKeyboardButton("💳 Deposit", callback_data="topup"),
+                InlineKeyboardButton("🏧 Withdraw", callback_data="withdraw"),
+            ],
+            [
+                InlineKeyboardButton("💰 Balance", callback_data="balance"),
+                InlineKeyboardButton("❓ Help", callback_data="help"),
+            ],
         ]
         await update.message.reply_text(
             text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard)
@@ -194,15 +201,16 @@ class EthioBingoBot:
             await self.start_command(update, context)
             return
 
+        text = (update.message.text or "").strip()
+
         # Step: waiting for full name to finish registration.
         if player.registration_state == "pending_name":
-            name = update.message.text.strip()
-            if len(name) < 2:
+            if len(text) < 2:
                 await update.message.reply_text("Please send your full name (at least 2 characters).")
                 return
-            await self.players.set_payment_name(player.id, name)
+            await self.players.set_payment_name(player.id, text)
             grant = await self.wallets.grant_free_credit_if_eligible(player.id)
-            msg = f"🎉 All set, *{name}*! You're registered."
+            msg = f"🎉 All set, *{text}*! You're registered."
             if grant:
                 msg += (
                     f"\n\n🎁 We've added a *{grant.amount} ETB* bonus to your wallet so you can try the game - "
@@ -214,11 +222,10 @@ class EthioBingoBot:
             await self._send_main_menu(update, player)
             return
 
-        # Step: waiting for a top-up amount (free text - no fixed buttons,
-        # so players can deposit any amount within the allowed range).
+        # Step: waiting for a top-up amount
         if context.user_data.get("topup_state") == "awaiting_amount":
             try:
-                amount = int(update.message.text.strip())
+                amount = int(text)
                 if amount <= 0:
                     raise ValueError
             except ValueError:
@@ -233,10 +240,83 @@ class EthioBingoBot:
             context.user_data["topup_amount"] = amount
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                f"📸 Got it - {amount} ETB via {context.user_data.get('topup_method')}.\n\n"
+                f"📸 Got it - {amount} ETB.\n\n"
                 "Now send a *screenshot* of your payment confirmation.",
                 parse_mode="Markdown",
             )
+            return
+
+        # Step: waiting for withdrawal amount
+        if context.user_data.get("withdraw_state") == "awaiting_amount":
+            try:
+                amount = int(text)
+                if amount <= 0:
+                    raise ValueError
+            except ValueError:
+                await update.message.reply_text("Please send a valid positive number (ETB).")
+                return
+            s = await self.admin_service.get_settings()
+            wallet = await self.wallets.get_or_create_wallet(player.id)
+            if amount < s.min_withdrawal or amount > s.max_withdrawal:
+                await update.message.reply_text(
+                    f"⚠️ Amount must be between {s.min_withdrawal} and {s.max_withdrawal} ETB. Please try again."
+                )
+                return
+            if amount > wallet.won_balance:
+                await update.message.reply_text(
+                    f"⚠️ You can only withdraw your winnings ({wallet.won_balance} ETB). Please try a smaller amount."
+                )
+                return
+
+            context.user_data["withdraw_amount"] = amount
+            context.user_data["withdraw_state"] = "awaiting_legal_name"
+            await update.message.reply_text(
+                "👤 Please enter your *full legal name* as it appears on your ID/bank account:",
+                parse_mode="Markdown",
+            )
+            return
+
+        # Step: waiting for withdrawal legal name
+        if context.user_data.get("withdraw_state") == "awaiting_legal_name":
+            if len(text) < 2:
+                await update.message.reply_text("Please enter your full legal name.")
+                return
+            context.user_data["withdraw_legal_name"] = text
+            context.user_data["withdraw_state"] = "awaiting_address"
+            method_key = context.user_data.get("withdraw_method")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            method_name = method.name if method else "account"
+            await update.message.reply_text(
+                f"🏦 Please enter your *{method_name} number/address* where you want to receive the funds:",
+                parse_mode="Markdown",
+            )
+            return
+
+        # Step: waiting for withdrawal address
+        if context.user_data.get("withdraw_state") == "awaiting_address":
+            if len(text) < 5:
+                await update.message.reply_text("Please enter a valid account number/address.")
+                return
+            amount = context.user_data.get("withdraw_amount")
+            method_key = context.user_data.get("withdraw_method")
+            legal_name = context.user_data.get("withdraw_legal_name")
+            address = text
+
+            try:
+                txn = await self.wallets.request_withdrawal(player.id, amount, method_key, legal_name, address)
+                await update.message.reply_text(
+                    f"✅ Withdrawal request of *{amount} ETB* submitted!\n\n"
+                    f"It will be sent to your {method_key} account: `{address}` after admin review.",
+                    parse_mode="Markdown",
+                )
+            except Exception as e:
+                await update.message.reply_text(f"❌ Failed to submit withdrawal: {e}")
+
+            context.user_data.pop("withdraw_state", None)
+            context.user_data.pop("withdraw_amount", None)
+            context.user_data.pop("withdraw_method", None)
+            context.user_data.pop("withdraw_legal_name", None)
             return
 
         # Not expecting text right now.
@@ -267,15 +347,66 @@ class EthioBingoBot:
             return
 
         methods = await self.admin_service.list_payment_methods(active_only=True)
-        methods = [m for m in methods if m.supports_deposit] or None
-        if methods:
-            keyboard = [[InlineKeyboardButton(m.name, callback_data=f"topup_method_{m.key}")] for m in methods]
-        else:
-            keyboard = [[InlineKeyboardButton(m, callback_data=f"topup_method_{m}")] for m in settings.payment_method_list]
+        methods = [m for m in methods if m.supports_deposit]
+
+        # Group by name
+        groups = {}
+        for m in methods:
+            groups.setdefault(m.name, []).append(m)
+
+        if not groups:
+            await message.reply_text("No deposit methods available at the moment.")
+            return
+
+        keyboard = []
+        for name in sorted(groups.keys()):
+            keyboard.append([InlineKeyboardButton(name, callback_data=f"topup_group_{name}")])
+
         s = await self.admin_service.get_settings()
         await message.reply_text(
             f"💳 *Deposit Funds*\n\nMinimum {s.min_deposit} ETB, maximum {s.max_deposit} ETB per deposit.\n\n"
             "Choose a payment method:",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+
+    async def withdraw_command(self, update, context: ContextTypes.DEFAULT_TYPE):
+        user, message = self._user_and_message(update)
+        player = await self.players.get_by_telegram_id(str(user.id))
+        if not player or player.registration_state != "complete":
+            await message.reply_text("Please /start first to register.")
+            return
+
+        wallet = await self.wallets.get_or_create_wallet(player.id)
+        s = await self.admin_service.get_settings()
+
+        if wallet.won_balance < s.min_withdrawal:
+            await message.reply_text(
+                f"⚠️ You need at least {s.min_withdrawal} ETB in winnings to withdraw.\n"
+                f"Current winnings: {wallet.won_balance} ETB",
+                parse_mode="Markdown"
+            )
+            return
+
+        methods = await self.admin_service.list_payment_methods(active_only=True)
+        methods = [m for m in methods if m.supports_withdrawal]
+
+        groups = {}
+        for m in methods:
+            groups.setdefault(m.name, []).append(m)
+
+        if not groups:
+            await message.reply_text("No withdrawal methods available at the moment.")
+            return
+
+        keyboard = []
+        for name in sorted(groups.keys()):
+            keyboard.append([InlineKeyboardButton(name, callback_data=f"withdraw_group_{name}")])
+
+        await message.reply_text(
+            f"🏧 *Withdraw Winnings*\n\nAvailable: *{wallet.won_balance} ETB*\n"
+            f"Min: {s.min_withdrawal} ETB | Max: {s.max_withdrawal} ETB\n\n"
+            "Choose a withdrawal method:",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
@@ -559,28 +690,78 @@ Good luck! 🍀
             await self.help_command(query, context)
         elif data == "topup":
             await self.topup_command(query, context)
+        elif data == "withdraw":
+            await self.withdraw_command(query, context)
+        elif data.startswith("topup_group_"):
+            name = data.replace("topup_group_", "")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            group = [m for m in methods if m.name == name and m.supports_deposit]
+
+            if len(group) == 1:
+                await self._show_topup_details(query, group[0], context)
+            else:
+                keyboard = [[InlineKeyboardButton(f"{m.account_holder} ({m.account_info})", callback_data=f"topup_method_{m.key}")] for m in group]
+                await query.message.reply_text(
+                    f"💳 *{name}* - Choose an account to pay to:",
+                    parse_mode="Markdown",
+                    reply_markup=InlineKeyboardMarkup(keyboard)
+                )
         elif data.startswith("topup_method_"):
             method_key = data.replace("topup_method_", "")
-            context.user_data["topup_method"] = method_key
-            context.user_data["topup_state"] = "awaiting_amount"
-
             methods = await self.admin_service.list_payment_methods(active_only=True)
             method = next((m for m in methods if m.key == method_key), None)
-            s = await self.admin_service.get_settings()
-
             if method:
-                details = f"Name: {method.account_holder or 'Yonas Girma'}\nP.number: {method.account_info}"
-                if method.instructions:
-                    details += f"\n{method.instructions}"
-            else:
-                details = method_key  # legacy fallback name only
+                await self._show_topup_details(query, method, context)
 
-            await query.message.reply_text(
-                f"💳 *{method.name if method else method_key}*\n\n{details}\n\n"
-                f"Send the payment above, then type *how many ETB* you sent "
-                f"(minimum {s.min_deposit}, maximum {s.max_deposit}):",
-                parse_mode="Markdown",
-            )
+        elif data.startswith("withdraw_group_"):
+            name = data.replace("withdraw_group_", "")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            group = [m for m in methods if m.name == name and m.supports_withdrawal]
+
+            if len(group) == 1:
+                await self._start_withdraw_flow(query, group[0], context)
+            else:
+                keyboard = [[InlineKeyboardButton(f"{m.account_holder}", callback_data=f"withdraw_method_{m.key}")] for m in group]
+                await query.message.reply_text(
+                    f"🏧 *{name}* - Select provider:",
+                    parse_mode="Markdown",
+                    reply_markup=InlineKeyboardMarkup(keyboard)
+                )
+        elif data.startswith("withdraw_method_"):
+            method_key = data.replace("withdraw_method_", "")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            if method:
+                await self._start_withdraw_flow(query, method, context)
+
+    async def _show_topup_details(self, query, method, context):
+        s = await self.admin_service.get_settings()
+        context.user_data["topup_method"] = method.key
+        context.user_data["topup_state"] = "awaiting_amount"
+
+        details = f"👤 Name: *{method.account_holder or 'Yonas Girma'}*\n📱 P.number: `{method.account_info}`"
+        if method.instructions:
+            details += f"\n📝 {method.instructions}"
+
+        await query.message.reply_text(
+            f"💳 *{method.name}*\n\n{details}\n\n"
+            f"1️⃣ Send the payment to the account above (tap the number to copy).\n"
+            f"2️⃣ Then type *how many ETB* you sent "
+            f"(Min {s.min_deposit}, Max {s.max_deposit}):",
+            parse_mode="Markdown",
+        )
+
+    async def _start_withdraw_flow(self, query, method, context):
+        context.user_data["withdraw_method"] = method.key
+        context.user_data["withdraw_state"] = "awaiting_amount"
+        s = await self.admin_service.get_settings()
+
+        await query.message.reply_text(
+            f"🏧 *Withdraw via {method.name}*\n\n"
+            f"Please enter the *amount* you want to withdraw "
+            f"(Min {s.min_withdrawal}, Max {s.max_withdrawal} ETB):",
+            parse_mode="Markdown"
+        )
 
     def run(self):
         """Run the bot with long-polling."""

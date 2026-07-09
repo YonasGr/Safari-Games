@@ -19,105 +19,199 @@
     <p id="login-error" class="error-text"></p>
   </div>
 
-  <div id="admin-shell" class="hidden">
-    <header class="admin-header">
-      <h1>Safric Bingo Admin</h1>
-      <span id="role-badge" class="badge"></span>
-      <button id="logout-btn" class="text-btn">Log out</button>
+  <div id="admin-shell" class="admin-shell hidden">
+
+    <!-- Mobile Header (Mobile only) -->
+    <header class="mobile-nav-header">
+      <button id="menu-toggle" class="menu-toggle-btn" aria-label="Open Menu">☰</button>
+      <h1>Safric Admin</h1>
+      <span id="role-badge-mobile" class="badge"></span>
     </header>
 
-    <div id="overview-stats" class="overview-stats"></div>
+    <!-- Sidebar Navigation -->
+    <aside id="admin-sidebar" class="admin-sidebar">
+      <div class="sidebar-header">
+        <div class="brand">🚀 Safric Bingo</div>
+        <div class="admin-info">
+          <span id="role-badge" class="badge"></span>
+          <button id="logout-btn" class="logout-link">Log out</button>
+        </div>
+      </div>
 
-    <nav class="admin-tabs">
-      <button class="tab-btn active" data-tab="deposits">Deposits</button>
-      <button class="tab-btn" data-tab="withdrawals">Withdrawals</button>
-      <button class="tab-btn" data-tab="games">Games</button>
-      <button class="tab-btn" data-tab="users">Users</button>
-      <button class="tab-btn" data-tab="payments">Payment Methods</button>
-      <button class="tab-btn super-only" data-tab="admins">Admins</button>
-      <button class="tab-btn super-only" data-tab="settings">Settings</button>
-    </nav>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="dashboard">📊 Dashboard</button>
+        <div class="nav-section">Financials</div>
+        <button class="nav-item" data-tab="deposits">💳 Deposits</button>
+        <button class="nav-item" data-tab="withdrawals">🏧 Withdrawals</button>
+        <button class="nav-item" data-tab="payments">⚙️ Payment Methods</button>
+        <div class="nav-section">Operations</div>
+        <button class="nav-item" data-tab="games">🎲 Games History</button>
+        <button class="nav-item" data-tab="users">👥 User Directory</button>
+        <div class="nav-section super-only">System</div>
+        <button class="nav-item super-only" data-tab="admins">🛡️ Admins</button>
+        <button class="nav-item super-only" data-tab="settings">🔧 System Settings</button>
+      </nav>
+    </aside>
 
-    <section id="tab-deposits" class="tab-panel active">
-      <h2>Pending Deposits</h2>
-      <div id="deposits-list" class="admin-list"></div>
-    </section>
+    <!-- Sidebar Overlay (Mobile only) -->
+    <div id="sidebar-overlay" class="sidebar-overlay"></div>
 
-    <section id="tab-withdrawals" class="tab-panel">
-      <h2>Pending Withdrawals</h2>
-      <div id="withdrawals-list" class="admin-list"></div>
-    </section>
+    <!-- Main Content Area -->
+    <main class="admin-main">
 
-    <section id="tab-games" class="tab-panel">
-      <h2>Games</h2>
-      <p class="muted">Recent rounds - who won, which cartela, how much.</p>
-      <div id="games-list" class="admin-list"></div>
-    </section>
+      <!-- Dashboard / Analytics -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <header class="view-header">
+          <h2>System Analytics</h2>
+          <p class="muted">Live overview of bingo bot performance and financials.</p>
+        </header>
+        <div id="overview-stats" class="analytics-grid"></div>
+      </section>
 
-    <section id="tab-users" class="tab-panel">
-      <h2>Registered Users</h2>
-      <input id="users-search" type="text" placeholder="Filter by name or Telegram ID..." />
-      <div id="users-list" class="admin-list"></div>
-    </section>
+      <!-- Deposits -->
+      <section id="tab-deposits" class="tab-panel">
+        <header class="view-header">
+          <h2>Pending Deposits</h2>
+          <p class="muted">Review and credit user payments manually.</p>
+        </header>
+        <div id="deposits-list" class="admin-list-v2"></div>
+      </section>
 
-    <section id="tab-payments" class="tab-panel">
-      <h2>Payment Methods</h2>
-      <div id="payment-methods-list" class="admin-list"></div>
-      <h3>Add / Update a Method</h3>
-      <form id="payment-method-form" class="admin-form">
-        <input type="hidden" id="pm-id" />
-        <label for="pm-key">Key (e.g. telebirr, cbe)</label>
-        <input id="pm-key" required />
-        <label for="pm-name">Display name</label>
-        <input id="pm-name" required />
-        <label for="pm-account">Account number / handle</label>
-        <input id="pm-account" required />
-        <label for="pm-holder">Account holder name (optional)</label>
-        <input id="pm-holder" />
-        <label for="pm-instructions">Instructions (optional)</label>
-        <textarea id="pm-instructions"></textarea>
-        <label class="checkbox" for="pm-active"><input type="checkbox" id="pm-active" checked /> Active</label>
-        <label class="checkbox" for="pm-deposit"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
-        <label class="checkbox" for="pm-withdrawal"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
-        <button type="submit" class="primary-btn">Save Payment Method</button>
-      </form>
-    </section>
+      <!-- Withdrawals -->
+      <section id="tab-withdrawals" class="tab-panel">
+        <header class="view-header">
+          <h2>Pending Withdrawals</h2>
+          <p class="muted">Mark withdrawals as paid once transferred.</p>
+        </header>
+        <div id="withdrawals-list" class="admin-list-v2"></div>
+      </section>
 
-    <section id="tab-admins" class="tab-panel">
-      <h2>Admins</h2>
-      <div id="admins-list" class="admin-list"></div>
-      <h3>Add Admin</h3>
-      <form id="add-admin-form" class="admin-form">
-        <label for="new-admin-id">Telegram numeric ID</label>
-        <input id="new-admin-id" required />
-        <button type="submit" class="primary-btn">Add Admin</button>
-      </form>
-    </section>
+      <!-- Games -->
+      <section id="tab-games" class="tab-panel">
+        <header class="view-header">
+          <h2>Games History</h2>
+          <p class="muted">Audit trail of recent bingo rounds and winners.</p>
+        </header>
+        <div id="games-list" class="admin-list-v2"></div>
+      </section>
 
-    <section id="tab-settings" class="tab-panel">
-      <h2>System Settings</h2>
-      <form id="settings-form" class="admin-form">
-        <label for="s-stake">Stake amount per round (ETB)</label>
-        <input type="number" id="s-stake" />
-        <label for="s-bonus">Registration bonus (ETB, bonus balance)</label>
-        <input type="number" id="s-bonus" />
-        <label for="s-countdown">Lobby countdown (seconds)</label>
-        <input type="number" id="s-countdown" />
-        <label for="s-draw-interval">Draw interval (seconds between each number called)</label>
-        <input type="number" id="s-draw-interval" />
-        <label for="s-min-dep">Min deposit (ETB)</label>
-        <input type="number" id="s-min-dep" />
-        <label for="s-max-dep">Max deposit (ETB)</label>
-        <input type="number" id="s-max-dep" />
-        <label for="s-min-wd">Min withdrawal (ETB)</label>
-        <input type="number" id="s-min-wd" />
-        <label for="s-max-wd">Max withdrawal (ETB)</label>
-        <input type="number" id="s-max-wd" />
-        <label for="s-payout">Payout ratio (0-1, share of prize pool paid to winner)</label>
-        <input type="number" step="0.01" id="s-payout" />
-        <button type="submit" class="primary-btn">Save Settings</button>
-      </form>
-    </section>
+      <!-- Users -->
+      <section id="tab-users" class="tab-panel">
+        <header class="view-header">
+          <h2>User Directory</h2>
+          <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID..." />
+        </header>
+        <div id="users-list" class="admin-list-v2"></div>
+      </section>
+
+      <!-- Payment Methods -->
+      <section id="tab-payments" class="tab-panel">
+        <header class="view-header">
+          <h2>Payment Methods</h2>
+          <p class="muted">Configure Telebirr, CBE, and other provider details.</p>
+        </header>
+        <div id="payment-methods-list" class="admin-list-v2"></div>
+        <div class="form-card">
+          <h3>Add / Update a Method</h3>
+          <form id="payment-method-form" class="admin-form">
+            <input type="hidden" id="pm-id" />
+            <div class="form-grid">
+              <div class="field">
+                <label for="pm-key">Key (e.g. telebirr, cbe)</label>
+                <input id="pm-key" required />
+              </div>
+              <div class="field">
+                <label for="pm-name">Display name</label>
+                <input id="pm-name" required />
+              </div>
+              <div class="field">
+                <label for="pm-account">Account number / handle</label>
+                <input id="pm-account" required />
+              </div>
+              <div class="field">
+                <label for="pm-holder">Account holder name</label>
+                <input id="pm-holder" />
+              </div>
+            </div>
+            <label for="pm-instructions">Instructions (optional)</label>
+            <textarea id="pm-instructions" rows="2"></textarea>
+            <div class="checkbox-group">
+              <label class="checkbox" for="pm-active"><input type="checkbox" id="pm-active" checked /> Active</label>
+              <label class="checkbox" for="pm-deposit"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
+              <label class="checkbox" for="pm-withdrawal"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
+            </div>
+            <button type="submit" class="primary-btn">Save Payment Method</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Admins -->
+      <section id="tab-admins" class="tab-panel">
+        <header class="view-header">
+          <h2>Platform Admins</h2>
+          <p class="muted">Grant or revoke administrative access.</p>
+        </header>
+        <div id="admins-list" class="admin-list-v2"></div>
+        <div class="form-card">
+          <h3>Add New Admin</h3>
+          <form id="add-admin-form" class="admin-form">
+            <label for="new-admin-id">Telegram numeric ID</label>
+            <input id="new-admin-id" required placeholder="e.g. 12345678" />
+            <button type="submit" class="primary-btn">Add Admin</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Settings -->
+      <section id="tab-settings" class="tab-panel">
+        <header class="view-header">
+          <h2>System Settings</h2>
+          <p class="muted">Tune stake amounts, payout ratios, and game intervals.</p>
+        </header>
+        <form id="settings-form" class="admin-form">
+          <div class="form-grid">
+            <div class="field">
+              <label for="s-stake">Stake per round (ETB)</label>
+              <input type="number" id="s-stake" />
+            </div>
+            <div class="field">
+              <label for="s-bonus">Registration bonus (ETB)</label>
+              <input type="number" id="s-bonus" />
+            </div>
+            <div class="field">
+              <label for="s-countdown">Lobby countdown (s)</label>
+              <input type="number" id="s-countdown" />
+            </div>
+            <div class="field">
+              <label for="s-draw-interval">Draw interval (s)</label>
+              <input type="number" id="s-draw-interval" />
+            </div>
+            <div class="field">
+              <label for="s-min-dep">Min deposit (ETB)</label>
+              <input type="number" id="s-min-dep" />
+            </div>
+            <div class="field">
+              <label for="s-max-dep">Max deposit (ETB)</label>
+              <input type="number" id="s-max-dep" />
+            </div>
+            <div class="field">
+              <label for="s-min-wd">Min withdrawal (ETB)</label>
+              <input type="number" id="s-min-wd" />
+            </div>
+            <div class="field">
+              <label for="s-max-wd">Max withdrawal (ETB)</label>
+              <input type="number" id="s-max-wd" />
+            </div>
+            <div class="field">
+              <label for="s-payout">Payout ratio (0-1)</label>
+              <input type="number" step="0.01" id="s-payout" />
+            </div>
+          </div>
+          <button type="submit" class="primary-btn" style="max-width: 240px;">Save Settings</button>
+        </form>
+      </section>
+
+    </main>
   </div>
 
   <div id="admin-toast" class="toast hidden"></div>
