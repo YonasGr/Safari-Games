@@ -909,35 +909,51 @@ async function populateProfileDrawer() {
     return;
   }
 
-  const rows = [
-    ["Name", tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : profile.display_name || "-"],
-    ["Telegram username", tgUser?.username ? `@${tgUser.username}` : "-"],
-    ["User ID", tgUser?.id || profile.telegram_id || "-"],
-    ["Contact", profile.phone_number || "Not shared"],
-    ["Account status", profile.is_registered ? "Registered" : "Incomplete registration"],
-    ["Balance (total real)", `${profile.balance} ETB`],
-    ["Won balance (withdrawable)", `${profile.won_balance} ETB`],
-    ["Deposited (lifetime)", `${profile.lifetime_deposited} ETB`],
-    ["Bonus balance (playable only)", `${profile.bonus_balance} ETB`],
-  ];
-
   fields.innerHTML = "";
   const frag = document.createDocumentFragment();
-  rows.forEach(([label, value]) => {
-    const div = document.createElement("div");
-    div.className = "profile-field";
 
-    const labelSpan = document.createElement("span");
-    labelSpan.className = "label";
-    labelSpan.textContent = label;
+  // Helper to build a section
+  const addSection = (title, items) => {
+    const head = document.createElement("div");
+    head.className = "profile-section-title";
+    head.textContent = title;
+    frag.appendChild(head);
 
-    const valueSpan = document.createElement("span");
-    valueSpan.className = "value";
-    valueSpan.textContent = value;
+    const group = document.createElement("div");
+    group.className = "profile-group";
+    items.forEach(([label, value, extraClass]) => {
+      const field = document.createElement("div");
+      field.className = "profile-field";
+      const lbl = document.createElement("span");
+      lbl.className = "label";
+      lbl.textContent = label;
+      const val = document.createElement("span");
+      val.className = "value" + (extraClass ? ` ${extraClass}` : "");
+      val.textContent = value;
+      field.append(lbl, val);
+      group.appendChild(field);
+    });
+    frag.appendChild(group);
+  };
 
-    div.append(labelSpan, valueSpan);
-    frag.appendChild(div);
-  });
+  addSection("Identity", [
+    ["Name", tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : profile.display_name || "-"],
+    ["Username", tgUser?.username ? `@${tgUser.username}` : "-"],
+    ["User ID", String(tgUser?.id || profile.telegram_id || "-")],
+  ]);
+
+  addSection("Account", [
+    ["Contact", profile.phone_number || "Not shared"],
+    ["Status", profile.is_registered ? "Registered" : "Unregistered", profile.is_registered ? "success" : ""],
+  ]);
+
+  addSection("Wallet", [
+    ["Total Balance", `${profile.balance} ETB`, "highlight"],
+    ["Withdrawable", `${profile.won_balance} ETB`, "success"],
+    ["Bonus Credit", `${profile.bonus_balance} ETB`],
+    ["Lifetime In", `${profile.lifetime_deposited} ETB`],
+  ]);
+
   fields.appendChild(frag);
 }
 
