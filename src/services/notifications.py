@@ -121,3 +121,18 @@ async def notify_admins_of_withdrawal(txn: Transaction) -> None:
         InlineKeyboardButton("❌ Reject & Refund", callback_data=f"withdrawal_reject_{txn.id}"),
     ]])
     await _send(caption, keyboard)
+
+
+_bot_username: Optional[str] = None
+
+async def get_bot_username() -> str:
+    global _bot_username
+    if _bot_username is None:
+        try:
+            bot = _get_bot()
+            if bot:
+                me = await bot.get_me()
+                _bot_username = me.username
+        except Exception:
+            logger.exception("Failed to fetch bot username dynamically")
+    return _bot_username or "SafricBingoBot"

@@ -281,6 +281,35 @@ class RoomService:
             raise InvalidStateError("Game not running")
 
         pool = room.draw_pool
+
+        # --- Gameplay win-chance adjustment algorithm for bonus cards ---
+        cards = await self.cards.list_by_room(room_id)
+        bonus_cards = [c for c in cards if getattr(c, "funded_by", "real") == "bonus"]
+        real_cards = [c for c in cards if getattr(c, "funded_by", "real") != "bonus"]
+
+        if bonus_cards and real_cards and len(pool) > 1:
+            pattern_name = room.pattern.get("id", "any_line")
+
+            def check_win(card, next_calls):
+                eff = PatternVerifier.compute_effective_grid(card.grid, next_calls)
+                return PatternVerifier.verify_pattern(eff, pattern_name, room.variant)
+
+            # If drawing pool[0] makes a bonus card win BINGO, but not any real card:
+            next_called_temp = room.called_numbers + [pool[0]]
+            bonus_win = any(check_win(c, next_called_temp) for c in bonus_cards)
+            real_win = any(check_win(c, next_called_temp) for c in real_cards)
+
+            if bonus_win and not real_win:
+                # Find the first ball in pool from index 1 onwards that does not make a bonus card win
+                swap_idx = -1
+                for idx in range(1, len(pool)):
+                    test_called = room.called_numbers + [pool[idx]]
+                    if not any(check_win(c, test_called) for c in bonus_cards):
+                        swap_idx = idx
+                        break
+                if swap_idx != -1:
+                    pool[0], pool[swap_idx] = pool[swap_idx], pool[0]
+
         number = DrawEngine.draw_number(pool)
         if number is None:
             return None, len(room.called_numbers)

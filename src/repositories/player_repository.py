@@ -40,21 +40,32 @@ class PlayerRepository(BaseRepository):
             # back to a plain count. Fine for admin-dashboard purposes.
             return len(await self.list_all(limit=10_000))
 
-    async def create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
+    async def create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None, referred_by: Optional[str] = None) -> Player:
         # IMPORTANT: id is deterministic (`tg_<telegram_id>`), NOT a random
         # uuid. The Mini App computes this exact same id client-side
         # (`tg_${user.id}`) from Telegram's WebApp initData, so the bot's
         # registration/top-up flow and the Mini App's wallet/game calls
         # always resolve to the same player + wallet document.
-        player = Player(id=f"tg_{telegram_id}", telegram_id=telegram_id, display_name=display_name, avatar_url=avatar_url)
+        player = Player(
+            id=f"tg_{telegram_id}",
+            telegram_id=telegram_id,
+            display_name=display_name,
+            avatar_url=avatar_url,
+            referred_by=referred_by,
+        )
         await self.collection.document(player.id).set(player.model_dump())
         return player
 
-    async def get_or_create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None) -> Player:
+    async def get_or_create(self, telegram_id: str, display_name: str, avatar_url: Optional[str] = None, referred_by: Optional[str] = None) -> Player:
         existing = await self.get_by_telegram_id(telegram_id)
         if existing:
             return existing
-        return await self.create(telegram_id, display_name, avatar_url)
+        return await self.create(telegram_id, display_name, avatar_url, referred_by)
+
+    async def list_referrals(self) -> List[Player]:
+        """Fetch all players who were referred by someone."""
+        query = self.collection.where("referred_by", ">=", "0")
+        return [Player(**d.to_dict()) async for d in query.stream() if d.to_dict().get("referred_by")]
 
     async def touch(self, player_id: str) -> None:
         await self.collection.document(player_id).update({"updated_at": utcnow()})

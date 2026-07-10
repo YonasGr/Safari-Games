@@ -41,6 +41,8 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+MAX_REFERRALS = 3  # each user can invite up to 3 people
+
 
 class EthioBingoBot:
     """Main Telegram Bot class."""
@@ -121,10 +123,30 @@ class EthioBingoBot:
 
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
+        # Check for a referral deep-link payload (e.g. /start ref_12345678)
+        ref_payload = None
+        if context.args:
+            arg = context.args[0]
+            if arg.startswith("ref_"):
+                ref_payload = arg[4:]  # the referrer's telegram_id
+
         player = await self.players.get_or_create(
             telegram_id=str(user.id),
             display_name=user.full_name or user.username or f"Player{user.id}",
         )
+
+        # Only set referred_by once and only if the player is brand-new
+        # (pending_contact = they have never shared contact yet) and the
+        # referrer is not themselves.
+        if (
+            ref_payload
+            and ref_payload != str(user.id)
+            and player.registration_state == "pending_contact"
+            and not player.referred_by
+        ):
+            await self.players.update(player.id, {"referred_by": ref_payload})
+            player = await self.players.get_by_id(player.id)  # refresh
+
         await self._continue_registration_or_greet(update, player)
 
     async def _continue_registration_or_greet(self, update: Update, player: Player):
@@ -169,8 +191,9 @@ class EthioBingoBot:
             ],
             [
                 InlineKeyboardButton("💰 Balance", callback_data="balance"),
-                InlineKeyboardButton("❓ Help", callback_data="help"),
+                InlineKeyboardButton("🤝 Referral", callback_data="referral"),
             ],
+            [InlineKeyboardButton("❓ Help", callback_data="help")],
         ]
         await update.message.reply_text(
             text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup(keyboard)
@@ -219,6 +242,35 @@ class EthioBingoBot:
                 )
             await update.message.reply_text(msg, parse_mode="Markdown")
             player = await self.players.get_by_id(player.id)
+
+            # Credit the referrer (if any) now that registration is complete
+            if player.referred_by and player.referred_by != player.telegram_id:
+                referrer = await self.players.get_by_telegram_id(player.referred_by)
+                if referrer and referrer.referral_count < MAX_REFERRALS:
+                    try:
+                        s = await self.admin_service.get_settings()
+                        await self.wallets.credit_referral_bonus(
+                            referrer.id, s.referral_bonus, player.id
+                        )
+                        # Bump referral count on the referrer
+                        new_count = referrer.referral_count + 1
+                        await self.players.update(referrer.id, {"referral_count": new_count})
+                        # Notify the referrer
+                        try:
+                            await self.app.bot.send_message(
+                                chat_id=int(referrer.telegram_id),
+                                text=(
+                                    f"🎉 Your referral *{player.payment_name or player.display_name}* just registered!\n"
+                                    f"You've earned *{s.referral_bonus} ETB* bonus credit. "
+                                    f"Total referrals: {new_count}/{MAX_REFERRALS}."
+                                ),
+                                parse_mode="Markdown",
+                            )
+                        except Exception:  # noqa: BLE001
+                            logger.exception("Failed to notify referrer %s", referrer.telegram_id)
+                    except Exception:  # noqa: BLE001
+                        logger.exception("Failed to credit referral bonus for %s", referrer.id)
+
             await self._send_main_menu(update, player)
             return
 
@@ -569,6 +621,38 @@ class EthioBingoBot:
                 logger.exception("Failed to notify player %s of withdrawal decision", player.telegram_id)
 
     # ------------------------------------------------------------------
+    # Referral
+    # ------------------------------------------------------------------
+
+    async def referral_command(self, update, context: ContextTypes.DEFAULT_TYPE):
+        user, message = self._user_and_message(update)
+        player = await self.players.get_by_telegram_id(str(user.id))
+        if not player or player.registration_state != "complete":
+            await message.reply_text("Please /start first to register.")
+            return
+
+        s = await self.admin_service.get_settings()
+        from src.services.notifications import get_bot_username
+        bot_username = await get_bot_username()
+        referral_link = f"https://t.me/{bot_username}?start=ref_{player.telegram_id}"
+        slots_used = player.referral_count
+        slots_remaining = max(0, MAX_REFERRALS - slots_used)
+
+        text = (
+            f"🤝 *Your Referral Link*\n\n"
+            f"Share this link with friends - when they register and complete sign-up, "
+            f"you'll earn *{s.referral_bonus} ETB* bonus credit each time!\n\n"
+            f"🔗 `{referral_link}`\n\n"
+            f"📊 *Your stats:*\n"
+            f"• Friends invited: *{slots_used}/{MAX_REFERRALS}*\n"
+            f"• Slots remaining: *{slots_remaining}*\n"
+            f"• Bonus per referral: *{s.referral_bonus} ETB*\n\n"
+            f"_Note: Referral bonus is added to your bonus balance "
+            "(playable but not directly withdrawable)._"
+        )
+        await message.reply_text(text, parse_mode="Markdown")
+
+    # ------------------------------------------------------------------
     # Play / help
     # ------------------------------------------------------------------
 
@@ -733,6 +817,8 @@ Good luck! 🍀
             await self.topup_command(query, context)
         elif data == "withdraw":
             await self.withdraw_command(query, context)
+        elif data == "referral":
+            await self.referral_command(query, context)
         elif data.startswith("topup_group_"):
             name = data.replace("topup_group_", "")
             methods = await self.admin_service.list_payment_methods(active_only=True)

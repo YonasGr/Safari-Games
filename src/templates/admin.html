@@ -59,6 +59,7 @@
         <div class="nav-section">Operations</div>
         <button class="nav-item" data-tab="games">🎲 Games History</button>
         <button class="nav-item" data-tab="users">👥 User Directory</button>
+        <button class="nav-item" data-tab="referrals">🤝 Referrals</button>
         <div class="nav-section super-only">System</div>
         <button class="nav-item super-only" data-tab="admins">🛡️ Admins</button>
         <button class="nav-item super-only" data-tab="settings">🔧 System Settings</button>
@@ -114,6 +115,16 @@
           <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" />
         </header>
         <div id="users-list" class="admin-list-v2"></div>
+      </section>
+
+      <!-- Referrals -->
+      <section id="tab-referrals" class="tab-panel">
+        <header class="view-header">
+          <h2>Referral Programme</h2>
+          <p class="muted">See who invited who and how many referrals each user has made.</p>
+        </header>
+        <div id="referrals-summary" class="analytics-grid" style="margin-bottom:1.5rem;"></div>
+        <div id="referrals-list" class="admin-list-v2"></div>
       </section>
 
       <!-- Payment Methods -->
@@ -193,6 +204,10 @@
             <div class="field">
               <label for="s-bonus">Registration bonus (ETB)</label>
               <input type="number" id="s-bonus" placeholder="50" />
+            </div>
+            <div class="field">
+              <label for="s-referral-bonus">Referral bonus per invite (ETB)</label>
+              <input type="number" id="s-referral-bonus" placeholder="20" />
             </div>
             <div class="field">
               <label for="s-countdown">Lobby countdown (s)</label>

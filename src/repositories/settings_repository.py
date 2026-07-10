@@ -28,6 +28,7 @@ class SettingsRepository(BaseRepository):
             free_credit_amount=env_settings.free_credit_amount,
             lobby_countdown_seconds=env_settings.lobby_countdown_seconds,
             draw_interval=env_settings.default_draw_interval,
+            referral_bonus=20,
         )
         await self.collection.document(_DOC_ID).set(defaults.model_dump())
         return defaults

@@ -658,3 +658,24 @@ textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
 }
 .toast.error   { background: var(--danger-red); }
 .toast.success { background: var(--success-green); }
+
+/* =========================================================================
+   Referral sub-list (inside admin panel referrals tab)
+   ========================================================================= */
+.referral-sub-list {
+  list-style: none;
+  padding: 0.5rem 0 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.referral-sub-list li {
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  padding: 0.2rem 0.5rem;
+  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid oklch(55% 0.2 315);
+}

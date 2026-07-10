@@ -40,6 +40,8 @@ class Player(BaseModel):
     # manual tap. Purely a client convenience flag, mirrored server-side so
     # it persists across sessions/devices.
     auto_bingo_enabled: bool = False
+    referred_by: Optional[str] = None  # telegram_id of the player who invited them
+    referral_count: int = 0  # number of successfully referred users (max 3)
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -210,6 +212,7 @@ class SystemSettings(BaseModel):
     min_withdrawal: int = 200
     max_withdrawal: int = 10000
     payout_ratio: float = 0.8  # fraction of the prize pool paid to the winner
+    referral_bonus: int = 20
     updated_at: datetime = Field(default_factory=utcnow)
 
 

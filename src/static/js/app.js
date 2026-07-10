@@ -1057,6 +1057,88 @@ async function populateProfileDrawer() {
     ["Lifetime In", `${profile.lifetime_deposited} ETB`],
   ]);
 
+  // --- Referral section ---
+  try {
+    const ref = await api(`/api/referral-link/${state.playerId}`);
+    const refHead = document.createElement("div");
+    refHead.className = "profile-section-title";
+    refHead.textContent = "Referral Programme";
+    frag.appendChild(refHead);
+
+    const refGroup = document.createElement("div");
+    refGroup.className = "profile-group referral-group";
+
+    // Stats row
+    const statsRow = document.createElement("div");
+    statsRow.className = "referral-stats-row";
+    statsRow.innerHTML = `
+      <div class="ref-stat">
+        <span class="ref-stat-val">${ref.referral_count}/${ref.max_referrals}</span>
+        <span class="ref-stat-lbl">Invited</span>
+      </div>
+      <div class="ref-stat">
+        <span class="ref-stat-val">${ref.slots_remaining}</span>
+        <span class="ref-stat-lbl">Slots Left</span>
+      </div>
+      <div class="ref-stat">
+        <span class="ref-stat-val">${ref.bonus_per_referral} ETB</span>
+        <span class="ref-stat-lbl">Per Invite</span>
+      </div>
+    `;
+    refGroup.appendChild(statsRow);
+
+    if (ref.slots_remaining > 0) {
+      // Referral link copy area
+      const linkWrap = document.createElement("div");
+      linkWrap.className = "referral-link-wrap";
+      const linkInput = document.createElement("input");
+      linkInput.type = "text";
+      linkInput.readOnly = true;
+      linkInput.className = "referral-link-input";
+      linkInput.value = ref.referral_link;
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "referral-copy-btn";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", async () => {
+        try {
+          if (navigator.clipboard) {
+            await navigator.clipboard.writeText(ref.referral_link);
+          } else {
+            linkInput.select();
+            document.execCommand("copy");
+          }
+          copyBtn.textContent = "Copied!";
+          setTimeout(() => { copyBtn.textContent = "Copy"; }, 2000);
+        } catch (_) { showToast("Could not copy"); }
+      });
+      linkWrap.append(linkInput, copyBtn);
+      refGroup.appendChild(linkWrap);
+
+      // Share via Telegram button
+      const shareBtn = document.createElement("button");
+      shareBtn.className = "referral-share-btn";
+      shareBtn.textContent = "📤 Share via Telegram";
+      shareBtn.addEventListener("click", () => {
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(ref.referral_link)}&text=${encodeURIComponent("Join me on Safric Bingo! Use my link to sign up:")}`;
+        if (tg?.openTelegramLink) {
+          tg.openTelegramLink(shareUrl);
+        } else {
+          window.open(shareUrl, "_blank");
+        }
+      });
+      refGroup.appendChild(shareBtn);
+    } else {
+      const maxMsg = document.createElement("p");
+      maxMsg.className = "muted small";
+      maxMsg.textContent = `You've reached the maximum of ${ref.max_referrals} referrals. Well done! 🎉`;
+      refGroup.appendChild(maxMsg);
+    }
+
+    frag.appendChild(refGroup);
+  } catch (_) {
+    // Silently skip referral section if not available
+  }
+
   fields.appendChild(frag);
 }
 
@@ -1085,6 +1167,11 @@ function wireEvents() {
   document.getElementById("profile-withdraw-btn")?.addEventListener("click", () => {
     closeProfileDrawer();
     openWithdrawModal();
+  });
+  document.getElementById("profile-referral-btn")?.addEventListener("click", () => {
+    // Scroll the referral section into view inside the drawer
+    const drawer = document.getElementById("profile-drawer");
+    if (drawer) drawer.scrollTo({ top: drawer.scrollHeight, behavior: "smooth" });
   });
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);

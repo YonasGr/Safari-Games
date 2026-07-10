@@ -138,6 +138,7 @@ jobs:
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
               SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
               ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
               ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
               PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
               PAYMENT_METHODS="Telebirr,CBE Birr" \
@@ -188,6 +189,7 @@ jobs:
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
               SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
               ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
               ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
               PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
               PAYMENT_METHODS="Telebirr,CBE Birr" \

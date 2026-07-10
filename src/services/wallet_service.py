@@ -103,6 +103,24 @@ class WalletService:
             )
         )
 
+    async def credit_referral_bonus(self, player_id: str, amount: int, referred_player_id: str) -> Transaction:
+        """Credit referral reward to the inviter's bonus_balance."""
+        wallet = await self.get_or_create_wallet(player_id)
+        new_bonus = wallet.bonus_balance + amount
+        await self.wallet_repo.update(
+            player_id, {"bonus_balance": new_bonus}
+        )
+        return await self.transaction_repo.create(
+            Transaction(
+                player_id=player_id,
+                type="referral_bonus",
+                amount=amount,
+                balance_after=new_bonus,
+                status="completed",
+                note=f"Referred player ID: {referred_player_id} (bonus balance - not withdrawable)",
+            )
+        )
+
     # ------------------------------------------------------------------
     # Deposits (self-serve amount, admin-approved)
     # ------------------------------------------------------------------

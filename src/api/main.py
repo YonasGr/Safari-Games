@@ -804,6 +804,34 @@ async def get_profile(
         "won_balance": wallet.won_balance,
         "bonus_balance": wallet.bonus_balance,
         "lifetime_deposited": wallet.lifetime_deposited,
+        "referral_count": player.referral_count if player else 0,
+        "referred_by": player.referred_by if player else None,
+    }
+
+
+@app.get("/api/referral-link/{player_id}")
+async def get_referral_link(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Returns the player's unique referral link and current referral stats."""
+    await _require_player_identity(player_id, x_telegram_init_data)
+    player = await PlayerRepository().get_by_id(player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+    s = await get_admin_service().get_settings()
+    from src.services.notifications import get_bot_username
+    bot_username = await get_bot_username()
+    telegram_id = player.telegram_id
+    referral_link = f"https://t.me/{bot_username}?start=ref_{telegram_id}"
+    max_referrals = 3
+    slots_remaining = max(0, max_referrals - player.referral_count)
+    return {
+        "referral_link": referral_link,
+        "referral_count": player.referral_count,
+        "max_referrals": max_referrals,
+        "slots_remaining": slots_remaining,
+        "bonus_per_referral": s.referral_bonus,
     }
 
 
@@ -1000,6 +1028,47 @@ async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_adm
             "created_at": p.created_at.isoformat(),
         })
     return {"users": out, "total_shown": len(out)}
+
+
+@app.get("/api/admin/referrals")
+async def admin_list_referrals(admin_id: str = Depends(require_admin_dep)):
+    """Returns the full referral tree: every player who was referred, who
+    referred them, and how many users each referrer has brought in."""
+    player_repo = PlayerRepository()
+    # All players who were referred by someone
+    referred_players = await player_repo.list_referrals()
+    # All players who have referred at least one person
+    all_players = await player_repo.list_all(limit=2000)
+    referrers = {p.telegram_id: p for p in all_players if p.referral_count > 0}
+
+    referral_map = {}  # referrer_telegram_id -> list of referred players
+    for ref_player in referred_players:
+        if not ref_player.referred_by:
+            continue
+        referrer_tg_id = ref_player.referred_by
+        if referrer_tg_id not in referral_map:
+            referrer = next((p for p in all_players if p.telegram_id == referrer_tg_id), None)
+            referral_map[referrer_tg_id] = {
+                "referrer_id": f"tg_{referrer_tg_id}" if referrer else referrer_tg_id,
+                "referrer_name": referrer.display_name if referrer else referrer_tg_id,
+                "referrer_telegram_id": referrer_tg_id,
+                "total_referrals": referrer.referral_count if referrer else 0,
+                "referred_users": [],
+            }
+        referral_map[referrer_tg_id]["referred_users"].append({
+            "player_id": ref_player.id,
+            "display_name": ref_player.display_name,
+            "telegram_id": ref_player.telegram_id,
+            "joined_at": ref_player.created_at.isoformat(),
+        })
+
+    s = await get_admin_service().get_settings()
+    return {
+        "referrals": list(referral_map.values()),
+        "total_referrers": len(referral_map),
+        "total_referred_users": len(referred_players),
+        "bonus_per_referral": s.referral_bonus,
+    }
 
 
 @app.get("/api/admin/games")

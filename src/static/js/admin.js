@@ -57,6 +57,7 @@ async function login() {
     loadPaymentMethods(),
     loadUsers(),
     loadGames(),
+    loadReferrals(),
     state.isSuperAdmin && loadAdmins(),
     state.isSuperAdmin && loadSettings(),
   ]);
@@ -490,6 +491,7 @@ async function loadSettings() {
   const s = await api("/api/admin/settings");
   document.getElementById("s-stake").value = s.stake_amount;
   document.getElementById("s-bonus").value = s.free_credit_amount;
+  document.getElementById("s-referral-bonus").value = s.referral_bonus;
   document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
   document.getElementById("s-draw-interval").value = s.draw_interval;
   document.getElementById("s-min-dep").value = s.min_deposit;
@@ -507,6 +509,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
       body: JSON.stringify({
         stake_amount: Number(document.getElementById("s-stake").value),
         free_credit_amount: Number(document.getElementById("s-bonus").value),
+        referral_bonus: Number(document.getElementById("s-referral-bonus").value),
         lobby_countdown_seconds: Number(document.getElementById("s-countdown").value),
         draw_interval: Number(document.getElementById("s-draw-interval").value),
         min_deposit: Number(document.getElementById("s-min-dep").value),
@@ -521,6 +524,72 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
     toast(err.message, "error");
   }
 });
+
+// --- Referrals ---
+async function loadReferrals() {
+  try {
+    const data = await api("/api/admin/referrals");
+    // Summary stats
+    const summaryEl = document.getElementById("referrals-summary");
+    if (summaryEl) {
+      summaryEl.innerHTML = [
+        { label: "Total Referrers", value: data.total_referrers },
+        { label: "Total Referred", value: data.total_referred_users },
+        { label: "Bonus Per Invite", value: `${data.bonus_per_referral} ETB` },
+      ].map(s => `
+        <div class="stat-card">
+          <div class="stat-value">${s.value}</div>
+          <div class="stat-label">${s.label}</div>
+        </div>
+      `).join("");
+    }
+
+    const list = document.getElementById("referrals-list");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!data.referrals.length) {
+      list.innerHTML = '<p class="muted">No referrals yet.</p>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    data.referrals.forEach((r) => {
+      const card = document.createElement("div");
+      card.className = "data-card";
+
+      const info = document.createElement("div");
+      info.className = "data-info";
+
+      const primary = document.createElement("div");
+      primary.className = "primary";
+      primary.textContent = `${r.referrer_name} (ID: ${r.referrer_telegram_id})`;
+
+      const secondary = document.createElement("div");
+      secondary.className = "secondary";
+      secondary.textContent = `${r.total_referrals}/3 referrals made`;
+
+      info.append(primary, secondary);
+
+      // Sub-list of referred users
+      if (r.referred_users && r.referred_users.length) {
+        const subList = document.createElement("ul");
+        subList.className = "referral-sub-list";
+        r.referred_users.forEach((u) => {
+          const li = document.createElement("li");
+          li.textContent = `${u.display_name} — joined ${new Date(u.joined_at).toLocaleDateString()}`;
+          subList.appendChild(li);
+        });
+        info.appendChild(subList);
+      }
+
+      card.appendChild(info);
+      frag.appendChild(card);
+    });
+    list.appendChild(frag);
+  } catch (err) {
+    const list = document.getElementById("referrals-list");
+    if (list) list.innerHTML = `<p class="muted">Could not load referrals: ${err.message}</p>`;
+  }
+}
 
 // --- Row action delegation ---
 document.addEventListener("click", async (e) => {
