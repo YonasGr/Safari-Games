@@ -518,10 +518,33 @@ class EthioBingoBot:
             await query.answer("Transaction not found.", show_alert=True)
             return
 
-        # The message itself (buttons removed, resolution shown) is
-        # already updated by WalletService via update_notification_message
-        # - the single shared path both the bot and the web panel use, so
-        # there's no separate edit_message_* call duplicated here.
+        # Update the clicked message to remove buttons and show resolution
+        admin_label = admin_user.full_name or admin_user.username or str(admin_user.id)
+        status_text = "Approved" if approve else "Rejected"
+        emoji = "✅" if approve else "❌"
+
+        orig_text = query.message.caption or query.message.text or ""
+        if "\n\n" in orig_text:
+            orig_text = orig_text.split("\n\n")[0]
+
+        resolution_line = f"{orig_text}\n\n{emoji} *{status_text}* by {admin_label} (via Telegram)"
+
+        try:
+            if query.message.photo or query.message.caption:
+                await query.edit_message_caption(
+                    caption=resolution_line,
+                    parse_mode="Markdown",
+                    reply_markup=None
+                )
+            else:
+                await query.edit_message_text(
+                    text=resolution_line,
+                    parse_mode="Markdown",
+                    reply_markup=None
+                )
+        except Exception:
+            logger.exception("Failed to update query message on decision")
+
         await query.answer("Done")
 
         player = await self.players.get_by_id(txn.player_id)
@@ -571,6 +594,33 @@ class EthioBingoBot:
         except TransactionNotFoundError:
             await query.answer("Transaction not found.", show_alert=True)
             return
+
+        # Update the clicked message to remove buttons and show resolution
+        admin_label = admin_user.full_name or admin_user.username or str(admin_user.id)
+        status_text = "Marked Paid" if approve else "Rejected"
+        emoji = "✅" if approve else "❌"
+
+        orig_text = query.message.caption or query.message.text or ""
+        if "\n\n" in orig_text:
+            orig_text = orig_text.split("\n\n")[0]
+
+        resolution_line = f"{orig_text}\n\n{emoji} *{status_text}* by {admin_label} (via Telegram)"
+
+        try:
+            if query.message.photo or query.message.caption:
+                await query.edit_message_caption(
+                    caption=resolution_line,
+                    parse_mode="Markdown",
+                    reply_markup=None
+                )
+            else:
+                await query.edit_message_text(
+                    text=resolution_line,
+                    parse_mode="Markdown",
+                    reply_markup=None
+                )
+        except Exception:
+            logger.exception("Failed to update query message on decision")
 
         await query.answer("Done")
 

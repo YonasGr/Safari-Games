@@ -628,6 +628,7 @@ async def get_wallet_limits(player_id: str):
         "min_withdrawal": s.min_withdrawal,
         "max_withdrawal": s.max_withdrawal,
         "stake_amount": s.stake_amount,
+        "support_contact": s.support_contact,
     }
 
 

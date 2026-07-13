@@ -240,6 +240,7 @@ class SystemSettings(BaseModel):
     # is automatically finished (no winner). Prevents abandoned games from
     # blocking new rounds forever. Set to 0 to disable the timeout.
     game_inactivity_timeout_minutes: int = 0
+    support_contact: str = "@safari_support_1"
     updated_at: datetime = Field(default_factory=utcnow)
 
 
