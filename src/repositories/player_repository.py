@@ -62,11 +62,6 @@ class PlayerRepository(BaseRepository):
             return existing
         return await self.create(telegram_id, display_name, avatar_url, referred_by)
 
-    async def list_referrals(self) -> List[Player]:
-        """Fetch all players who were referred by someone."""
-        query = self.collection.where("referred_by", ">=", "0")
-        return [Player(**d.to_dict()) async for d in query.stream() if d.to_dict().get("referred_by")]
-
     async def touch(self, player_id: str) -> None:
         await self.collection.document(player_id).update({"updated_at": utcnow()})
 

@@ -41,7 +41,11 @@ class Player(BaseModel):
     # it persists across sessions/devices.
     auto_bingo_enabled: bool = False
     referred_by: Optional[str] = None  # telegram_id of the player who invited them
-    referral_count: int = 0  # number of successfully referred users (max 3)
+    # Number of referrals that have actually EARNED this player a bonus so
+    # far (capped by SystemSettings.max_referrals_per_user - see
+    # ReferralService). The full "who invited who" audit trail, including
+    # any over-cap/unpaid referrals, lives in the Referral collection.
+    referral_count: int = 0
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -158,6 +162,13 @@ class Transaction(BaseModel):
     # Withdrawal-specific fields (unused for deposits/game transactions).
     legal_name: Optional[str] = None
     withdrawal_address: Optional[str] = None  # phone/account number payout was sent to
+    # Where the admin-alert message for this transaction was sent, so it
+    # can be edited (buttons removed, resolution shown) no matter whether
+    # the transaction actually gets resolved from the bot/group or the web
+    # admin panel - both stay in sync on the exact same message.
+    notification_chat_id: Optional[str] = None
+    notification_message_id: Optional[int] = None
+    notification_is_photo: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     resolved_at: Optional[datetime] = None
 
@@ -212,8 +223,29 @@ class SystemSettings(BaseModel):
     min_withdrawal: int = 200
     max_withdrawal: int = 10000
     payout_ratio: float = 0.8  # fraction of the prize pool paid to the winner
-    referral_bonus: int = 20
+    referral_bonus: int = 20  # ETB credited to the REFERRER's bonus balance per successful referral
+    max_referrals_per_user: int = 3  # bonus-earning cap; further referrals still tracked, just unpaid
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class Referral(BaseModel):
+    """One referral relationship: `referrer_id` (internal player id, e.g.
+    "tg_123") invited `referred_id`. Created the moment a brand-new
+    player's very first /start carries a `ref_<telegram_id>` deep-link
+    payload - one record per referred player, regardless of whether it
+    ends up earning a bonus (the referrer's per-user cap may already be
+    reached). This is the single source of truth for "who invited who" -
+    replaces reconstructing it by scanning every player's `referred_by`
+    field, which doesn't scale and can't reliably answer "when" or
+    "was this one actually paid"."""
+
+    id: str = Field(default_factory=new_id)
+    referrer_id: str
+    referred_id: str
+    bonus_amount: int = 0  # 0 until awarded (or if this referral was over the referrer's cap)
+    awarded: bool = False
+    created_at: datetime = Field(default_factory=utcnow)
+    awarded_at: Optional[datetime] = None
 
 
 class Claim(BaseModel):

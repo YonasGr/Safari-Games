@@ -41,8 +41,6 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-MAX_REFERRALS = 3  # each user can invite up to 3 people
-
 
 class EthioBingoBot:
     """Main Telegram Bot class."""
@@ -52,6 +50,7 @@ class EthioBingoBot:
         self._players: PlayerRepository | None = None
         self._wallets: WalletService | None = None
         self._admin_service: AdminService | None = None
+        self._referral_service: "ReferralService | None" = None
 
     @property
     def players(self) -> PlayerRepository:
@@ -66,6 +65,14 @@ class EthioBingoBot:
         if self._wallets is None:
             self._wallets = WalletService()
         return self._wallets
+
+    @property
+    def referral_service(self):
+        if self._referral_service is None:
+            from src.services.referral_service import ReferralService
+
+            self._referral_service = ReferralService(player_repo=self.players, wallet_service=self.wallets)
+        return self._referral_service
 
     @property
     def admin_service(self) -> AdminService:
@@ -135,16 +142,12 @@ class EthioBingoBot:
             display_name=user.full_name or user.username or f"Player{user.id}",
         )
 
-        # Only set referred_by once and only if the player is brand-new
-        # (pending_contact = they have never shared contact yet) and the
-        # referrer is not themselves.
-        if (
-            ref_payload
-            and ref_payload != str(user.id)
-            and player.registration_state == "pending_contact"
-            and not player.referred_by
-        ):
-            await self.players.update(player.id, {"referred_by": ref_payload})
+        # Only ever link a referral for a genuinely brand-new player
+        # (pending_contact = they have never shared contact yet, so this
+        # is their very first /start) and never for a self-referral.
+        # ReferralService also guards against double-linking on its own.
+        if ref_payload and player.registration_state == "pending_contact" and not player.referred_by:
+            await self.referral_service.record_referral_click(ref_payload, player)
             player = await self.players.get_by_id(player.id)  # refresh
 
         await self._continue_registration_or_greet(update, player)
@@ -244,32 +247,25 @@ class EthioBingoBot:
             player = await self.players.get_by_id(player.id)
 
             # Credit the referrer (if any) now that registration is complete
-            if player.referred_by and player.referred_by != player.telegram_id:
-                referrer = await self.players.get_by_telegram_id(player.referred_by)
-                if referrer and referrer.referral_count < MAX_REFERRALS:
-                    try:
-                        s = await self.admin_service.get_settings()
-                        await self.wallets.credit_referral_bonus(
-                            referrer.id, s.referral_bonus, player.id
-                        )
-                        # Bump referral count on the referrer
-                        new_count = referrer.referral_count + 1
-                        await self.players.update(referrer.id, {"referral_count": new_count})
-                        # Notify the referrer
-                        try:
-                            await self.app.bot.send_message(
-                                chat_id=int(referrer.telegram_id),
-                                text=(
-                                    f"🎉 Your referral *{player.payment_name or player.display_name}* just registered!\n"
-                                    f"You've earned *{s.referral_bonus} ETB* bonus credit. "
-                                    f"Total referrals: {new_count}/{MAX_REFERRALS}."
-                                ),
-                                parse_mode="Markdown",
-                            )
-                        except Exception:  # noqa: BLE001
-                            logger.exception("Failed to notify referrer %s", referrer.telegram_id)
-                    except Exception:  # noqa: BLE001
-                        logger.exception("Failed to credit referral bonus for %s", referrer.id)
+            try:
+                award = await self.referral_service.award_if_eligible(player)
+            except Exception:  # noqa: BLE001
+                logger.exception("Failed to process referral award for player %s", player.id)
+                award = None
+            if award:
+                referrer = award["referrer"]
+                try:
+                    await self.app.bot.send_message(
+                        chat_id=int(referrer.telegram_id),
+                        text=(
+                            f"🎉 Your referral *{player.payment_name or player.display_name}* just registered!\n"
+                            f"You've earned *{award['bonus_amount']} ETB* bonus credit. "
+                            f"Total referrals: {award['new_count']}/{award['cap']}."
+                        ),
+                        parse_mode="Markdown",
+                    )
+                except Exception:  # noqa: BLE001
+                    logger.exception("Failed to notify referrer %s", referrer.telegram_id)
 
             await self._send_main_menu(update, player)
             return
@@ -501,40 +497,32 @@ class EthioBingoBot:
             return
 
         txn_id = query.data.split("_", 2)[-1]
+        existing = await self.wallets.transaction_repo.get(txn_id)
+        if not existing:
+            await query.answer("Transaction not found.", show_alert=True)
+            return
+        if existing.status != "pending":
+            # Already resolved - most likely from the web admin panel just
+            # now. Don't misattribute it to whoever clicked this stale
+            # button; the message has already been (or is about to be)
+            # synced to show who really resolved it.
+            await query.answer(f"Already {existing.status} by another admin.", show_alert=True)
+            return
+
         try:
             if approve:
-                txn = await self.wallets.approve_topup(txn_id, str(admin_user.id))
-                result_text = (
-                    f"\n\n✅ *Approved* by {admin_user.first_name} — "
-                    f"{txn.amount} ETB credited to player."
-                )
+                txn = await self.wallets.approve_topup(txn_id, str(admin_user.id), source="bot")
             else:
-                txn = await self.wallets.reject_topup(txn_id, str(admin_user.id))
-                result_text = (
-                    f"\n\n❌ *Rejected* by {admin_user.first_name}."
-                )
+                txn = await self.wallets.reject_topup(txn_id, str(admin_user.id), source="bot")
         except TransactionNotFoundError:
             await query.answer("Transaction not found.", show_alert=True)
             return
 
+        # The message itself (buttons removed, resolution shown) is
+        # already updated by WalletService via update_notification_message
+        # - the single shared path both the bot and the web panel use, so
+        # there's no separate edit_message_* call duplicated here.
         await query.answer("Done")
-        # Edit the message and REMOVE the inline keyboard so buttons disappear.
-        try:
-            await query.edit_message_caption(
-                caption=f"{query.message.caption}{result_text}",
-                parse_mode="Markdown",
-                reply_markup=InlineKeyboardMarkup([]),
-            )
-        except Exception:  # noqa: BLE001
-            # Message may have no caption (text-only deposit) - try edit_message_text instead
-            try:
-                await query.edit_message_text(
-                    text=f"{query.message.text}{result_text}",
-                    parse_mode="Markdown",
-                    reply_markup=InlineKeyboardMarkup([]),
-                )
-            except Exception:  # noqa: BLE001
-                pass
 
         player = await self.players.get_by_id(txn.player_id)
         if player:
@@ -544,7 +532,7 @@ class EthioBingoBot:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            f"✅ Your top-up of *{txn.amount} ETB* was approved by {admin_user.first_name}!\n"
+                            f"✅ Your top-up of *{txn.amount} ETB* was approved!\n"
                             f"💰 New balance: *{wallet.balance} ETB*"
                         ),
                         parse_mode="Markdown",
@@ -567,32 +555,24 @@ class EthioBingoBot:
             return
 
         txn_id = query.data.split("_", 2)[-1]
+        existing = await self.wallets.transaction_repo.get(txn_id)
+        if not existing:
+            await query.answer("Transaction not found.", show_alert=True)
+            return
+        if existing.status != "pending":
+            await query.answer(f"Already {existing.status} by another admin.", show_alert=True)
+            return
+
         try:
             if approve:
-                txn = await self.wallets.approve_withdrawal(txn_id, str(admin_user.id))
-                result_text = (
-                    f"\n\n✅ *Marked paid* by {admin_user.first_name} — "
-                    f"{abs(txn.amount)} ETB sent to player."
-                )
+                txn = await self.wallets.approve_withdrawal(txn_id, str(admin_user.id), source="bot")
             else:
-                txn = await self.wallets.reject_withdrawal(txn_id, str(admin_user.id))
-                result_text = (
-                    f"\n\n❌ *Rejected & refunded* by {admin_user.first_name}."
-                )
+                txn = await self.wallets.reject_withdrawal(txn_id, str(admin_user.id), source="bot")
         except TransactionNotFoundError:
             await query.answer("Transaction not found.", show_alert=True)
             return
 
         await query.answer("Done")
-        # Edit the message and REMOVE the inline keyboard so buttons disappear.
-        try:
-            await query.edit_message_text(
-                text=f"{query.message.text}{result_text}",
-                parse_mode="Markdown",
-                reply_markup=InlineKeyboardMarkup([]),
-            )
-        except Exception:  # noqa: BLE001
-            pass
 
         player = await self.players.get_by_id(txn.player_id)
         if player:
@@ -602,7 +582,7 @@ class EthioBingoBot:
                         chat_id=int(player.telegram_id),
                         text=(
                             f"✅ Your withdrawal of *{abs(txn.amount)} ETB* has been sent "
-                            f"to {txn.withdrawal_address} by {admin_user.first_name}!"
+                            f"to {txn.withdrawal_address}!"
                         ),
                         parse_mode="Markdown",
                     )
@@ -631,22 +611,26 @@ class EthioBingoBot:
             await message.reply_text("Please /start first to register.")
             return
 
-        s = await self.admin_service.get_settings()
         from src.services.notifications import get_bot_username
+
         bot_username = await get_bot_username()
-        referral_link = f"https://t.me/{bot_username}?start=ref_{player.telegram_id}"
-        slots_used = player.referral_count
-        slots_remaining = max(0, MAX_REFERRALS - slots_used)
+        stats = await self.referral_service.get_stats(player, bot_username)
+
+        if not stats["referral_link"]:
+            await message.reply_text(
+                "⚠️ Couldn't generate your referral link right now - please try again in a moment."
+            )
+            return
 
         text = (
             f"🤝 *Your Referral Link*\n\n"
             f"Share this link with friends - when they register and complete sign-up, "
-            f"you'll earn *{s.referral_bonus} ETB* bonus credit each time!\n\n"
-            f"🔗 `{referral_link}`\n\n"
+            f"you'll earn *{stats['bonus_per_referral']} ETB* bonus credit each time!\n\n"
+            f"🔗 `{stats['referral_link']}`\n\n"
             f"📊 *Your stats:*\n"
-            f"• Friends invited: *{slots_used}/{MAX_REFERRALS}*\n"
-            f"• Slots remaining: *{slots_remaining}*\n"
-            f"• Bonus per referral: *{s.referral_bonus} ETB*\n\n"
+            f"• Friends invited: *{stats['referral_count']}/{stats['max_referrals']}*\n"
+            f"• Slots remaining: *{stats['slots_remaining']}*\n"
+            f"• Bonus per referral: *{stats['bonus_per_referral']} ETB*\n\n"
             f"_Note: Referral bonus is added to your bonus balance "
             "(playable but not directly withdrawable)._"
         )

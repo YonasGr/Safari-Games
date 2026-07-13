@@ -154,7 +154,10 @@ class WalletService:
         try:
             from src.services.notifications import notify_admins_of_deposit
 
-            await notify_admins_of_deposit(txn)
+            ref = await notify_admins_of_deposit(txn)
+            if ref:
+                chat_id, message_id, is_photo = ref
+                await self.transaction_repo.set_notification_ref(txn.id, chat_id, message_id, is_photo)
         except Exception:  # noqa: BLE001
             # Never let a notification hiccup block the deposit request
             # itself - the transaction is already saved and will still
@@ -162,7 +165,35 @@ class WalletService:
             logger.exception("Failed to notify admins of deposit %s", txn.id)
         return txn
 
-    async def approve_topup(self, transaction_id: str, admin_id: str) -> Transaction:
+    async def _resolve_admin_label(self, admin_id: str) -> str:
+        try:
+            from src.repositories.player_repository import PlayerRepository
+
+            admin_player = await PlayerRepository().get_by_telegram_id(admin_id)
+            if admin_player:
+                return admin_player.display_name
+        except Exception:  # noqa: BLE001
+            pass
+        return admin_id
+
+    async def _sync_notification(self, txn: Transaction, emoji: str, verb: str, admin_id: str, source: str, extra: str = "") -> None:
+        """Edits the original admin-alert message (in the bot/group, if
+        one was sent) to remove its buttons and show the resolution - so
+        the group and the web admin panel can never show contradictory
+        state for the same transaction."""
+        try:
+            from src.services.notifications import update_notification_message
+
+            admin_label = await self._resolve_admin_label(admin_id)
+            source_label = "Telegram" if source == "bot" else "web admin panel"
+            line = f"{emoji} *{verb}* by {admin_label} (via {source_label})"
+            if extra:
+                line += f"\n{extra}"
+            await update_notification_message(txn, line)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to sync notification message for transaction %s", txn.id)
+
+    async def approve_topup(self, transaction_id: str, admin_id: str, source: str = "web") -> Transaction:
         txn = await self.transaction_repo.get(transaction_id)
         if not txn:
             raise TransactionNotFoundError(transaction_id)
@@ -189,9 +220,10 @@ class WalletService:
         txn.type = "top_up_approved"
         txn.status = "completed"
         txn.balance_after = new_balance
+        await self._sync_notification(txn, "✅", "Deposit approved", admin_id, source, f"{txn.amount} ETB credited.")
         return txn
 
-    async def reject_topup(self, transaction_id: str, admin_id: str, note: str = "") -> Transaction:
+    async def reject_topup(self, transaction_id: str, admin_id: str, note: str = "", source: str = "web") -> Transaction:
         txn = await self.transaction_repo.get(transaction_id)
         if not txn:
             raise TransactionNotFoundError(transaction_id)
@@ -209,6 +241,7 @@ class WalletService:
         )
         txn.type = "top_up_rejected"
         txn.status = "rejected"
+        await self._sync_notification(txn, "❌", "Deposit rejected", admin_id, source, note or "")
         return txn
 
     async def list_pending_topups(self) -> List[Transaction]:
@@ -265,12 +298,15 @@ class WalletService:
         try:
             from src.services.notifications import notify_admins_of_withdrawal
 
-            await notify_admins_of_withdrawal(txn)
+            ref = await notify_admins_of_withdrawal(txn)
+            if ref:
+                chat_id, message_id, is_photo = ref
+                await self.transaction_repo.set_notification_ref(txn.id, chat_id, message_id, is_photo)
         except Exception:  # noqa: BLE001
             logger.exception("Failed to notify admins of withdrawal %s", txn.id)
         return txn
 
-    async def approve_withdrawal(self, transaction_id: str, admin_id: str) -> Transaction:
+    async def approve_withdrawal(self, transaction_id: str, admin_id: str, source: str = "web") -> Transaction:
         """Funds were already held at request time - approving just marks
         it paid, since the admin sends the money manually off-platform."""
         txn = await self.transaction_repo.get(transaction_id)
@@ -284,9 +320,10 @@ class WalletService:
         )
         txn.type = "withdrawal_approved"
         txn.status = "completed"
+        await self._sync_notification(txn, "✅", "Withdrawal marked paid", admin_id, source, f"{abs(txn.amount)} ETB sent.")
         return txn
 
-    async def reject_withdrawal(self, transaction_id: str, admin_id: str, note: str = "") -> Transaction:
+    async def reject_withdrawal(self, transaction_id: str, admin_id: str, note: str = "", source: str = "web") -> Transaction:
         """Refunds the held amount back to the player's real balance."""
         txn = await self.transaction_repo.get(transaction_id)
         if not txn:
@@ -310,6 +347,7 @@ class WalletService:
         )
         txn.type = "withdrawal_rejected"
         txn.status = "rejected"
+        await self._sync_notification(txn, "❌", "Withdrawal rejected & refunded", admin_id, source, note or "")
         return txn
 
     async def list_pending_withdrawals(self) -> List[Transaction]:

@@ -22,6 +22,19 @@ class TransactionRepository(BaseRepository):
         fields = {**fields, "resolved_at": fields.get("resolved_at", utcnow())}
         await self.collection.document(transaction_id).update(fields)
 
+    async def set_notification_ref(self, transaction_id: str, chat_id: str, message_id: int, is_photo: bool) -> None:
+        """Records where a transaction's admin-alert message was sent, so
+        it can later be edited from either resolution path. Deliberately
+        does NOT touch `resolved_at` (unlike `update()`) - this is called
+        right after creating a still-PENDING transaction."""
+        await self.collection.document(transaction_id).update(
+            {
+                "notification_chat_id": chat_id,
+                "notification_message_id": message_id,
+                "notification_is_photo": is_photo,
+            }
+        )
+
     async def list_pending_topups(self) -> List[Transaction]:
         query = self.collection.where("type", "==", "top_up_pending").where("status", "==", "pending")
         return [Transaction(**d.to_dict()) async for d in query.stream()]

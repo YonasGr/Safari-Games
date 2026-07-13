@@ -492,6 +492,7 @@ async function loadSettings() {
   document.getElementById("s-stake").value = s.stake_amount;
   document.getElementById("s-bonus").value = s.free_credit_amount;
   document.getElementById("s-referral-bonus").value = s.referral_bonus;
+  document.getElementById("s-referral-cap").value = s.max_referrals_per_user;
   document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
   document.getElementById("s-draw-interval").value = s.draw_interval;
   document.getElementById("s-min-dep").value = s.min_deposit;
@@ -510,6 +511,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         stake_amount: Number(document.getElementById("s-stake").value),
         free_credit_amount: Number(document.getElementById("s-bonus").value),
         referral_bonus: Number(document.getElementById("s-referral-bonus").value),
+        max_referrals_per_user: Number(document.getElementById("s-referral-cap").value),
         lobby_countdown_seconds: Number(document.getElementById("s-countdown").value),
         draw_interval: Number(document.getElementById("s-draw-interval").value),
         min_deposit: Number(document.getElementById("s-min-dep").value),
@@ -536,6 +538,7 @@ async function loadReferrals() {
         { label: "Total Referrers", value: data.total_referrers },
         { label: "Total Referred", value: data.total_referred_users },
         { label: "Bonus Per Invite", value: `${data.bonus_per_referral} ETB` },
+        { label: "Max Per User", value: data.max_referrals_per_user },
       ].map(s => `
         <div class="stat-card">
           <div class="stat-value">${s.value}</div>
@@ -565,7 +568,7 @@ async function loadReferrals() {
 
       const secondary = document.createElement("div");
       secondary.className = "secondary";
-      secondary.textContent = `${r.total_referrals}/3 referrals made`;
+      secondary.textContent = `${r.total_referrals}/${data.max_referrals_per_user} referrals made`;
 
       info.append(primary, secondary);
 
@@ -575,7 +578,8 @@ async function loadReferrals() {
         subList.className = "referral-sub-list";
         r.referred_users.forEach((u) => {
           const li = document.createElement("li");
-          li.textContent = `${u.display_name} — joined ${new Date(u.joined_at).toLocaleDateString()}`;
+          const status = u.awarded ? `✅ +${u.bonus_amount} ETB` : "⏳ over cap - not paid";
+          li.textContent = `${u.display_name} — joined ${new Date(u.joined_at).toLocaleDateString()} (${status})`;
           subList.appendChild(li);
         });
         info.appendChild(subList);

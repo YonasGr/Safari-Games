@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     auto_mark_enabled: bool = False  # players mark their own cards; the bot never auto-marks
     game_stake_amount: int = 10  # ETB cost to join one round
     free_credit_amount: int = 50  # ETB granted once to first-time players (bonus balance, not withdrawable)
+    referral_bonus_amount: int = 20  # ETB credited to a referrer's bonus balance per successful referral (fallback if Firestore settings unreachable)
+    max_referrals_per_user: int = 3  # bonus-earning cap per referrer (fallback if Firestore settings unreachable)
     # A single player is enough - one caller machine can run a round for
     # any number of players, exactly like a physical bingo hall.
     min_players_to_start: int = 1

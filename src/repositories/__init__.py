@@ -10,6 +10,7 @@ from .claim_repository import ClaimRepository
 from .draw_log_repository import DrawLogRepository
 from .payment_method_repository import PaymentMethodRepository
 from .player_repository import PlayerRepository
+from .referral_repository import ReferralRepository
 from .room_repository import RoomRepository
 from .settings_repository import SettingsRepository
 from .transaction_repository import TransactionRepository
@@ -26,4 +27,5 @@ __all__ = [
     "AdminRepository",
     "PaymentMethodRepository",
     "SettingsRepository",
+    "ReferralRepository",
 ]
