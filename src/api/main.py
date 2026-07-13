@@ -186,16 +186,17 @@ async def _require_player_identity(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await init_firebase()
-    try:
-        await get_admin_service().ensure_super_admin_bootstrapped()
-        await get_admin_service().ensure_default_payment_methods()
-    except Exception:  # noqa: BLE001
-        logger.exception("Startup admin/payment bootstrap failed (Firestore not reachable yet?)")
-    try:
-        await resume_active_room_if_needed()
-    except Exception:  # noqa: BLE001
-        logger.exception("Failed to resume the active room after restart")
+    if os.environ.get("MOCK_FIREBASE") != "1":
+        await init_firebase()
+        try:
+            await get_admin_service().ensure_super_admin_bootstrapped()
+            await get_admin_service().ensure_default_payment_methods()
+        except Exception:  # noqa: BLE001
+            logger.exception("Startup admin/payment bootstrap failed (Firestore not reachable yet?)")
+        try:
+            await resume_active_room_if_needed()
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to resume the active room after restart")
     logger.info("Safric Bingo API starting up")
     yield
     logger.info("Safric Bingo API shutting down")
