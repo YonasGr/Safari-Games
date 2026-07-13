@@ -283,9 +283,54 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .profile-icon-emoji { font-size: 1.1rem; line-height: 1; }
 
 /* Responsive top bar */
+@media (max-width: 480px) {
+  #top-bar {
+    display: grid;
+    grid-template-areas:
+      "brand actions"
+      "balances balances";
+    grid-template-columns: 1fr auto;
+    row-gap: 0.6rem;
+    column-gap: 0.4rem;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .topbar-brand {
+    grid-area: brand;
+    align-self: center;
+  }
+
+  .topbar-actions {
+    grid-area: actions;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    align-self: center;
+  }
+
+  .topbar-balances {
+    grid-area: balances;
+    justify-content: center;
+    width: 100%;
+    gap: 0.5rem;
+  }
+
+  .balance-pill {
+    flex: 1;
+    max-width: 160px;
+    align-items: center;
+    padding: 0.35rem 0.65rem;
+    font-size: 0.8rem;
+  }
+
+  .balance-label {
+    font-size: 0.6rem;
+  }
+}
+
 @media (max-width: 360px) {
   #top-bar { padding: 0.5rem 0.6rem; }
-  .balance-pill { padding: 0.3rem 0.5rem; font-size: 0.8rem; }
+  .balance-pill { padding: 0.3rem 0.5rem; font-size: 0.75rem; }
   .toggle-btn { padding: 0.32rem 0.5rem; font-size: 0.68rem; }
 }
 
