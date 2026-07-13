@@ -353,10 +353,42 @@ body {
 }
 
 .view-header {
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
   padding-bottom: 1.25rem;
   border-bottom: 1px solid var(--border);
 }
+.view-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+.refresh-btn {
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 0.8rem;
+  cursor: pointer;
+  font-family: inherit;
+  transition: all 0.2s;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.refresh-btn:hover {
+  border-color: var(--trust-blue);
+  background: var(--trust-blue-light);
+  color: var(--trust-blue);
+}
+.refresh-btn:active { transform: scale(0.96); }
+.refresh-btn.spinning {
+  animation: spin 0.6s linear infinite;
+  pointer-events: none;
+  opacity: 0.7;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
 .view-header h2 {
   font-size: 1.625rem;
   font-weight: 800;
@@ -587,21 +619,252 @@ textarea::placeholder { color: var(--ink-muted); opacity: 0.55; }
 
 textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
 
-.checkbox-group { display: flex; gap: 1.25rem; margin: 1rem 0; flex-wrap: wrap; }
-.checkbox {
+/* =========================================================================
+   Payment Method Toggle Switches
+   ========================================================================= */
+.toggle-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.75rem;
+  background: var(--bg);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  transition: border-color 0.2s;
+}
+.toggle-row:has(.toggle-switch.on) {
+  border-color: var(--trust-blue-light);
+}
+
+.toggle-label {
   display: flex;
   align-items: center;
   gap: 0.45rem;
   font-weight: 600;
   font-size: 0.875rem;
+  color: var(--ink);
   cursor: pointer;
   user-select: none;
 }
-.checkbox input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--trust-blue);
-  border-radius: 4px;
+
+.toggle-label-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.toggle-switch {
+  position: relative;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.toggle-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.toggle-track {
+  position: absolute;
+  inset: 0;
+  background: oklch(85% 0.01 260);
+  border-radius: 999px;
+  transition: background 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
+  box-shadow: inset 0 1px 3px oklch(0% 0 0 / 0.1);
+}
+
+.toggle-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  background: #fff;
+  border-radius: 50%;
+  transition: transform 0.3s var(--ease-out), box-shadow 0.3s var(--ease-out);
+  box-shadow: 0 1px 4px oklch(0% 0 0 / 0.12), 0 1px 2px oklch(0% 0 0 / 0.08);
+}
+
+/* Active toggle - green */
+.toggle-switch.on input:checked ~ .toggle-track {
+  background: var(--success-green);
+  box-shadow: 0 0 8px oklch(60% 0.18 160 / 0.3);
+}
+.toggle-switch.on input:checked ~ .toggle-track .toggle-thumb {
+  transform: translateX(22px);
+  box-shadow: 0 1px 4px oklch(0% 0 0 / 0.2), 0 0 6px oklch(60% 0.18 160 / 0.2);
+}
+
+/* Supports Deposit toggle - blue */
+.toggle-switch.deposit input:checked ~ .toggle-track {
+  background: var(--trust-blue);
+  box-shadow: 0 0 8px oklch(55% 0.18 265 / 0.3);
+}
+.toggle-switch.deposit input:checked ~ .toggle-track .toggle-thumb {
+  transform: translateX(22px);
+  box-shadow: 0 1px 4px oklch(0% 0 0 / 0.2), 0 0 6px oklch(55% 0.18 265 / 0.2);
+}
+
+/* Supports Withdrawal toggle - orange/gold */
+.toggle-switch.withdrawal input:checked ~ .toggle-track {
+  background: var(--festival-gold);
+  box-shadow: 0 0 8px oklch(72% 0.15 85 / 0.3);
+}
+.toggle-switch.withdrawal input:checked ~ .toggle-track .toggle-thumb {
+  transform: translateX(22px);
+  box-shadow: 0 1px 4px oklch(0% 0 0 / 0.2), 0 0 6px oklch(72% 0.15 85 / 0.2);
+}
+
+/* Focus ring for accessibility */
+.toggle-switch input:focus-visible ~ .toggle-track {
+  outline: 2px solid var(--trust-blue);
+  outline-offset: 2px;
+}
+
+/* =========================================================================
+   Super Admin Transfer Card
+   ========================================================================= */
+.super-admin-card {
+  background: linear-gradient(135deg, oklch(97% 0.02 170), oklch(99% 0.01 170));
+  border: 1.5px solid oklch(30% 0.05 170 / 0.15);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.25rem 1.5rem;
+  margin-bottom: 1.75rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.super-admin-card-header {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid oklch(30% 0.05 170 / 0.1);
+}
+
+.super-admin-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--ethiopian-green-light), var(--ethiopian-green));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  color: #fff;
+  flex-shrink: 0;
+  box-shadow: 0 2px 8px oklch(30% 0.05 170 / 0.2);
+}
+
+.super-admin-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.super-admin-name {
+  font-weight: 800;
+  font-size: 0.925rem;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.super-admin-badge {
+  font-size: 0.65rem;
+  background: var(--ethiopian-green);
+  color: #fff;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.super-admin-detail {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  margin-top: 0.1rem;
+}
+
+.super-admin-transfer-section {
+  margin-top: 0.75rem;
+}
+
+.super-admin-transfer-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-bottom: 0.45rem;
+  color: var(--ink-muted);
+  letter-spacing: 0.02em;
+}
+
+.super-admin-transfer-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.super-admin-transfer-row select {
+  flex: 1;
+  min-width: 0;
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-family: inherit;
+  color: var(--ink);
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='%23666' viewBox='0 0 16 16'%3E%3Cpath d='M8 12L2 6h12l-6 6z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+.super-admin-transfer-row select:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px var(--trust-blue-light);
+}
+
+.transfer-btn {
+  flex-shrink: 0;
+  padding: 0.6rem 1rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: var(--festival-gold);
+  color: oklch(25% 0.08 85);
+  font-weight: 800;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.2s var(--ease-out);
+  white-space: nowrap;
+  box-shadow: 0 2px 6px oklch(72% 0.15 85 / 0.25);
+}
+.transfer-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.transfer-btn:active { transform: translateY(0); }
+.transfer-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Responsive adjustments */
+@media (max-width: 400px) {
+  .super-admin-card { padding: 1rem; }
+  .super-admin-transfer-row { flex-direction: column; align-items: stretch; }
+  .transfer-btn { width: 100%; }
 }
 
 .admin-search {

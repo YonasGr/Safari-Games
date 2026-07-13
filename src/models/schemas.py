@@ -232,10 +232,10 @@ class SystemSettings(BaseModel):
     # Minimum players needed for a round to auto-start. Set to 1 so a
     # single player calling numbers with one or more cards is always enough.
     min_players_to_start: int = 1
-    # Cartela number range players can pick from (1-100 by default).
+    # Cartela number range players can pick from (1-250 by default).
     # Admin-tunable so the game can be shrunk or expanded without redeploy.
     cartela_min: int = 1
-    cartela_max: int = 100
+    cartela_max: int = 250
     updated_at: datetime = Field(default_factory=utcnow)
 
 

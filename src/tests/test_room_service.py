@@ -192,7 +192,7 @@ async def test_get_or_create_waiting_session(service):
     room = await service.get_or_create_waiting_session()
     assert room.state == "waiting"
     assert room.variant == "75"
-    assert len(room.draw_pool) == 100
+    assert len(room.draw_pool) == 250
     # A single player online is enough to start a round.
     assert room.min_players_to_start == 1
 

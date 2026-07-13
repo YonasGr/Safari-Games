@@ -87,6 +87,19 @@ class AdminService:
             raise NotSuperAdminError("The super admin cannot be removed")
         await self.admins.delete(str(target_telegram_id))
 
+    async def promote_to_super_admin(self, requester_telegram_id: str, target_telegram_id: str) -> AdminUser:
+        """Promote an existing admin to super admin. Only the current super
+        admin can do this. This is how super adminship is transferred or
+        expanded to multiple super admins."""
+        if not await self.is_super_admin(requester_telegram_id):
+            raise NotSuperAdminError("Only the super admin can promote other admins")
+        admin = await self.get_admin(target_telegram_id)
+        if not admin:
+            # Auto-create admin record if they don't have one yet
+            admin = AdminUser(telegram_id=str(target_telegram_id), added_by=str(requester_telegram_id))
+        admin.is_super_admin = True
+        return await self.admins.create(admin)
+
     # ------------------------------------------------------------------
     # Payment methods
     # ------------------------------------------------------------------

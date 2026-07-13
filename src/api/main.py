@@ -872,6 +872,15 @@ async def admin_remove_admin(telegram_id: str, requester: str = Depends(require_
     return {"message": "Admin removed"}
 
 
+@app.post("/api/admin/admins/promote")
+async def admin_promote_admin(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+    try:
+        admin = await get_admin_service().promote_to_super_admin(requester, payload["telegram_id"])
+    except NotSuperAdminError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    return {"id": admin.id, "telegram_id": admin.telegram_id, "is_super_admin": admin.is_super_admin}
+
+
 @app.get("/api/admin/payment-methods")
 async def admin_list_payment_methods(admin_id: str = Depends(require_admin_dep)):
     methods = await get_admin_service().list_payment_methods()

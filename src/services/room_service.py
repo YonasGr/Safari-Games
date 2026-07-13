@@ -69,6 +69,9 @@ class RoomService:
         # this codebase already makes elsewhere (see _active_draw_loops in
         # api/main.py).
         self._room_locks: dict = {}
+        # Per-player locks preventing the double-select race when someone
+        # taps a cartela button faster than the DB round-trip.
+        self._player_locks: dict = {}
 
     async def _payout_ratio(self) -> float:
         s = await self.settings_repo.get_or_create()
@@ -141,47 +144,55 @@ class RoomService:
     # ------------------------------------------------------------------
 
     async def select_cartela(self, room_id: str, player_id: str, cartela_number: int) -> Tuple[GameRoom, Card]:
-        room = await self.get_room(room_id)
-        if room.state != "waiting":
-            raise InvalidStateError("Round is not accepting new players right now")
-        if cartela_number in room.taken_cartelas:
-            raise CartelaTakenError(f"Cartela #{cartela_number} is already taken this round")
+        # ── Critical section: per-player lock ──────────────────────────
+        # Prevents double-spend race when a player taps rapidly. Each
+        # player gets their own lock so they never block each other.
+        lock = self._get_player_lock(player_id)
+        async with lock:
+            # Re-fetch under lock — another fast request may have already
+            # reserved a cartela for this player.
+            room = await self.get_room(room_id)
+            if room.state != "waiting":
+                raise InvalidStateError("Round has already started")
 
-        existing = await self.cards.list_by_room_and_owner(room_id, player_id)
-        if len(existing) >= room.cards_per_player:
-            raise TooManyCartelasError(
-                f"You can play with at most {room.cards_per_player} cartela(s) per round"
+            if cartela_number in room.taken_cartelas:
+                raise CartelaTakenError(f"Cartela {cartela_number} is already taken")
+
+            existing = await self.cards.list_by_room_and_owner(room_id, player_id)
+            if len(existing) >= room.cards_per_player:
+                raise TooManyCartelasError(
+                    f"You can play with at most {room.cards_per_player} cartela(s) per round"
+                )
+
+            # Soft balance check so players can't reserve a card they clearly
+            # can't afford - the real charge still happens at round start.
+            # Each extra cartela costs its own stake, so a player about to hold
+            # N cartelas needs N stakes covered in total.
+            wallet = await self.wallets.get_or_create_wallet(player_id)
+            required = room.stake_amount * (len(existing) + 1)
+            if wallet.balance + wallet.bonus_balance < required:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
+                )
+
+            grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.number_range_min, cartela_max=room.number_range_max)
+            card = Card(
+                room_id=room_id,
+                owner_id=player_id,
+                variant=room.variant,
+                cartela_number=cartela_number,
+                grid=grid,
             )
+            await self.cards.create(card)
 
-        # Soft balance check so players can't reserve a card they clearly
-        # can't afford - the real charge still happens at round start.
-        # Each extra cartela costs its own stake, so a player about to hold
-        # N cartelas needs N stakes covered in total.
-        wallet = await self.wallets.get_or_create_wallet(player_id)
-        required = room.stake_amount * (len(existing) + 1)
-        if wallet.balance + wallet.bonus_balance < required:
-            raise InsufficientBalanceError(
-                f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
-            )
-
-        grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.number_range_min, cartela_max=room.number_range_max)
-        card = Card(
-            room_id=room_id,
-            owner_id=player_id,
-            variant=room.variant,
-            cartela_number=cartela_number,
-            grid=grid,
-        )
-        await self.cards.create(card)
-
-        taken = room.taken_cartelas + [cartela_number]
-        fields = {"taken_cartelas": taken}
-        if not room.taken_cartelas:
-            # First reservation of the round - the 30s clock starts now.
-            room.countdown_started_at = datetime.now(timezone.utc)
-            fields["countdown_started_at"] = room.countdown_started_at
-        await self.rooms.update(room_id, fields)
-        room.taken_cartelas = taken
+            taken = room.taken_cartelas + [cartela_number]
+            fields = {"taken_cartelas": taken}
+            if not room.taken_cartelas:
+                # First reservation of the round - the 30s clock starts now.
+                room.countdown_started_at = datetime.now(timezone.utc)
+                fields["countdown_started_at"] = room.countdown_started_at
+            await self.rooms.update(room_id, fields)
+            room.taken_cartelas = taken
 
         return room, card
 
@@ -408,6 +419,13 @@ class RoomService:
             await self.draw_logs.finalize(draw_log.id)
 
         return payout
+
+    def _get_player_lock(self, player_id: str) -> "asyncio.Lock":
+        lock = self._player_locks.get(player_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._player_locks[player_id] = lock
+        return lock
 
     def _get_room_lock(self, room_id: str) -> "asyncio.Lock":
         lock = self._room_locks.get(room_id)

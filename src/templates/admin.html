@@ -84,8 +84,13 @@
       <!-- Deposits -->
       <section id="tab-deposits" class="tab-panel">
         <header class="view-header">
-          <h2>Pending Deposits</h2>
-          <p class="muted">Review and credit user payments manually.</p>
+          <div class="view-header-row">
+            <div>
+              <h2>Pending Deposits</h2>
+              <p class="muted">Review and credit user payments manually.</p>
+            </div>
+            <button id="refresh-deposits-btn" class="refresh-btn" title="Refresh deposits" aria-label="Refresh deposits">↻ Refresh</button>
+          </div>
         </header>
         <div id="deposits-list" class="admin-list-v2"></div>
       </section>
@@ -93,8 +98,13 @@
       <!-- Withdrawals -->
       <section id="tab-withdrawals" class="tab-panel">
         <header class="view-header">
-          <h2>Pending Withdrawals</h2>
-          <p class="muted">Mark withdrawals as paid once transferred.</p>
+          <div class="view-header-row">
+            <div>
+              <h2>Pending Withdrawals</h2>
+              <p class="muted">Mark withdrawals as paid once transferred.</p>
+            </div>
+            <button id="refresh-withdrawals-btn" class="refresh-btn" title="Refresh withdrawals" aria-label="Refresh withdrawals">↻ Refresh</button>
+          </div>
         </header>
         <div id="withdrawals-list" class="admin-list-v2"></div>
       </section>
@@ -160,11 +170,29 @@
               <label for="pm-instructions">Instructions (optional)</label>
               <textarea id="pm-instructions" rows="2" placeholder="Any special notes for the user…"></textarea>
             </div>
-            <div class="checkbox-group">
-              <label class="checkbox" for="pm-active"><input type="checkbox" id="pm-active" checked /> Active</label>
-              <label class="checkbox" for="pm-deposit"><input type="checkbox" id="pm-deposit" checked /> Supports deposit</label>
-              <label class="checkbox" for="pm-withdrawal"><input type="checkbox" id="pm-withdrawal" checked /> Supports withdrawal</label>
+            <div class="toggle-group">
+            <div class="toggle-row">
+              <label class="toggle-label">Active</label>
+              <label class="toggle-switch on">
+                <input type="checkbox" id="pm-active" checked />
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
             </div>
+            <div class="toggle-row">
+              <label class="toggle-label">Supports Deposit</label>
+              <label class="toggle-switch deposit">
+                <input type="checkbox" id="pm-deposit" checked />
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+            <div class="toggle-row">
+              <label class="toggle-label">Supports Withdrawal</label>
+              <label class="toggle-switch withdrawal">
+                <input type="checkbox" id="pm-withdrawal" checked />
+                <span class="toggle-track"><span class="toggle-thumb"></span></span>
+              </label>
+            </div>
+          </div>
             <button type="submit" class="primary-btn" style="max-width: 240px;">Save Payment Method</button>
           </form>
         </div>
@@ -176,6 +204,7 @@
           <h2>Platform Admins</h2>
           <p class="muted">Grant or revoke administrative access.</p>
         </header>
+        <div id="super-admin-panel" class="super-only"></div>
         <div id="admins-list" class="admin-list-v2"></div>
         <div class="form-card">
           <h3>Add New Admin</h3>

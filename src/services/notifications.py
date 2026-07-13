@@ -54,18 +54,27 @@ async def _get_bot() -> Optional[Bot]:
 
 
 async def _admin_chat_targets() -> Iterable[str]:
-    """Every chat a notification should go to: the shared admin group if
-    configured, otherwise every admin's DM - env-configured ones AND
-    anyone the super admin has added dynamically via the admin panel."""
+    """Every chat a notification should go to: the shared admin group IF
+    configured AND every individual admin's DM. Sending to both ensures
+    that even if the group chat is the primary channel, individual admins
+    get notified even when the group doesn't (e.g. notification was
+    dismissed, or the admin hasn't joined the group yet)."""
+    targets: set[str] = set()
+
+    # Always include the shared admin group if configured
     if settings.admin_chat_id:
-        return [settings.admin_chat_id]
-    ids = {str(a) for a in settings.admin_ids}
+        targets.add(settings.admin_chat_id)
+
+    # Always include every individual admin — env-configured ones AND
+    # anyone the super admin has added dynamically via the admin panel.
     try:
         admins = await AdminRepository().list_all()
-        ids.update(a.telegram_id for a in admins)
+        targets.update(a.telegram_id for a in admins)
     except Exception:  # noqa: BLE001
         logger.exception("Failed to load dynamic admin list for notification")
-    return [i for i in ids if i]
+    # Legacy env-based admins still honored
+    targets.update(str(a) for a in settings.admin_ids if a)
+    return [t for t in targets if t]
 
 
 async def _payment_method_name(key: Optional[str]) -> str:

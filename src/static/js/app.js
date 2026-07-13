@@ -147,9 +147,10 @@ function renderCartelaGrid() {
   const takenBy = {};
   players.forEach((p) => (takenBy[p.cartela_number] = p));
   const atLimit = state.myCards.length >= state.cardsPerPlayer;
+  const maxNum = state.room?.number_range_max || 250;
 
   const frag = document.createDocumentFragment();
-  for (let n = 1; n <= 100; n++) {
+  for (let n = 1; n <= maxNum; n++) {
     const btn = document.createElement("button");
     btn.className = "cartela-cell";
     btn.textContent = n;
@@ -164,7 +165,7 @@ function renderCartelaGrid() {
         : atLimit
           ? `You already have ${state.cardsPerPlayer} cartelas this round`
           : "Tap to reserve";
-    btn.addEventListener("click", () => onPickCartela(n));
+    btn.addEventListener("click", () => onPickCartela(n, btn));
     frag.appendChild(btn);
   }
   grid.appendChild(frag);
@@ -259,7 +260,15 @@ function buildCardElement(card, { compact = false, showRelease = false, interact
   return wrapper;
 }
 
-async function onPickCartela(n) {
+async function onPickCartela(n, btn) {
+  // ── Optimistic UI & debounce ──────────────────────────────────────
+  // Prevent double-taps: disable button immediately, mark as mine
+  // optimistically so the user sees instant feedback.
+  if (!btn) return;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  btn.classList.add("mine", "pending");
+
   try {
     const result = await api(`/api/session/${state.room.id}/select-cartela`, {
       method: "POST",
@@ -272,7 +281,12 @@ async function onPickCartela(n) {
     connectWebSocket();
     startPolling();
   } catch (e) {
+    // Revert optimistic state on failure
+    btn.classList.remove("mine", "pending");
+    btn.disabled = false;
     toast(e.message, "error");
+    // Re-render grid to show accurate state
+    renderCartelaGrid();
   }
 }
 

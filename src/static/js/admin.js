@@ -59,6 +59,7 @@ async function login() {
     loadGames(),
     loadReferrals(),
     state.isSuperAdmin && loadAdmins(),
+    state.isSuperAdmin && loadSuperAdminPanel(),
     state.isSuperAdmin && loadSettings(),
   ]);
 }
@@ -95,6 +96,99 @@ function wireNav() {
   });
 
   overlay?.addEventListener("click", closeSidebar);
+}
+
+// ── Refresh buttons for Deposits / Withdrawals ─────────────────────
+function wireRefreshButtons() {
+  const spin = (btn) => { btn.classList.add("spinning"); btn.textContent = "↻"; };
+  const unspin = (btn) => { btn.classList.remove("spinning"); btn.textContent = "↻ Refresh"; };
+  
+  const depBtn = document.getElementById("refresh-deposits-btn");
+  if (depBtn) {
+    depBtn.addEventListener("click", async () => {
+      spin(depBtn);
+      await loadDeposits();
+      unspin(depBtn);
+    });
+  }
+  
+  const wdBtn = document.getElementById("refresh-withdrawals-btn");
+  if (wdBtn) {
+    wdBtn.addEventListener("click", async () => {
+      spin(wdBtn);
+      await loadWithdrawals();
+      unspin(wdBtn);
+    });
+  }
+}
+
+// ── Super Admin Management ─────────────────────────────────────────
+async function loadSuperAdminPanel() {
+  if (!state.isSuperAdmin) return;
+  const container = document.getElementById("super-admin-panel");
+  if (!container) return;
+  
+  try {
+    const data = await api("/api/admin/admins");
+    const admins = data.admins || [];
+    const superAdmins = admins.filter(a => a.is_super_admin);
+    const regularAdmins = admins.filter(a => !a.is_super_admin);
+    
+    // Current super admin info
+    let html = `<div class="super-admin-card">
+      <div class="super-admin-header">
+        <div class="super-admin-avatar">👑</div>
+        <div>
+          <strong>${superAdmins.length} Super Admin(s)</strong>
+          <span class="badge" style="display:inline-block;margin-left:0.5rem;">Super Admin</span>
+          <div class="muted small">${superAdmins.map(a => `ID: ${a.telegram_id}`).join(", ")}</div>
+        </div>
+      </div>`;
+    
+    if (regularAdmins.length > 0) {
+      html += `<div class="super-admin-transfer">
+        <label for="promote-select">Promote admin to Super Admin:</label>
+        <div class="transfer-row">
+          <select id="promote-select" class="admin-select">
+            <option value="">— Select admin —</option>
+            ${regularAdmins.map(a => `<option value="${a.telegram_id}">${a.telegram_id}</option>`).join("")}
+          </select>
+          <button id="promote-btn" class="transfer-btn">👑 Promote</button>
+        </div>
+      </div>`;
+    } else {
+      html += `<p class="muted small" style="padding:0.75rem 0;">Add another admin first, then promote them here.</p>`;
+    }
+    
+    html += `</div>`;
+    container.innerHTML = html;
+    
+    const promoteBtn = document.getElementById("promote-btn");
+    if (promoteBtn) {
+      promoteBtn.addEventListener("click", async () => {
+        const select = document.getElementById("promote-select");
+        const targetId = select.value;
+        if (!targetId) { toast("Select an admin first", "error"); return; }
+        promoteBtn.disabled = true;
+        promoteBtn.textContent = "Promoting...";
+        try {
+          await api("/api/admin/admins/promote", {
+            method: "POST",
+            body: JSON.stringify({ telegram_id: targetId }),
+          });
+          toast("Promoted to Super Admin!", "success");
+          await loadAdmins();
+          await loadSuperAdminPanel();
+        } catch (err) {
+          toast(err.message, "error");
+        }
+        promoteBtn.disabled = false;
+        promoteBtn.textContent = "👑 Promote";
+      });
+    }
+  } catch (err) {
+    container.innerHTML = `<p class="error-text">Failed to load: ${err.message}</p>`;
+  }
 }
 
 // --- Deposits ---
@@ -676,6 +770,7 @@ function makeStatusPill(status, adminName) {
 
 async function main() {
   wireNav();
+  wireRefreshButtons();
 
   if (state.inTelegram) {
     // Inside Telegram: identity is proven by the signed initData itself -

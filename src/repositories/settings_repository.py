@@ -33,7 +33,7 @@ class SettingsRepository(BaseRepository):
             cards_per_player=2,
             min_players_to_start=env_settings.min_players_to_start,
             cartela_min=1,
-            cartela_max=100,
+            cartela_max=250,
         )
         await self.collection.document(_DOC_ID).set(defaults.model_dump())
         return defaults

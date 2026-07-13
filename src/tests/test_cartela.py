@@ -41,4 +41,4 @@ def test_cartela_number_out_of_range_rejected():
     with pytest.raises(ValueError):
         CardGenerator.generate_cartela_card(0)
     with pytest.raises(ValueError):
-        CardGenerator.generate_cartela_card(101)
+        CardGenerator.generate_cartela_card(251)
