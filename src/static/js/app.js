@@ -21,8 +21,8 @@ const state = {
   telegramId: null,
   displayName: "Player",
   room: null,
-  myCards: [], // up to `cardsPerPlayer` cartelas (optional 2nd cartela)
-  cardsPerPlayer: 2,
+  myCards: [], // up to `room.cards_per_player` cartelas (optional 2nd cartela)
+  cardsPerPlayer: null, // populated from room data
   ws: null,
   autoBingo: false,
   paymentMethods: [],
@@ -679,7 +679,7 @@ function selectDepositMethod(key) {
     nameStrong.textContent = method.name;
     box.appendChild(nameStrong);
     box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode(`Name: ${method.account_holder || "Yonas Girma"}`));
+    box.appendChild(document.createTextNode(`Name: ${method.account_holder || "N/A"}`));
     box.appendChild(document.createElement("br"));
     box.appendChild(document.createTextNode("P.number: "));
     const copySpan = document.createElement("span");

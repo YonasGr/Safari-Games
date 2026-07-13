@@ -84,10 +84,8 @@ class WalletService:
         wallet = await self.get_or_create_wallet(player_id)
         if wallet.free_credit_granted:
             return None
-        amount = settings.free_credit_amount
         s = await self._limits()
-        if s:
-            amount = s.free_credit_amount
+        amount = s.free_credit_amount if s else 50
         new_bonus = wallet.bonus_balance + amount
         await self.wallet_repo.update(
             player_id, {"bonus_balance": new_bonus, "free_credit_granted": True}
@@ -136,8 +134,8 @@ class WalletService:
         """Player says they sent `amount` via `payment_method`; balance is
         NOT changed yet - an admin verifies the payment and approves it."""
         s = await self._limits()
-        min_dep = s.min_deposit if s else settings.min_deposit_amount
-        max_dep = s.max_deposit if s else settings.max_deposit_amount
+        min_dep = s.min_deposit if s else 50
+        max_dep = s.max_deposit if s else 70000
         if amount < min_dep or amount > max_dep:
             raise InvalidAmountError(f"Deposit amount must be between {min_dep} and {max_dep} ETB")
         txn = await self.transaction_repo.create(
@@ -268,8 +266,8 @@ class WalletService:
             raise InvalidAmountError("Legal name is required")
 
         s = await self._limits()
-        min_wd = s.min_withdrawal if s else settings.min_withdrawal_amount
-        max_wd = s.max_withdrawal if s else settings.max_withdrawal_amount
+        min_wd = s.min_withdrawal if s else 200
+        max_wd = s.max_withdrawal if s else 10000
         if amount < min_wd or amount > max_wd:
             raise InvalidAmountError(f"Withdrawal amount must be between {min_wd} and {max_wd} ETB")
 

@@ -225,6 +225,17 @@ class SystemSettings(BaseModel):
     payout_ratio: float = 0.8  # fraction of the prize pool paid to the winner
     referral_bonus: int = 20  # ETB credited to the REFERRER's bonus balance per successful referral
     max_referrals_per_user: int = 3  # bonus-earning cap; further referrals still tracked, just unpaid
+    # Max cartelas a single player may hold in one round (admin-tunable).
+    # Passed to every new GameRoom on creation so the frontend constraint
+    # is authoritative and there is no separate hardcoded constant.
+    cards_per_player: int = 2
+    # Minimum players needed for a round to auto-start. Set to 1 so a
+    # single player calling numbers with one or more cards is always enough.
+    min_players_to_start: int = 1
+    # Cartela number range players can pick from (1-100 by default).
+    # Admin-tunable so the game can be shrunk or expanded without redeploy.
+    cartela_min: int = 1
+    cartela_max: int = 100
     updated_at: datetime = Field(default_factory=utcnow)
 
 

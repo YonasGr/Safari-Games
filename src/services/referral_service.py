@@ -26,7 +26,6 @@ How it works end-to-end:
 """
 from typing import Dict, Optional
 
-from src.core.config import settings
 from src.models.schemas import Player, Referral, SystemSettings
 from src.repositories.player_repository import PlayerRepository
 from src.repositories.referral_repository import ReferralRepository
@@ -55,8 +54,8 @@ class ReferralService:
 
     async def _cap_and_bonus(self) -> tuple:
         s = await self._limits()
-        cap = s.max_referrals_per_user if s else settings.max_referrals_per_user
-        bonus = s.referral_bonus if s else settings.referral_bonus_amount
+        cap = s.max_referrals_per_user if s else 3
+        bonus = s.referral_bonus if s else 20
         return cap, bonus
 
     def referral_link(self, bot_username: str, referrer_telegram_id: str) -> str:

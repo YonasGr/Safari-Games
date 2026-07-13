@@ -500,6 +500,10 @@ async function loadSettings() {
   document.getElementById("s-min-wd").value = s.min_withdrawal;
   document.getElementById("s-max-wd").value = s.max_withdrawal;
   document.getElementById("s-payout").value = s.payout_ratio;
+  document.getElementById("s-cards-per-player").value = s.cards_per_player;
+  document.getElementById("s-min-players").value = s.min_players_to_start;
+  document.getElementById("s-cartela-min").value = s.cartela_min;
+  document.getElementById("s-cartela-max").value = s.cartela_max;
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -519,6 +523,10 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         min_withdrawal: Number(document.getElementById("s-min-wd").value),
         max_withdrawal: Number(document.getElementById("s-max-wd").value),
         payout_ratio: Number(document.getElementById("s-payout").value),
+        cards_per_player: Number(document.getElementById("s-cards-per-player").value),
+        min_players_to_start: Number(document.getElementById("s-min-players").value),
+        cartela_min: Number(document.getElementById("s-cartela-min").value),
+        cartela_max: Number(document.getElementById("s-cartela-max").value),
       }),
     });
     toast("Settings saved", "success");

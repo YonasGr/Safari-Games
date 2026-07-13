@@ -12,11 +12,6 @@ from src.core.config import settings
 from src.models.schemas import PaymentMethod, Player, Transaction
 
 
-# Fallback name used when a payment method has no explicit account holder,
-# so players never see a bare "N/A".
-DEFAULT_ACCOUNT_HOLDER = "Yonas Girma"
-
-
 class AdminNotifier:
     """Best-effort Telegram alerts to the admin chat / admin ids. If the bot
     token is missing (e.g. local tests) every method becomes a quiet no-op."""

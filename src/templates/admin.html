@@ -241,6 +241,22 @@
               <label for="s-payout">Payout ratio (0–1)</label>
               <input type="number" step="0.01" id="s-payout" placeholder="0.9" />
             </div>
+            <div class="field">
+              <label for="s-cards-per-player">Max cartelas per player</label>
+              <input type="number" id="s-cards-per-player" placeholder="2" min="1" max="10" />
+            </div>
+            <div class="field">
+              <label for="s-min-players">Min players to start</label>
+              <input type="number" id="s-min-players" placeholder="1" min="1" />
+            </div>
+            <div class="field">
+              <label for="s-cartela-min">Cartela number range (min)</label>
+              <input type="number" id="s-cartela-min" placeholder="1" min="1" />
+            </div>
+            <div class="field">
+              <label for="s-cartela-max">Cartela number range (max)</label>
+              <input type="number" id="s-cartela-max" placeholder="100" min="10" max="1000" />
+            </div>
           </div>
           <button type="submit" class="primary-btn" style="max-width: 220px;">Save Settings</button>
         </form>

@@ -850,7 +850,7 @@ Good luck! 🍀
         context.user_data["topup_method"] = method.key
         context.user_data["topup_state"] = "awaiting_amount"
 
-        details = f"👤 Name: *{method.account_holder or 'Yonas Girma'}*\n📱 P.number: `{method.account_info}`"
+        details = f"👤 Name: *{method.account_holder or 'N/A'}*\n📱 P.number: `{method.account_info}`"
         if method.instructions:
             details += f"\n📝 {method.instructions}"
 

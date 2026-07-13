@@ -114,18 +114,56 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.6rem 0.875rem;
+  padding: 0.55rem 0.875rem;
   background: linear-gradient(135deg, oklch(28% 0.055 170) 0%, oklch(24% 0.05 175) 100%);
   color: #fff;
   box-shadow: 0 4px 16px oklch(0% 0 0 / 0.12);
 }
 
+/* ── Brand ──────────────────────────────────────────────────────────── */
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.brand-logo {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.brand-text {
+  font-size: 1.1rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: linear-gradient(135deg, oklch(85% 0.15 85), oklch(78% 0.10 45));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  line-height: 1;
+}
+
+.brand-sub {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.65;
+  align-self: flex-end;
+  margin-bottom: 0.08rem;
+  line-height: 1;
+}
+
+/* ── Balances ────────────────────────────────────────────────────────── */
 .topbar-balances {
   display: flex;
   gap: 0.4rem;
   align-items: center;
   flex-shrink: 1;
   min-width: 0;
+  margin: 0 auto;
 }
 
 .balance-pill {
@@ -158,6 +196,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   letter-spacing: 0.04em;
 }
 
+/* ── Actions ─────────────────────────────────────────────────────────── */
 .topbar-actions { display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0; }
 
 /* Auto-bingo toggle */

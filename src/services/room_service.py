@@ -23,11 +23,6 @@ from src.repositories.settings_repository import SettingsRepository
 from src.services.game_service import CardGenerator, DrawEngine, PatternVerifier
 from src.services.wallet_service import InsufficientBalanceError, WalletService
 
-# Fraction of the collected stakes paid out to the winner; the remainder is
-# the house cut the admins keep (this is a gamble product, not a pooled
-# pot-only split). Easy to tune during testing.
-PAYOUT_RATIO = 0.8
-
 
 @dataclass
 class ClaimOutcome:
@@ -76,38 +71,31 @@ class RoomService:
         self._room_locks: dict = {}
 
     async def _payout_ratio(self) -> float:
-        try:
-            s = await self.settings_repo.get_or_create()
-            return s.payout_ratio
-        except Exception:
-            return PAYOUT_RATIO
+        s = await self.settings_repo.get_or_create()
+        return s.payout_ratio
 
     # ------------------------------------------------------------------
     # Global session lookup / creation
     # ------------------------------------------------------------------
 
     async def _new_waiting_room(self) -> GameRoom:
-        draw_pool, seed = DrawEngine.initialize_draw_pool(1, 75)
-        # Single source of truth for these knobs: the admin-configurable
-        # SystemSettings, not a hardcoded/static constant, so the admin
-        # panel's Stake / Countdown / Draw interval fields actually take
-        # effect on the next round instead of being silently ignored.
-        try:
-            s = await self.settings_repo.get_or_create()
-            draw_interval = s.draw_interval
-            stake_amount = s.stake_amount
-            countdown_seconds = s.lobby_countdown_seconds
-        except Exception:  # noqa: BLE001
-            draw_interval = settings.default_draw_interval
-            stake_amount = settings.game_stake_amount
-            countdown_seconds = settings.lobby_countdown_seconds
+        s = await self.settings_repo.get_or_create()
+        draw_interval = s.draw_interval
+        stake_amount = s.stake_amount
+        countdown_seconds = s.lobby_countdown_seconds
+        cards_per_player = s.cards_per_player
+        min_players = s.min_players_to_start
+        cartela_min = s.cartela_min
+        cartela_max = s.cartela_max
+
+        draw_pool, seed = DrawEngine.initialize_draw_pool(cartela_min, cartela_max)
 
         room = GameRoom(
             host_id=None,
             variant="75",
-            number_range_min=1,
-            number_range_max=75,
-            cards_per_player=2,  # players may optionally play up to 2 cartelas each
+            number_range_min=cartela_min,
+            number_range_max=cartela_max,
+            cards_per_player=cards_per_player,
             pattern={"id": "any_line", "variant": "75"},
             state="waiting",
             called_numbers=[],
@@ -118,7 +106,7 @@ class RoomService:
             stake_amount=stake_amount,
             prize_pool=0,
             taken_cartelas=[],
-            min_players_to_start=settings.min_players_to_start,
+            min_players_to_start=min_players,
             countdown_seconds=countdown_seconds,
         )
         await self.rooms.create(room)
@@ -176,7 +164,7 @@ class RoomService:
                 f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
             )
 
-        grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number)
+        grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.number_range_min, cartela_max=room.number_range_max)
         card = Card(
             room_id=room_id,
             owner_id=player_id,

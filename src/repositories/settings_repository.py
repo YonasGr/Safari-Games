@@ -30,6 +30,10 @@ class SettingsRepository(BaseRepository):
             draw_interval=env_settings.default_draw_interval,
             referral_bonus=env_settings.referral_bonus_amount,
             max_referrals_per_user=env_settings.max_referrals_per_user,
+            cards_per_player=2,
+            min_players_to_start=env_settings.min_players_to_start,
+            cartela_min=1,
+            cartela_max=100,
         )
         await self.collection.document(_DOC_ID).set(defaults.model_dump())
         return defaults

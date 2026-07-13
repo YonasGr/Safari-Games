@@ -1,6 +1,6 @@
 """Tests for the deterministic cartela-number card generator."""
 import pytest
-from src.services.game_service import CARTELA_MAX, CARTELA_MIN, CardGenerator
+from src.services.game_service import CardGenerator
 
 
 def test_cartela_center_holds_chosen_number():
@@ -39,6 +39,6 @@ def test_cartela_column_ranges_respected():
 
 def test_cartela_number_out_of_range_rejected():
     with pytest.raises(ValueError):
-        CardGenerator.generate_cartela_card(CARTELA_MIN - 1)
+        CardGenerator.generate_cartela_card(0)
     with pytest.raises(ValueError):
-        CardGenerator.generate_cartela_card(CARTELA_MAX + 1)
+        CardGenerator.generate_cartela_card(101)

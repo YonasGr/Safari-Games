@@ -9,28 +9,27 @@ from secrets import SystemRandom
 secure_random = SystemRandom()
 
 
-#: Cartela numbers players can choose from when joining a round.
-CARTELA_MIN = 1
-CARTELA_MAX = 100
-
-
 class CardGenerator:
     """Generate bingo cards for different variants"""
 
     @staticmethod
-    def generate_cartela_card(cartela_number: int) -> List[List[Dict[str, Any]]]:
+    def generate_cartela_card(cartela_number: int, cartela_min: int = 1, cartela_max: int = 100) -> List[List[Dict[str, Any]]]:
         """
         Generate a 75-ball bingo card (5x5 grid) for a specific cartela
-        number (1-100), Ethiopian-hall style: the layout is *deterministic*,
-        so cartela #42 always produces exactly the same 24 numbers arranged
-        the same way for every player, every game, forever. The center cell
-        holds the cartela number itself (instead of a plain "FREE" label)
-        and always counts as pre-marked, matching how physical cartelas work.
+        number (1-100 by default), Ethiopian-hall style: the layout is
+        *deterministic*, so cartela #42 always produces exactly the same 24
+        numbers arranged the same way for every player, every game, forever.
+        The center cell holds the cartela number itself (instead of a plain
+        "FREE" label) and always counts as pre-marked, matching how physical
+        cartelas work.
 
         Columns: B(1-15), I(16-30), N(31-45), G(46-60), O(61-75)
+
+        The min/max range is taken from SystemSettings (admin-tunable) so
+        the game can be expanded or constricted without a redeploy.
         """
-        if not (CARTELA_MIN <= cartela_number <= CARTELA_MAX):
-            raise ValueError(f"cartela_number must be between {CARTELA_MIN} and {CARTELA_MAX}")
+        if not (cartela_min <= cartela_number <= cartela_max):
+            raise ValueError(f"cartela_number must be between {cartela_min} and {cartela_max}")
 
         # Deterministic RNG seeded purely by the cartela number - NOT the
         # secure RNG, since we need the exact same output every time this
@@ -166,12 +165,12 @@ class CardGenerator:
         return card
     
     @staticmethod
-    def generate_card(variant: str = "75", cartela_number: Optional[int] = None) -> List[List[Dict[str, Any]]]:
+    def generate_card(variant: str = "75", cartela_number: Optional[int] = None, cartela_min: int = 1, cartela_max: int = 100) -> List[List[Dict[str, Any]]]:
         """Generate card based on variant. Pass `cartela_number` for the
         live global game (recommended) to get the deterministic, chosen
         layout; omit it only for legacy/random-card testing."""
         if cartela_number is not None:
-            return CardGenerator.generate_cartela_card(cartela_number)
+            return CardGenerator.generate_cartela_card(cartela_number, cartela_min, cartela_max)
         if variant == "90":
             return CardGenerator.generate_90_ball_card()
         else:

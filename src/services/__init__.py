@@ -1,5 +1,5 @@
 """Services package initialization"""
-from .game_service import CARTELA_MAX, CARTELA_MIN, CardGenerator, DrawEngine, PatternVerifier
+from .game_service import CardGenerator, DrawEngine, PatternVerifier
 from .room_service import (
     CartelaTakenError,
     InsufficientBalanceError,
@@ -14,8 +14,6 @@ __all__ = [
     "CardGenerator",
     "DrawEngine",
     "PatternVerifier",
-    "CARTELA_MIN",
-    "CARTELA_MAX",
     "RoomService",
     "RoomNotFoundError",
     "InvalidStateError",
