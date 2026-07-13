@@ -194,7 +194,47 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 
 /* ── Actions ─────────────────────────────────────────────────────────── */
-.topbar-actions { display: flex; gap: 0.4rem; align-items: center; flex-shrink: 0; }
+.topbar-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  flex-shrink: 0;
+}
+
+.header-auto-toggle-box {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+  padding: 0.1rem 0.35rem;
+}
+
+.auto-toggle-text {
+  font-size: 0.65rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.switch.header-switch {
+  width: 32px;
+  height: 18px;
+}
+
+.switch.header-switch .slider:before {
+  height: 14px;
+  width: 14px;
+  left: 2px;
+  bottom: 2px;
+}
+
+.switch.header-switch input:checked + .slider:before {
+  transform: translateX(14px);
+}
 
 /* Auto-bingo toggle */
 .toggle-btn {

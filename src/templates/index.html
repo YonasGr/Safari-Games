@@ -29,6 +29,15 @@
       <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
         <span class="profile-icon-emoji">👤</span>
       </button>
+
+      <!-- Auto Bingo Toggle switch vertically below the profile button -->
+      <div class="header-auto-toggle-box" title="Auto-claim BINGO the instant your card completes">
+        <span class="auto-toggle-text">Auto</span>
+        <label class="switch header-switch">
+          <input type="checkbox" id="auto-bingo-toggle">
+          <span class="slider round"></span>
+        </label>
+      </div>
     </div>
   </header>
 
@@ -184,15 +193,6 @@
 
     <div class="profile-avatar-wrap">
       <div class="profile-avatar">👤</div>
-    </div>
-
-    <!-- Auto Bingo Toggle switch moved below the profile icon -->
-    <div class="drawer-auto-toggle-box">
-      <span class="auto-toggle-title">🚀 Auto-claim BINGO</span>
-      <label class="switch">
-        <input type="checkbox" id="auto-bingo-toggle">
-        <span class="slider round"></span>
-      </label>
     </div>
 
     <div id="profile-fields" class="profile-fields"></div>
