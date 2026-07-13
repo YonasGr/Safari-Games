@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Safric Bingo</title>
+<title>Safari Games</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/css/style.css?v=2">
 </head>
@@ -13,9 +13,7 @@
   <!-- Always-on header: SAFRIC brand + balances + profile/auto toggle. Hidden until identity/wallet load. -->
   <header id="top-bar" class="hidden">
     <div class="topbar-brand">
-      <span class="brand-logo">🎲</span>
-      <span class="brand-text">SAFRIC</span>
-      <span class="brand-sub">BINGO</span>
+      <span class="brand-text">Safari Games</span>
     </div>
     <div class="topbar-balances">
       <button id="balance-btn" class="balance-pill" title="Tap for transaction history" aria-label="Transaction History">
@@ -28,9 +26,6 @@
       </button>
     </div>
     <div class="topbar-actions">
-      <button id="auto-bingo-toggle" class="toggle-btn" title="Auto-claim BINGO the instant your card completes" aria-label="Auto-claim BINGO">
-        <span class="toggle-dot"></span><span class="toggle-label">Auto</span>
-      </button>
       <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
         <span class="profile-icon-emoji">👤</span>
       </button>
@@ -42,7 +37,7 @@
 
     <div id="loading-view" class="view active">
       <div class="loader"></div>
-      <p>Loading Safric Bingo...</p>
+      <p>Loading Safari Games...</p>
     </div>
 
     <div id="lobby-view" class="view">
@@ -165,6 +160,18 @@
     </div>
   </div>
 
+  <!-- Referral modal -->
+  <div id="referral-modal" class="modal hidden" role="dialog" aria-labelledby="referral-modal-title">
+    <div class="modal-content">
+      <button class="modal-close" data-close="referral-modal" aria-label="Close">&times;</button>
+      <h3 id="referral-modal-title">🤝 Refer &amp; Earn</h3>
+      <p class="muted small" style="margin-bottom: 1rem;">Share your link with friends. When they register and sign up, you will earn bonus credits!</p>
+      <div id="referral-modal-content" class="referral-modal-content">
+        <div class="loader" style="margin: 2rem auto;"></div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <!-- Profile drawer -->
@@ -177,6 +184,15 @@
 
     <div class="profile-avatar-wrap">
       <div class="profile-avatar">👤</div>
+    </div>
+
+    <!-- Auto Bingo Toggle switch moved below the profile icon -->
+    <div class="drawer-auto-toggle-box">
+      <span class="auto-toggle-title">🚀 Auto-claim BINGO</span>
+      <label class="switch">
+        <input type="checkbox" id="auto-bingo-toggle">
+        <span class="slider round"></span>
+      </label>
     </div>
 
     <div id="profile-fields" class="profile-fields"></div>

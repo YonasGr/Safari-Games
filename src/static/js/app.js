@@ -34,6 +34,7 @@ const state = {
   countdownRemaining: null,
   pollTimer: null,
   claimedCardIds: new Set(),
+  supportContact: "@safari_support_1",
 };
 
 // ---------------------------------------------------------------------
@@ -133,7 +134,8 @@ async function loadPrefs() {
 }
 
 function updateAutoBingoBtn() {
-  document.getElementById("auto-bingo-toggle").classList.toggle("on", state.autoBingo);
+  const el = document.getElementById("auto-bingo-toggle");
+  if (el) el.checked = state.autoBingo;
 }
 
 // ---------------------------------------------------------------------
@@ -992,7 +994,16 @@ async function openHistoryModal() {
 // ---------------------------------------------------------------------
 // Profile drawer
 // ---------------------------------------------------------------------
-const SUPPORT_TELEGRAM_LINK = "https://t.me/yonasgr";
+function getSupportLink() {
+  const contact = state.supportContact || "@safari_support_1";
+  if (contact.startsWith("@")) {
+    return `https://t.me/${contact.substring(1)}`;
+  }
+  if (contact.startsWith("http://") || contact.startsWith("https://")) {
+    return contact;
+  }
+  return `https://t.me/${contact}`;
+}
 
 function openProfileDrawer() {
   document.getElementById("profile-backdrop").classList.remove("hidden");
@@ -1071,16 +1082,17 @@ async function populateProfileDrawer() {
     ["Lifetime In", `${profile.lifetime_deposited} ETB`],
   ]);
 
-  // --- Referral section ---
+  fields.appendChild(frag);
+}
+
+async function openReferralModal() {
+  openModal("referral-modal");
+  const content = document.getElementById("referral-modal-content");
+  content.innerHTML = '<div class="loader" style="margin: 2rem auto;"></div>';
+
   try {
     const ref = await api(`/api/referral-link/${state.playerId}`);
-    const refHead = document.createElement("div");
-    refHead.className = "profile-section-title";
-    refHead.textContent = "Referral Programme";
-    frag.appendChild(refHead);
-
-    const refGroup = document.createElement("div");
-    refGroup.className = "profile-group referral-group";
+    content.innerHTML = "";
 
     // Stats row
     const statsRow = document.createElement("div");
@@ -1099,20 +1111,27 @@ async function populateProfileDrawer() {
         <span class="ref-stat-lbl">Per Invite</span>
       </div>
     `;
-    refGroup.appendChild(statsRow);
+    content.appendChild(statsRow);
 
     if (ref.slots_remaining > 0) {
       // Referral link copy area
+      const label = document.createElement("label");
+      label.className = "field-label";
+      label.textContent = "Your Referral Link";
+
       const linkWrap = document.createElement("div");
       linkWrap.className = "referral-link-wrap";
+
       const linkInput = document.createElement("input");
       linkInput.type = "text";
       linkInput.readOnly = true;
       linkInput.className = "referral-link-input";
       linkInput.value = ref.referral_link;
+
       const copyBtn = document.createElement("button");
       copyBtn.className = "referral-copy-btn";
       copyBtn.textContent = "Copy";
+
       copyBtn.addEventListener("click", async () => {
         try {
           if (navigator.clipboard) {
@@ -1123,44 +1142,47 @@ async function populateProfileDrawer() {
           }
           copyBtn.textContent = "Copied!";
           setTimeout(() => { copyBtn.textContent = "Copy"; }, 2000);
-        } catch (_) { showToast("Could not copy"); }
+          toast("Copied!", "success");
+        } catch (_) {
+          toast("Could not copy", "error");
+        }
       });
+
       linkWrap.append(linkInput, copyBtn);
-      refGroup.appendChild(linkWrap);
+      content.append(label, linkWrap);
 
       // Share via Telegram button
       const shareBtn = document.createElement("button");
       shareBtn.className = "referral-share-btn";
       shareBtn.textContent = "📤 Share via Telegram";
       shareBtn.addEventListener("click", () => {
-        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(ref.referral_link)}&text=${encodeURIComponent("Join me on Safric Bingo! Use my link to sign up:")}`;
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(ref.referral_link)}&text=${encodeURIComponent("Join me on Safari Games! Use my link to sign up:")}`;
         if (tg?.openTelegramLink) {
           tg.openTelegramLink(shareUrl);
         } else {
           window.open(shareUrl, "_blank");
         }
       });
-      refGroup.appendChild(shareBtn);
+      content.appendChild(shareBtn);
     } else {
       const maxMsg = document.createElement("p");
       maxMsg.className = "muted small";
+      maxMsg.style.textAlign = "center";
+      maxMsg.style.marginTop = "1rem";
       maxMsg.textContent = `You've reached the maximum of ${ref.max_referrals} referrals. Well done! 🎉`;
-      refGroup.appendChild(maxMsg);
+      content.appendChild(maxMsg);
     }
-
-    frag.appendChild(refGroup);
-  } catch (_) {
-    // Silently skip referral section if not available
+  } catch (err) {
+    content.innerHTML = `<p class="muted small" style="text-align: center; padding: 1rem 0;">Failed to load referral stats. Please make sure you are registered through the Telegram bot first.</p>`;
   }
-
-  fields.appendChild(frag);
 }
 
 function openSupport() {
+  const link = getSupportLink();
   if (tg?.openTelegramLink) {
-    tg.openTelegramLink(SUPPORT_TELEGRAM_LINK);
+    tg.openTelegramLink(link);
   } else {
-    window.open(SUPPORT_TELEGRAM_LINK, "_blank");
+    window.open(link, "_blank");
   }
 }
 
@@ -1183,9 +1205,8 @@ function wireEvents() {
     openWithdrawModal();
   });
   document.getElementById("profile-referral-btn")?.addEventListener("click", () => {
-    // Scroll the referral section into view inside the drawer
-    const drawer = document.getElementById("profile-drawer");
-    if (drawer) drawer.scrollTo({ top: drawer.scrollHeight, behavior: "smooth" });
+    closeProfileDrawer();
+    openReferralModal();
   });
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);
@@ -1197,9 +1218,8 @@ function wireEvents() {
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
   wireDepositScreenshotInput();
-  document.getElementById("auto-bingo-toggle")?.addEventListener("click", async () => {
-    state.autoBingo = !state.autoBingo;
-    updateAutoBingoBtn();
+  document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
+    state.autoBingo = e.target.checked;
     if (state.autoBingo) state.myCards.forEach((card) => maybeAutoClaim(card));
     try {
       await api(`/api/player/${state.playerId}/auto-bingo`, {
@@ -1216,6 +1236,12 @@ async function main() {
     wireEvents();
     document.getElementById("top-bar").classList.remove("hidden");
     await Promise.all([refreshWallet(), loadPrefs()]);
+    try {
+      const limits = await api(`/api/wallet/${state.playerId}/limits`);
+      state.supportContact = limits.support_contact || "@safari_support_1";
+    } catch (e) {
+      state.supportContact = "@safari_support_1";
+    }
     await loadSession();
     setInterval(refreshWallet, 15000);
   } catch (e) {

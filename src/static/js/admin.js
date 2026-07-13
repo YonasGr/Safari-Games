@@ -599,6 +599,7 @@ async function loadSettings() {
   document.getElementById("s-cartela-min").value = s.cartela_min;
   document.getElementById("s-cartela-max").value = s.cartela_max;
   document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
+  document.getElementById("s-support-contact").value = s.support_contact || "@safari_support_1";
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -623,6 +624,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         cartela_min: Number(document.getElementById("s-cartela-min").value),
         cartela_max: Number(document.getElementById("s-cartela-max").value),
         game_inactivity_timeout_minutes: Number(document.getElementById("s-timeout").value),
+        support_contact: document.getElementById("s-support-contact").value.trim(),
       }),
     });
     toast("Settings saved", "success");
