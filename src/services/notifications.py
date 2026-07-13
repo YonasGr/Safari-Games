@@ -107,21 +107,34 @@ async def _send(
         logger.warning("No admin chat/ids configured - deposit/withdrawal request has no one to notify")
         return None
 
+    targets = list(targets)
     first_ref: Optional[Tuple[str, int, bool]] = None
     for chat_id in targets:
         try:
+            caption_trunc = caption[:1024]
             if photo_file_id:
                 msg = await bot.send_photo(
-                    chat_id=chat_id, photo=photo_file_id, caption=caption, parse_mode="Markdown", reply_markup=keyboard
+                    chat_id=chat_id, photo=photo_file_id, caption=caption_trunc, parse_mode="Markdown", reply_markup=keyboard
                 )
             else:
                 msg = await bot.send_message(
-                    chat_id=chat_id, text=caption, parse_mode="Markdown", reply_markup=keyboard
+                    chat_id=chat_id, text=caption_trunc, parse_mode="Markdown", reply_markup=keyboard
                 )
             if first_ref is None:
                 first_ref = (str(chat_id), msg.message_id, bool(photo_file_id))
+            logger.info("Notification sent to chat %s (msg_id=%s)", chat_id, msg.message_id)
         except Exception:  # noqa: BLE001
-            logger.exception("Failed to notify admin chat %s", chat_id)
+            logger.exception(
+                "Failed to notify chat %s - check: (1) bot is a member of the group, "
+                "(2) bot has Send Messages permission, (3) chat_id is correct "
+                "(group IDs are negative, e.g. -1001234567890)",
+                chat_id,
+            )
+    if first_ref is None:
+        logger.error(
+            "All %d admin notification targets FAILED - no message delivered. Targets: %s",
+            len(targets), targets,
+        )
     return first_ref
 
 

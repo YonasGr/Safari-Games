@@ -206,6 +206,7 @@ class AdminService:
             "min_players_to_start",
             "cartela_min",
             "cartela_max",
+            "game_inactivity_timeout_minutes",
         }
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
         return await self.settings_repo.update(clean)

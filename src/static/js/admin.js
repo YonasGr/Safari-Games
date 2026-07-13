@@ -598,6 +598,7 @@ async function loadSettings() {
   document.getElementById("s-min-players").value = s.min_players_to_start;
   document.getElementById("s-cartela-min").value = s.cartela_min;
   document.getElementById("s-cartela-max").value = s.cartela_max;
+  document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -621,6 +622,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         min_players_to_start: Number(document.getElementById("s-min-players").value),
         cartela_min: Number(document.getElementById("s-cartela-min").value),
         cartela_max: Number(document.getElementById("s-cartela-max").value),
+        game_inactivity_timeout_minutes: Number(document.getElementById("s-timeout").value),
       }),
     });
     toast("Settings saved", "success");

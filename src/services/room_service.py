@@ -248,6 +248,14 @@ class RoomService:
             raise InvalidStateError("Game already started")
 
         cards = await self.cards.list_by_room(room_id)
+        unique_players = len(set(c.owner_id for c in cards))
+        s = await self.settings_repo.get_or_create()
+        if unique_players < s.min_players_to_start:
+            cancelled_reason = (
+                f"Need {s.min_players_to_start} player(s) to start, only {unique_players} joined"
+            )
+            await self.rooms.update(room_id, {"state": "cancelled", "winners": []})
+            return None, [cancelled_reason]
         charged_cartelas: list[int] = []
         dropped: list[str] = []
         for card in cards:

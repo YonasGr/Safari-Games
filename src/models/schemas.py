@@ -229,13 +229,17 @@ class SystemSettings(BaseModel):
     # Passed to every new GameRoom on creation so the frontend constraint
     # is authoritative and there is no separate hardcoded constant.
     cards_per_player: int = 2
-    # Minimum players needed for a round to auto-start. Set to 1 so a
-    # single player calling numbers with one or more cards is always enough.
-    min_players_to_start: int = 1
+    # Minimum players needed for a round to auto-start. Default 5 ensures
+    # a lively game; set to 1 for testing via the admin panel.
+    min_players_to_start: int = 5
     # Cartela number range players can pick from (1-250 by default).
     # Admin-tunable so the game can be shrunk or expanded without redeploy.
     cartela_min: int = 1
     cartela_max: int = 250
+    # Minutes a running game can go without any connected player before it
+    # is automatically finished (no winner). Prevents abandoned games from
+    # blocking new rounds forever. Set to 0 to disable the timeout.
+    game_inactivity_timeout_minutes: int = 0
     updated_at: datetime = Field(default_factory=utcnow)
 
 

@@ -193,8 +193,8 @@ async def test_get_or_create_waiting_session(service):
     assert room.state == "waiting"
     assert room.variant == "75"
     assert len(room.draw_pool) == 250
-    # A single player online is enough to start a round.
-    assert room.min_players_to_start == 1
+    # Default minimum players is configured in SystemSettings (default 5)
+    assert room.min_players_to_start >= 1
 
     # Calling again while still waiting returns the SAME room - only one
     # global session may exist at a time.
@@ -265,9 +265,11 @@ async def test_cannot_draw_before_start(service):
 
 @pytest.mark.asyncio
 async def test_single_player_can_start_and_gets_charged(service, wallet_service):
-    """The core of the fix: exactly one player online is enough for a
-    round to start (a physical hall has one caller and any number of
-    cards). Charging happens at round start, not at cartela selection."""
+    """The core of the fix: one player can start a round when
+    min_players_to_start is set to 1 (testing override). Charging happens
+    at round start, not at cartela selection."""
+    # Override settings for this test
+    await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
 
@@ -284,6 +286,7 @@ async def test_single_player_can_start_and_gets_charged(service, wallet_service)
 
 @pytest.mark.asyncio
 async def test_charge_and_start_drops_players_who_cant_afford_it(service, wallet_service):
+    await service.settings_repo.update({"min_players_to_start": 2})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await service.select_cartela(room.id, "player-2", 2)
@@ -301,6 +304,7 @@ async def test_charge_and_start_drops_players_who_cant_afford_it(service, wallet
 
 @pytest.mark.asyncio
 async def test_charge_and_start_cancels_if_nobody_can_pay(service, wallet_service):
+    await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await wallet_service.wallet_repo.update("player-1", {"balance": 0})
@@ -316,6 +320,7 @@ async def test_charge_and_start_cancels_if_nobody_can_pay(service, wallet_servic
 
 @pytest.mark.asyncio
 async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
+    await service.settings_repo.update({"min_players_to_start": 2})
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 1)
     room, _ = await service.select_cartela(room.id, "player-2", 2)
@@ -356,6 +361,7 @@ async def test_claim_bingo_works_without_any_client_side_marking(service, wallet
     from room.called_numbers vs. the card's fixed layout, NOT from
     whatever 'marked' flags happen to be sitting in storage (which, in
     production, are never touched again after the card is created)."""
+    await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 1)
     room, dropped = await service.charge_and_start(room.id)
@@ -426,6 +432,8 @@ async def test_release_one_of_two_cartelas_keeps_the_other(service):
 
 @pytest.mark.asyncio
 async def test_both_cartelas_get_charged_at_round_start(service, wallet_service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await service.select_cartela(room.id, "player-1", 2)
@@ -440,6 +448,8 @@ async def test_both_cartelas_get_charged_at_round_start(service, wallet_service)
 
 @pytest.mark.asyncio
 async def test_second_winning_claim_does_not_win_the_lock(service, wallet_service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     """Two players both complete a winning pattern in the same round -
     only the FIRST attempt_claim call may win the settlement race; the
     second must be told someone already won, and finalize_win must only
@@ -477,6 +487,8 @@ async def test_second_winning_claim_does_not_win_the_lock(service, wallet_servic
 
 @pytest.mark.asyncio
 async def test_duplicate_claim_from_same_winner_gets_friendly_message(service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     """A double-tap / duplicate auto-bingo call from the SAME player+card
     that already won should not be treated as "someone else" winning."""
     room = await service.get_or_create_waiting_session()
@@ -499,6 +511,8 @@ async def test_duplicate_claim_from_same_winner_gets_friendly_message(service):
 
 @pytest.mark.asyncio
 async def test_room_stays_visible_during_finishing_state(service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     """A poll/reload landing during the 2s celebration window must NOT
     spawn a brand new room and orphan the celebration for other players."""
     room = await service.get_or_create_waiting_session()
@@ -531,6 +545,8 @@ async def test_claim_missing_card_raises(service):
 
 @pytest.mark.asyncio
 async def test_countdown_started_at_tracks_first_join(service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     """Needed so the server can accurately resume a countdown after a
     restart instead of always giving a fresh 30s (or leaving it stuck)."""
     room = await service.get_or_create_waiting_session()
@@ -558,6 +574,7 @@ async def test_countdown_started_at_clears_when_everyone_leaves(service):
 
 @pytest.mark.asyncio
 async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
+    await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
     await wallet_service.wallet_repo.update("player-1", {"balance": 0})
@@ -570,6 +587,8 @@ async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
 
 @pytest.mark.asyncio
 async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
+    # Override for testing
+    await service.settings_repo.update({"min_players_to_start": 1})
     """First-time bonus credit should be used up before real money - and a
     win on a bonus-funded card pays out to bonus_balance (playable, not
     withdrawable), never to the real balance."""

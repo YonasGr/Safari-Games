@@ -284,7 +284,12 @@
             </div>
             <div class="field">
               <label for="s-cartela-max">Cartela number range (max)</label>
-              <input type="number" id="s-cartela-max" placeholder="100" min="10" max="1000" />
+              <input type="number" id="s-cartela-max" placeholder="250" min="10" max="1000" />
+            </div>
+            <div class="field">
+              <label for="s-timeout">Inactivity timeout (mins, 0 = disabled)</label>
+              <input type="number" id="s-timeout" placeholder="0" min="0" max="120" />
+              <span class="muted small">Auto-finish a game if no one is connected for this long.</span>
             </div>
           </div>
           <button type="submit" class="primary-btn" style="max-width: 220px;">Save Settings</button>

@@ -419,6 +419,24 @@ async def get_my_cards(
     }
 
 
+@app.get("/api/session/recent")
+async def recent_games(limit: int = 10):
+    "Return recently finished/current games for the user's history tab."
+    rooms = await get_room_service().rooms.list_recent(limit=limit)
+    out = []
+    for r in rooms:
+        out.append({
+            "id": r.id,
+            "state": r.state,
+            "started_at": r.created_at.isoformat() if r.created_at else None,
+            "ended_at": r.updated_at.isoformat() if getattr(r, "updated_at", None) else None,
+            "winners": r.winners or [],
+            "prize_pool": r.prize_pool or 0,
+            "stake_amount": r.stake_amount or 0,
+        })
+    return {"games": out}
+
+
 @app.post("/api/session/{room_id}/select-cartela")
 async def select_cartela(
     room_id: str,
@@ -1172,8 +1190,10 @@ async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
 
 async def auto_draw_task(room_id: str):
     """Background task that draws numbers on a timer until the pool is
-    empty, someone wins, or the room stops running."""
+    empty, someone wins, the room stops running, or the game times out
+    due to inactivity (no live connections)."""
     try:
+        last_activity = datetime.now(timezone.utc)
         while True:
             try:
                 room = await get_room_service().get_room(room_id)
@@ -1183,12 +1203,49 @@ async def auto_draw_task(room_id: str):
             if room.state != "running":
                 break
 
+            # ── Inactivity timeout ─────────────────────────────────────
+            # If the game has been running with ZERO connected players for
+            # longer than the configured timeout, finish it with no winner
+            # so the next round can start. Setting timeout to 0 disables.
+            connected = len(manager.active_connections.get(room_id, set()))
+            settings = await get_room_service().settings_repo.get_or_create()
+            timeout_minutes = settings.game_inactivity_timeout_minutes
+            if timeout_minutes > 0 and connected == 0:
+                idle = (datetime.now(timezone.utc) - last_activity).total_seconds() / 60
+                if idle >= timeout_minutes:
+                    try:
+                        await get_room_service().rooms.update(
+                            room_id, {"state": "finished", "winners": room.winners or []}
+                        )
+                        await manager.broadcast(room_id, {
+                            "type": "game_finished",
+                            "reason": f"Game ended after {timeout_minutes}m inactivity (no players connected).",
+                            "winners": room.winners or [],
+                        })
+                    except Exception:  # noqa: BLE001
+                        pass
+                    break
+            else:
+                last_activity = datetime.now(timezone.utc)
+
             try:
                 number, sequence = await get_room_service().draw_number(room_id)
             except InvalidStateError:
                 break
 
             if number is None:
+                # Pool exhausted - finish with no winner
+                try:
+                    await get_room_service().rooms.update(
+                            room_id, {"state": "finished", "winners": room.winners or []}
+                    )
+                    await manager.broadcast(room_id, {
+                        "type": "game_finished",
+                        "reason": "All numbers called - no winner.",
+                        "winners": room.winners or [],
+                    })
+                except Exception:  # noqa: BLE001
+                    pass
                 break
 
             await manager.broadcast(room_id, {"type": "number_drawn", "number": number, "sequence": sequence})

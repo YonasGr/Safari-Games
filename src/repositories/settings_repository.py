@@ -34,6 +34,7 @@ class SettingsRepository(BaseRepository):
             min_players_to_start=env_settings.min_players_to_start,
             cartela_min=1,
             cartela_max=250,
+            game_inactivity_timeout_minutes=0,
         )
         await self.collection.document(_DOC_ID).set(defaults.model_dump())
         return defaults
