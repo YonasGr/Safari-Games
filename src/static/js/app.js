@@ -149,7 +149,7 @@ function renderCartelaGrid() {
   const takenBy = {};
   players.forEach((p) => (takenBy[p.cartela_number] = p));
   const atLimit = state.myCards.length >= state.cardsPerPlayer;
-  const maxNum = state.room?.number_range_max || 250;
+  const maxNum = state.room?.cartela_max || state.room?.number_range_max || 250;
 
   const frag = document.createDocumentFragment();
   for (let n = 1; n <= maxNum; n++) {
@@ -1099,12 +1099,12 @@ async function openReferralModal() {
     statsRow.className = "referral-stats-row";
     statsRow.innerHTML = `
       <div class="ref-stat">
-        <span class="ref-stat-val">${ref.referral_count}/${ref.max_referrals}</span>
-        <span class="ref-stat-lbl">Invited</span>
+        <span class="ref-stat-val">${ref.total_invited || 0}</span>
+        <span class="ref-stat-lbl">Total Invited</span>
       </div>
       <div class="ref-stat">
-        <span class="ref-stat-val">${ref.slots_remaining}</span>
-        <span class="ref-stat-lbl">Slots Left</span>
+        <span class="ref-stat-val">${ref.referral_count}/${ref.max_referrals}</span>
+        <span class="ref-stat-lbl">Paid Invites</span>
       </div>
       <div class="ref-stat">
         <span class="ref-stat-val">${ref.bonus_per_referral} ETB</span>
@@ -1113,7 +1113,7 @@ async function openReferralModal() {
     `;
     content.appendChild(statsRow);
 
-    if (ref.slots_remaining > 0) {
+    if (true) { // Always show referral link and share button so users can always share their link (Issue 2)
       // Referral link copy area
       const label = document.createElement("label");
       label.className = "field-label";
@@ -1156,7 +1156,9 @@ async function openReferralModal() {
       shareBtn.className = "referral-share-btn";
       shareBtn.textContent = "📤 Share via Telegram";
       shareBtn.addEventListener("click", () => {
-        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(ref.referral_link)}&text=${encodeURIComponent("Join me on Safari Games! Use my link to sign up:")}`;
+        const freeCredit = ref.free_credit_amount || 50;
+        const shareText = `🎮 Join me on Safari Games! 🎪\n\nI'm playing Ethio Bingo, the ultimate live 75-ball bingo game! Play with real people, win awesome payouts, and claim your ${freeCredit} ETB FREE welcome credit immediately! 💰\n\n👇 TAP HERE TO PLAY NOW AND CLAIM YOUR FREE CREDIT! 👇`;
+        const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(ref.referral_link)}&text=${encodeURIComponent(shareText)}`;
         if (tg?.openTelegramLink) {
           tg.openTelegramLink(shareUrl);
         } else {
@@ -1164,7 +1166,8 @@ async function openReferralModal() {
         }
       });
       content.appendChild(shareBtn);
-    } else {
+    }
+    if (ref.slots_remaining <= 0) {
       const maxMsg = document.createElement("p");
       maxMsg.className = "muted small";
       maxMsg.style.textAlign = "center";

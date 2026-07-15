@@ -147,25 +147,84 @@ class EthioBingoBot:
         # is their very first /start) and never for a self-referral.
         # ReferralService also guards against double-linking on its own.
         if ref_payload and player.registration_state == "pending_contact" and not player.referred_by:
-            await self.referral_service.record_referral_click(ref_payload, player)
-            player = await self.players.get_by_id(player.id)  # refresh
+            new_ref = await self.referral_service.record_referral_click(ref_payload, player)
+            if new_ref:
+                # Refresh player
+                player = await self.players.get_by_id(player.id)
+                # Send notification to referrer
+                referrer = await self.players.get_by_telegram_id(ref_payload)
+                if referrer:
+                    try:
+                        friend_name = player.display_name or f"User {player.telegram_id}"
+                        await context.bot.send_message(
+                            chat_id=int(referrer.telegram_id),
+                            text=(
+                                f"🔔 *New Referral Link Click!*\n\n"
+                                f"Your friend *{friend_name}* just started the bot using your invite link.\n"
+                                f"• Status: *Pending registration* ⏳\n\n"
+                                f"You will receive your bonus once they share their contact and full name."
+                            ),
+                            parse_mode="Markdown",
+                        )
+                    except Exception:
+                        logger.exception("Failed to notify referrer %s of click", ref_payload)
 
-        await self._continue_registration_or_greet(update, player)
+        await self._continue_registration_or_greet(update, player, context)
 
-    async def _continue_registration_or_greet(self, update: Update, player: Player):
+    async def _continue_registration_or_greet(self, update: Update, player: Player, context: ContextTypes.DEFAULT_TYPE = None):
         if player.registration_state == "pending_contact":
+            referrer_name = None
+            if player.referred_by:
+                referrer = await self.players.get_by_telegram_id(player.referred_by)
+                if referrer:
+                    referrer_name = referrer.display_name
+
             keyboard = ReplyKeyboardMarkup(
                 [[KeyboardButton("📱 Share my contact", request_contact=True)]],
                 resize_keyboard=True,
                 one_time_keyboard=True,
             )
-            await update.message.reply_text(
-                "🎉 *Welcome to Safric Bingo!*\n\n"
+
+            welcome_msg = "🎉 *Welcome to Safric Bingo!*\n\n"
+            if referrer_name:
+                welcome_msg += f"You were invited by your friend *{referrer_name}*! 🤝\n\n"
+            welcome_msg += (
                 "Before you can play, please share your contact info - it's used "
-                "to confirm your identity for payments and support.",
+                "to confirm your identity for payments and support."
+            )
+
+            await update.message.reply_text(
+                welcome_msg,
                 parse_mode="Markdown",
                 reply_markup=keyboard,
             )
+
+            if context:
+                import urllib.parse
+                bot_username = context.bot.username
+                my_invite_link = f"https://t.me/{bot_username}?start=ref_{player.telegram_id}"
+                s = await self.admin_service.get_settings()
+                free_credit = s.free_credit_amount
+                bonus_per_ref = s.referral_bonus
+
+                invite_text = (
+                    "🎮 Join me on Safari Games! 🎪\n\n"
+                    f"I'm playing Ethio Bingo, the ultimate live 75-ball bingo game! "
+                    f"Play with real people, win awesome payouts, and claim your {free_credit} ETB FREE welcome credit immediately! 💰\n\n"
+                    "👇 TAP HERE TO PLAY NOW AND CLAIM YOUR FREE CREDIT! 👇"
+                )
+                share_url = f"https://t.me/share/url?url={urllib.parse.quote(my_invite_link)}&text={urllib.parse.quote(invite_text)}"
+                inline_keyboard = InlineKeyboardMarkup([[
+                    InlineKeyboardButton("📤 Share Invite Link", url=share_url)
+                ]])
+
+                await update.message.reply_text(
+                    f"🎁 While you sign up, here is *your own invite link* right away!\n"
+                    f"Share it with friends to earn *{bonus_per_ref} ETB* bonus credit for each registration:\n\n"
+                    f"🔗 `{my_invite_link}`",
+                    parse_mode="Markdown",
+                    reply_markup=inline_keyboard,
+                )
         elif player.registration_state == "pending_name":
             await update.message.reply_text(
                 "✅ Got it. Now, what is your *full name*? This is the name we'll "
@@ -174,16 +233,17 @@ class EthioBingoBot:
                 reply_markup=ReplyKeyboardRemove(),
             )
         else:
-            await self._send_main_menu(update, player)
+            await self._send_main_menu(update, player, context)
 
-    async def _send_main_menu(self, update: Update, player: Player):
+    async def _send_main_menu(self, update: Update, player: Player, context: ContextTypes.DEFAULT_TYPE = None):
         wallet = await self.wallets.get_or_create_wallet(player.id)
         bonus_line = f"\n🎁 Bonus (playable only): *{wallet.bonus_balance} ETB*" if wallet.bonus_balance else ""
+        s = await self.admin_service.get_settings()
         text = (
             f"👋 Welcome back, *{player.payment_name or player.display_name}*!\n\n"
             f"💰 Balance: *{wallet.balance} ETB*{bonus_line}\n"
             f"🏆 Winnings (withdrawable): *{wallet.won_balance} ETB*\n"
-            f"🎯 Each round costs *{settings.game_stake_amount} ETB* to join.\n\n"
+            f"🎯 Each round costs *{s.stake_amount} ETB* to join.\n\n"
             "Pick an option below:"
         )
         keyboard = [
@@ -238,9 +298,10 @@ class EthioBingoBot:
             grant = await self.wallets.grant_free_credit_if_eligible(player.id)
             msg = f"🎉 All set, *{text}*! You're registered."
             if grant:
+                s = await self.admin_service.get_settings()
                 msg += (
                     f"\n\n🎁 We've added a *{grant.amount} ETB* bonus to your wallet so you can try the game - "
-                    f"good for {grant.amount // settings.game_stake_amount} round(s). Bonus funds are playable "
+                    f"good for {grant.amount // s.stake_amount} round(s). Bonus funds are playable "
                     "but not withdrawable; deposit real funds to unlock withdrawals."
                 )
             await update.message.reply_text(msg, parse_mode="Markdown")
@@ -678,13 +739,27 @@ class EthioBingoBot:
             f"you'll earn *{stats['bonus_per_referral']} ETB* bonus credit each time!\n\n"
             f"🔗 `{stats['referral_link']}`\n\n"
             f"📊 *Your stats:*\n"
-            f"• Friends invited: *{stats['referral_count']}/{stats['max_referrals']}*\n"
+            f"• Total friends invited: *{stats.get('total_invited', 0)}* 👥\n"
+            f"• Paid referrals: *{stats['referral_count']}/{stats['max_referrals']}* 🎉\n"
             f"• Slots remaining: *{stats['slots_remaining']}*\n"
             f"• Bonus per referral: *{stats['bonus_per_referral']} ETB*\n\n"
             f"_Note: Referral bonus is added to your bonus balance "
             "(playable but not directly withdrawable)._"
         )
-        await message.reply_text(text, parse_mode="Markdown")
+
+        import urllib.parse
+        invite_text = (
+            "🎮 Join me on Safari Games! 🎪\n\n"
+            f"I'm playing Ethio Bingo, the ultimate live 75-ball bingo game! "
+            f"Play with real people, win awesome payouts, and claim your {stats.get('free_credit_amount', 50)} ETB FREE welcome credit immediately! 💰\n\n"
+            "👇 TAP HERE TO PLAY NOW AND CLAIM YOUR FREE CREDIT! 👇"
+        )
+        share_url = f"https://t.me/share/url?url={urllib.parse.quote(stats['referral_link'])}&text={urllib.parse.quote(invite_text)}"
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("📤 Share with Friends", url=share_url)
+        ]])
+
+        await message.reply_text(text, parse_mode="Markdown", reply_markup=keyboard)
 
     # ------------------------------------------------------------------
     # Play / help
@@ -699,9 +774,10 @@ class EthioBingoBot:
 
         wallet = await self.wallets.get_or_create_wallet(player.id)
         total = wallet.balance + wallet.bonus_balance
-        if total < settings.game_stake_amount:
+        s = await self.admin_service.get_settings()
+        if total < s.stake_amount:
             await message.reply_text(
-                f"⚠️ You need at least {settings.game_stake_amount} ETB to join a round "
+                f"⚠️ You need at least {s.stake_amount} ETB to join a round "
                 f"(your balance: {total} ETB). Use /topup to deposit funds.",
             )
             return
@@ -717,6 +793,7 @@ class EthioBingoBot:
 
     async def help_command(self, update, context: ContextTypes.DEFAULT_TYPE):
         _, message = self._user_and_message(update)
+        s = await self.admin_service.get_settings()
         help_text = f"""
 📖 *Safric Bingo - How to Play*
 
@@ -732,7 +809,7 @@ This is a *live global game* - everyone online plays the same round together.
 *How a round works:*
 1. Open the game and pick your *cartela number* (1-100) - reserving it is free.
 2. A 30-second countdown starts the moment anyone picks a cartela. You don't need to wait for other players - even a single player can start a round, just like a real hall with one caller and any number of cards.
-3. When the countdown ends, everyone who reserved a cartela is charged {settings.game_stake_amount} ETB and the round starts.
+3. When the countdown ends, everyone who reserved a cartela is charged {s.stake_amount} ETB and the round starts.
 4. Numbers are called out one by one.
 5. *You* mark the numbers on your card yourself - turn on Auto-Bingo in the game to claim automatically the instant you complete a valid pattern, or tap 🎉 BINGO manually.
 6. Bingo is any full row, full column, either diagonal through the center, OR all four corners.

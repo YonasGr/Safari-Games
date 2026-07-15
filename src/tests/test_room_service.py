@@ -192,7 +192,9 @@ async def test_get_or_create_waiting_session(service):
     room = await service.get_or_create_waiting_session()
     assert room.state == "waiting"
     assert room.variant == "75"
-    assert len(room.draw_pool) == 250
+    assert len(room.draw_pool) == 75
+    assert room.cartela_min == 1
+    assert room.cartela_max == 250
     # Default minimum players is configured in SystemSettings (default 5)
     assert room.min_players_to_start >= 1
 
