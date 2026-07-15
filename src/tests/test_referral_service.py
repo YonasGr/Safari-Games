@@ -269,6 +269,11 @@ async def test_award_with_no_referrer_is_a_noop(service, players):
 async def test_get_stats_reflects_configured_cap_and_bonus(service, players):
     player = players.add(make_player("111"))
     player.referral_count = 1
+
+    # Let's add a fake referral to test total_invited
+    referred = players.add(make_player("222"))
+    await service.record_referral_click("111", referred)
+
     stats = await service.get_stats(player, "MyBingoBot")
 
     assert stats["referral_link"] == "https://t.me/MyBingoBot?start=ref_111"
@@ -276,6 +281,8 @@ async def test_get_stats_reflects_configured_cap_and_bonus(service, players):
     assert stats["max_referrals"] == 3
     assert stats["slots_remaining"] == 2
     assert stats["bonus_per_referral"] == 20
+    assert stats["free_credit_amount"] == 50
+    assert stats["total_invited"] == 1
 
 
 @pytest.mark.asyncio

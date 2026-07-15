@@ -84,6 +84,9 @@ class GameRoom(BaseModel):
     # and any number of cards in play.
     min_players_to_start: int = 1
     countdown_seconds: int = 30  # time players get to pick cartelas before auto-start
+    # Cartela number range players can pick from.
+    cartela_min: int = 1
+    cartela_max: int = 250
     # Wall-clock time the countdown began (first cartela reserved this
     # round). Lets the server correctly resume a countdown - or an
     # in-progress draw loop - after a restart, instead of leaving the round

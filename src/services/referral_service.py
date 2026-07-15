@@ -129,14 +129,24 @@ class ReferralService:
 
     async def get_stats(self, player: Player, bot_username: str) -> dict:
         """Everything the profile screen / bot /referral command needs."""
-        cap, bonus_amount = await self._cap_and_bonus()
+        s = await self._limits()
+        cap = s.max_referrals_per_user if s else 3
+        bonus_amount = s.referral_bonus if s else 20
+        free_credit = s.free_credit_amount if s else 50
         slots_remaining = max(cap - player.referral_count, 0)
+
+        # Count total referrals from this referrer in the database
+        all_refs = await self.referrals.list_by_referrer(player.id)
+        total_invited = len(all_refs)
+
         return {
             "referral_link": self.referral_link(bot_username, player.telegram_id),
             "referral_count": player.referral_count,
             "max_referrals": cap,
             "slots_remaining": slots_remaining,
             "bonus_per_referral": bonus_amount,
+            "free_credit_amount": free_credit,
+            "total_invited": total_invited,
         }
 
     async def list_all_for_admin(self, limit: int = 500) -> dict:

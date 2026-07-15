@@ -341,6 +341,8 @@ def _room_summary(room, players=None) -> dict:
         "countdown_seconds": room.countdown_seconds,
         "draw_interval": room.draw_interval,
         "cards_per_player": room.cards_per_player,
+        "cartela_min": getattr(room, "cartela_min", 1),
+        "cartela_max": getattr(room, "cartela_max", 250),
         "players": players or [],
     }
 

@@ -91,13 +91,14 @@ class RoomService:
         cartela_min = s.cartela_min
         cartela_max = s.cartela_max
 
-        draw_pool, seed = DrawEngine.initialize_draw_pool(cartela_min, cartela_max)
+        # Draw pool is always based on the 75-ball bingo algorithm (1-75), NOT cartela range!
+        draw_pool, seed = DrawEngine.initialize_draw_pool(1, 75)
 
         room = GameRoom(
             host_id=None,
             variant="75",
-            number_range_min=cartela_min,
-            number_range_max=cartela_max,
+            number_range_min=1,
+            number_range_max=75,
             cards_per_player=cards_per_player,
             pattern={"id": "any_line", "variant": "75"},
             state="waiting",
@@ -111,6 +112,8 @@ class RoomService:
             taken_cartelas=[],
             min_players_to_start=min_players,
             countdown_seconds=countdown_seconds,
+            cartela_min=cartela_min,
+            cartela_max=cartela_max,
         )
         await self.rooms.create(room)
         await self.draw_logs.create_for_room(room.id, seed)
@@ -175,7 +178,7 @@ class RoomService:
                     f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
                 )
 
-            grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.number_range_min, cartela_max=room.number_range_max)
+            grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.cartela_min, cartela_max=room.cartela_max)
             card = Card(
                 room_id=room_id,
                 owner_id=player_id,
