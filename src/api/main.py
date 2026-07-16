@@ -437,6 +437,21 @@ async def get_my_cards(
     }
 
 
+@app.get("/api/session/{room_id}/card/{card_id}")
+async def get_room_card(room_id: str, card_id: str):
+    """Returns the card details for any specific card ID in a given room.
+    Used by spectators and other players to display the winner's card grid."""
+    card = await get_room_service().cards.get(card_id)
+    if not card or card.room_id != room_id:
+        raise HTTPException(status_code=404, detail="Card not found")
+    return {
+        "id": card.id,
+        "grid": card.grid,
+        "variant": card.variant,
+        "cartela_number": card.cartela_number,
+    }
+
+
 @app.get("/api/session/recent")
 async def recent_games(limit: int = 10):
     "Return recently finished/current games for the user's history tab."
@@ -534,6 +549,29 @@ async def release_cartela(
     return {"room": _room_summary(room)}
 
 
+async def finalize_win_background(
+    room_id: str,
+    player_id: str,
+    card_id: str,
+    card_payload: dict,
+    player_name: str,
+    pattern_name: str,
+):
+    try:
+        await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
+        payout = await get_room_service().finalize_win(room_id, player_id, card_id)
+        await manager.broadcast(room_id, {
+            "type": "game_finished",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card": card_payload,
+            "payout": payout,
+            "pattern_name": pattern_name,
+        })
+    except Exception:
+        logger.exception("Failed to finalize win in background task for room %s", room_id)
+
+
 @app.post("/api/session/{room_id}/claim")
 async def claim_bingo(
     room_id: str,
@@ -545,9 +583,11 @@ async def claim_bingo(
     Winner flow: the instant a claim is valid AND wins the settlement race
     (see RoomService.attempt_claim), the winner + their full card is
     broadcast to every connected player immediately. Only after a fixed
-    2-second celebration window does the payout actually get credited and
+    celebration window does the payout actually get credited and
     the round close out - giving everyone a moment to see who won and what
-    their card looked like before the next round starts."""
+    their card looked like before the next round starts.
+    The finalization is run in a background task to prevent the claiming
+    HTTP request from timing out or hanging."""
     player_id = payload.get("player_id")
     card_id = payload.get("card_id")
     if not player_id or not card_id:
@@ -594,20 +634,27 @@ async def claim_bingo(
         "celebration_seconds": WINNER_CELEBRATION_SECONDS,
     })
 
-    await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
+    # Start finalization in a background task so the HTTP request can return immediately!
+    asyncio.create_task(
+        finalize_win_background(
+            room_id,
+            player_id,
+            card_id,
+            card_payload,
+            player_name,
+            pattern_name,
+        )
+    )
 
-    payout = await get_room_service().finalize_win(room_id, player_id, card_id)
+    ratio = await get_room_service()._payout_ratio()
+    expected_payout = round(room.prize_pool * ratio)
 
-    await manager.broadcast(room_id, {
-        "type": "game_finished",
-        "player_id": player_id,
-        "player_name": player_name,
-        "card": card_payload,
-        "payout": payout,
-        "pattern_name": pattern_name,
-    })
-
-    return {"valid": True, "message": "Bingo! Valid winning pattern.", "status": "accepted", "payout": payout}
+    return {
+        "valid": True,
+        "message": "Bingo! Valid winning pattern.",
+        "status": "accepted",
+        "payout": expected_payout,
+    }
 
 
 # ---------------------------------------------------------------------------

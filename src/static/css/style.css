@@ -616,7 +616,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
    - .cards-2 -> side by side (left / right), centered as a pair
    - .cards-3 -> 2 on top, 1 centered below them
    - .cards-4 -> symmetric 2x2 grid */
-.my-cards-container {
+#my-cards-container {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
@@ -628,22 +628,22 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 
 /* 2 cartelas: keep 2 columns. */
-.my-cards-container.cards-2 { max-width: 640px; }
+#my-cards-container.cards-2 { max-width: 640px; }
 
 /* 3 cartelas: 2-column grid, but the 3rd card spans both columns and is centered. */
-.my-cards-container.cards-3 {
+#my-cards-container.cards-3 {
   max-width: 640px;
 }
-.my-cards-container.cards-3 .bingo-card-block:nth-child(3) {
+#my-cards-container.cards-3 .bingo-card-block:nth-child(3) {
   grid-column: 1 / span 2;
   justify-self: center;
 }
 
 /* 4 cartelas: keep 2x2 grid. */
-.my-cards-container.cards-4 { max-width: 640px; }
+#my-cards-container.cards-4 { max-width: 640px; }
 
 /* 1 cartela: single column, sized up nicely, centered on screen. */
-.my-cards-container.cards-1 {
+#my-cards-container.cards-1 {
   grid-template-columns: 1fr;
   max-width: 360px;
 }
@@ -1056,7 +1056,7 @@ input::placeholder { color: var(--ink-muted); opacity: 0.55; }
 @keyframes winnerPop { from { scale: 0.5; opacity: 0; } to { scale: 1; opacity: 1; } }
 
 .winner-confetti { font-size: 3rem; margin-bottom: 0.5rem; }
-.winner-overlay-content h2 { font-size: 1.75rem; color: oklch(22% 0.05 170); margin: 0 0 0.25rem; }
+.winner-overlay-content h2 { font-size: 1.75rem; color: var(--festival-gold); margin: 0 0 0.25rem; font-weight: 900; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
 .winner-payout { font-size: 1.4rem; font-weight: 900; color: var(--success-green); margin-top: 1rem; }
 
 /* Winner card - rendered inside the overlay with compact: true.
