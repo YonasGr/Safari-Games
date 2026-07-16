@@ -559,6 +559,9 @@ async def finalize_win_background(
     pattern_name: str,
 ):
     try:
+        # Sleep for the duration of the celebration window so players can see the winner + card
+        # before the payout is credited and the state transitions to finished.
+        await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
         payout = await get_room_service().finalize_win(room_id, player_id, card_id)
         await manager.broadcast(room_id, {
             "type": "game_finished",
