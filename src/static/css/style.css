@@ -469,119 +469,94 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 /* =========================================================================
    Cartela Preview (Lobby)
    ========================================================================= */
+
 .my-cartelas-preview {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
-  flex-wrap: wrap;
   justify-content: center;
+  align-items: center;
   margin-bottom: 1.5rem;
   padding: 0 0.25rem;
+  width: 100%;
+  max-width: 620px;
+  margin-left: auto;
+  margin-right: auto;
 }
 
+/* Default card sizing */
 .preview-card {
   background: var(--surface);
   border: 1.5px solid var(--border);
   border-radius: var(--radius-md);
   padding: 0.5rem;
-  width: calc(50% - 0.375rem);
-  min-width: 130px;
-  max-width: 200px;
+  width: 100%;
+  max-width: 280px;
+  justify-self: center;
   box-shadow: 0 2px 8px oklch(0% 0 0 / 0.05);
   overflow: hidden;
-  transition: transform 0.2s var(--ease-out-expo), box-shadow 0.2s var(--ease-out-expo);
+  transition: transform 0.2s var(--ease-out-expo),
+              box-shadow 0.2s var(--ease-out-expo);
 }
+
 .preview-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 4px 16px oklch(0% 0 0 / 0.1);
 }
 
-/* When only one card: center it and cap its width */
+
+/* =========================================
+   Layout rules based on number of cartelas
+   ========================================= */
+
+/* 1 cartela:
+   Center it and make it larger
+*/
+.my-cartelas-preview:has(.preview-card:only-child) {
+  grid-template-columns: 1fr;
+}
+
 .my-cartelas-preview:has(.preview-card:only-child) .preview-card {
-  width: 180px;
+  width: 220px;
+  max-width: 220px;
 }
 
-.preview-card-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.68rem;
-  font-weight: 800;
-  margin-bottom: 0.4rem;
-  color: var(--ink-muted);
-  letter-spacing: 0.02em;
+
+/* 2 cartelas:
+   Left + right
+*/
+.my-cartelas-preview:has(.preview-card:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, 1fr);
 }
 
-.add-cartela-hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: calc(50% - 0.375rem);
-  min-width: 130px;
-  max-width: 200px;
-  border: 2px dashed var(--border);
-  border-radius: var(--radius-md);
-  color: var(--ink-muted);
-  font-size: 0.7rem;
-  text-align: center;
-  padding: 1rem 0.4rem;
-  background: var(--bg);
-  min-height: 70px;
-  cursor: default;
-  transition: border-color 0.2s;
-}
-.add-cartela-hint:hover {
-  border-color: var(--ink-muted);
+.my-cartelas-preview:has(.preview-card:nth-child(2):last-child) .preview-card {
+  max-width: 260px;
 }
 
-/* Preview card BINGO header — scaled down for compact view */
-.preview-card .card-header-row {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
-  width: 100%;
-  margin-bottom: 2px;
-}
-.preview-card .card-header-cell {
-  text-align: center;
-  font-weight: 900;
-  font-size: 0.52rem;
-  border-radius: 3px;
-  padding: 2px 0;
-  color: #fff;
-  text-shadow: 0 1px 1px oklch(0% 0 0 / 0.2);
+
+/* 3 cartelas:
+   Top:
+   [1] [2]
+
+   Bottom:
+      [3]
+*/
+.my-cartelas-preview:has(.preview-card:nth-child(3):last-child) {
+  grid-template-columns: repeat(2, 1fr);
 }
 
-/* Preview card grid cells — compact */
-.preview-card .card-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
-  width: 100%;
+.my-cartelas-preview:has(.preview-card:nth-child(3):last-child)
+.preview-card:last-child {
+  grid-column: 1 / -1;
 }
-.preview-card .card-cell {
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  background: var(--surface);
-  font-weight: 700;
-  font-size: 0.48rem;
-  cursor: default;
-  user-select: none;
-  color: var(--ink);
-}
-.preview-card .card-cell.free {
-  background: var(--free-space);
-  color: #fff;
-  font-size: 0.5rem;
-  border-color: oklch(42% 0.20 300);
-}
-.preview-card .card-cell.marked {
-  background: var(--marked-bg);
-  color: var(--marked-ink);
-  border-color: oklch(78% 0.12 85);
+
+
+/* 4 cartelas:
+   [1] [2]
+   [3] [4]
+*/
+.my-cartelas-preview:has(.preview-card:nth-child(4):last-child) {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 /* =========================================================================
