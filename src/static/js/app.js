@@ -616,21 +616,29 @@ function showWinnerOverlay(msg) {
   state.celebrating = true;
   document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
 
+  const cartelaNum = msg.card?.cartela_number || "-";
   const patternText = msg.pattern_name ? ` with ${msg.pattern_name}` : "";
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${msg.card.cartela_number}${patternText}!`;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNum}${patternText}!`;
   document.getElementById("winner-payout").classList.add("hidden");
   document.getElementById("winner-payout").textContent = "";
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
   // Build compact winner card - CSS .winner-card wraps it for correct sizing
-  cardEl.appendChild(buildCardElement({ grid: msg.card.grid, cartela_number: msg.card.cartela_number }, { compact: true }));
+  if (msg.card && msg.card.grid) {
+    cardEl.appendChild(buildCardElement({ grid: msg.card.grid, cartela_number: cartelaNum }, { compact: true }));
+  }
 
   document.getElementById("winner-overlay").classList.remove("hidden");
 
   // Mark this card as claimed locally so this client's own auto-bingo
   // doesn't keep firing while the celebration plays out.
-  if (isMe) state.claimedCardIds.add(state.myCards.find((c) => c.cartela_number === msg.card.cartela_number)?.id);
+  if (isMe && msg.card) {
+    const matchedCard = state.myCards.find((c) => c.cartela_number === msg.card.cartela_number);
+    if (matchedCard) {
+      state.claimedCardIds.add(matchedCard.id);
+    }
+  }
 }
 
 function updateWinnerOverlayWithPayout(msg) {
@@ -692,6 +700,18 @@ function showWinnerFromRoom(room) {
   const myCard = state.myCards.find((c) => c.cartela_number === cartelaNumber);
   if (myCard) {
     cardEl.appendChild(buildCardElement({ grid: myCard.grid, cartela_number: cartelaNumber }, { compact: true }));
+  } else if (winner.card_id) {
+    // Fetch the winner's card details asynchronously from the new API endpoint!
+    api(`/api/session/${room.id}/card/${winner.card_id}`)
+      .then((res) => {
+        if (res && res.grid) {
+          cardEl.innerHTML = "";
+          cardEl.appendChild(buildCardElement({ grid: res.grid, cartela_number: cartelaNumber }, { compact: true }));
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to fetch winner card:", err);
+      });
   }
   document.getElementById("winner-overlay").classList.remove("hidden");
 
