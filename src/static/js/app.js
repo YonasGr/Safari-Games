@@ -647,16 +647,6 @@ function updateWinnerOverlayWithPayout(msg) {
   payoutEl.textContent = isMe ? `You won ${msg.payout} ETB!` : `${msg.player_name} won ${msg.payout} ETB`;
   payoutEl.classList.remove("hidden");
   if (isMe) refreshWallet();
-
-  // Keep the celebration up for a clear, readable window so every player can
-  // see WHO won, WHICH cartela, and HOW (the highlighted card) before we
-  // reset and start a new round.
-  const celebrationMs = (msg.celebration_seconds || 10) * 1000;
-  setTimeout(() => {
-    document.getElementById("winner-overlay").classList.add("hidden");
-    state.celebrating = false;
-    loadSession();
-  }, Math.max(celebrationMs, 9500));
 }
 
 // Polling fallback used when the WebSocket winner messages were missed:
@@ -781,7 +771,8 @@ function showCountdownFromServer() {
   if (!room || room.state !== "waiting" || !room.countdown_started_at) return;
   const started = new Date(room.countdown_started_at).getTime();
   if (Number.isNaN(started)) return;
-  const elapsed = (Date.now() - started) / 1000;
+  const nowMs = room.server_time ? new Date(room.server_time).getTime() : Date.now();
+  const elapsed = (nowMs - started) / 1000;
   const remaining = Math.max(Math.round(room.countdown_seconds - elapsed), 0);
   startCountdownBanner(remaining);
 }
@@ -1378,6 +1369,11 @@ function wireEvents() {
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
+  document.getElementById("winner-close-btn")?.addEventListener("click", () => {
+    document.getElementById("winner-overlay").classList.add("hidden");
+    state.celebrating = false;
+    loadSession();
+  });
   wireDepositScreenshotInput();
   document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
     state.autoBingo = e.target.checked;

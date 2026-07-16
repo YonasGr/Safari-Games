@@ -354,6 +354,7 @@ def _room_summary(room, players=None) -> dict:
         "min_players_to_start": room.min_players_to_start,
         "countdown_seconds": room.countdown_seconds,
         "countdown_started_at": room.countdown_started_at.isoformat() if getattr(room, "countdown_started_at", None) else None,
+        "server_time": datetime.now(timezone.utc).isoformat(),
         "draw_interval": room.draw_interval,
         "cards_per_player": room.cards_per_player,
         "cartela_min": getattr(room, "cartela_min", 1),
@@ -558,7 +559,6 @@ async def finalize_win_background(
     pattern_name: str,
 ):
     try:
-        await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
         payout = await get_room_service().finalize_win(room_id, player_id, card_id)
         await manager.broadcast(room_id, {
             "type": "game_finished",

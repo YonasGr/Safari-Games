@@ -20,6 +20,9 @@ class SettingsRepository(BaseRepository):
     async def get_or_create(self) -> SystemSettings:
         existing = await self.get()
         if existing:
+            if existing.cards_per_player < 4:
+                existing.cards_per_player = 4
+                await self.update({"cards_per_player": 4})
             return existing
         # First boot: seed from the .env defaults so existing deployments
         # keep behaving the same way until an admin changes something.
@@ -30,7 +33,7 @@ class SettingsRepository(BaseRepository):
             draw_interval=env_settings.default_draw_interval,
             referral_bonus=env_settings.referral_bonus_amount,
             max_referrals_per_user=env_settings.max_referrals_per_user,
-            cards_per_player=2,
+            cards_per_player=4,
             min_players_to_start=env_settings.min_players_to_start,
             cartela_min=1,
             cartela_max=250,
