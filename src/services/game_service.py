@@ -57,7 +57,15 @@ class CardGenerator:
                     continue  # center handled below
                 card[row][col] = {"value": values[row], "marked": False, "free": False}
 
-        card[2][2] = {"value": cartela_number, "marked": True, "free": True}
+        # The center "free" cell is pre-marked. We deliberately do NOT store
+        # the cartela number here as its `value`: a cartela number can be up
+        # to cartela_max (default 250), which is outside the 1-75 ball range.
+        # Leaving a 75+ number in the card grid would let it leak into any
+        # number-based UI (e.g. a "matched number" highlight) and look like a
+        # ball call such as "O240". The cartela number is only metadata, so we
+        # keep it as a free cell with a null value, matching the standard
+        # 75-ball free space.
+        card[2][2] = {"value": None, "marked": True, "free": True}
         return card
 
     @staticmethod

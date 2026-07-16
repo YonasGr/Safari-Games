@@ -44,13 +44,24 @@ const state = {
 // ---------------------------------------------------------------------
 const BINGO_LETTERS = ["B", "I", "N", "G", "O"];
 const BINGO_COLUMN_SIZE = 15;
+const BINGO_MIN_BALL = 1;
+const BINGO_MAX_BALL = 75;
+
+// A 75-ball bingo ball is always 1-75. Anything outside that range (e.g. a
+// stray cartela number like 240) is NOT a valid ball and must never be shown
+// as "O240" in the called-numbers display. Guard against it everywhere.
+function isValidBall(n) {
+  return Number.isInteger(n) && n >= BINGO_MIN_BALL && n <= BINGO_MAX_BALL;
+}
 
 function bingoLetterFor(number) {
+  if (!isValidBall(number)) return "?";
   const idx = Math.min(Math.floor((number - 1) / BINGO_COLUMN_SIZE), BINGO_LETTERS.length - 1);
   return BINGO_LETTERS[Math.max(idx, 0)];
 }
 
 function formatCall(number) {
+  if (!isValidBall(number)) return String(number);
   return `${bingoLetterFor(number)}${number}`;
 }
 
@@ -325,6 +336,8 @@ async function loadSession() {
     document.getElementById("lobby-status").textContent = uniquePlayers
       ? `${uniquePlayers} player(s) have reserved a cartela.`
       : "Be the first to pick a cartela and the round will begin.";
+    // Show the lobby countdown immediately (works with or without WebSocket).
+    showCountdownFromServer();
   } else if (room.state === "running") {
     const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
     if (cardsRes.cards.length) {
@@ -373,7 +386,10 @@ function renderCalledNumbers(numbers) {
   const current = document.getElementById("current-call");
   const letterEl = document.getElementById("current-call-letter");
   const numberEl = document.getElementById("current-call-number");
-  const latestNumber = numbers.length ? numbers[numbers.length - 1] : null;
+  // Only ever show valid 1-75 balls in the "current call" display. A bogus
+  // value (e.g. a cartela number) must never render as "O240".
+  const valid = (numbers || []).filter(isValidBall);
+  const latestNumber = valid.length ? valid[valid.length - 1] : null;
   const latestText = latestNumber != null ? String(latestNumber) : "-";
   if (numberEl.textContent !== latestText) {
     letterEl.textContent = latestNumber != null ? bingoLetterFor(latestNumber) : "";
@@ -384,7 +400,7 @@ function renderCalledNumbers(numbers) {
   const history = document.getElementById("called-history");
   history.innerHTML = "";
   const frag = document.createDocumentFragment();
-  numbers
+  valid
     .slice()
     .reverse()
     .slice(0, 20)
@@ -476,6 +492,14 @@ function applyRoomUpdate(room) {
       renderCartelaGrid();
       const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
       document.getElementById("lobby-status").textContent = `${uniquePlayers} player(s) have reserved a cartela.`;
+    }
+  }
+
+  // Show the lobby countdown even without a WebSocket `countdown_started`
+  // message - derive it from the server timestamp on every poll.
+  if (room.state === "waiting" && room.countdown_started_at) {
+    if (document.getElementById("lobby-view").classList.contains("active")) {
+      showCountdownFromServer();
     }
   }
 
@@ -626,6 +650,20 @@ function startCountdownBanner(seconds) {
     document.getElementById("countdown-seconds").textContent = Math.max(remaining, 0);
     if (remaining <= 0) clearInterval(state.countdownInterval);
   }, 1000);
+}
+
+// Fallback so the countdown shows even if the WebSocket `countdown_started`
+// message never reaches us (e.g. a web client where the socket dropped, or a
+// slow reconnect). Derived purely from the server's `countdown_started_at`
+// timestamp, which the API already exposes.
+function showCountdownFromServer() {
+  const room = state.room;
+  if (!room || room.state !== "waiting" || !room.countdown_started_at) return;
+  const started = new Date(room.countdown_started_at).getTime();
+  if (Number.isNaN(started)) return;
+  const elapsed = (Date.now() - started) / 1000;
+  const remaining = Math.max(Math.round(room.countdown_seconds - elapsed), 0);
+  startCountdownBanner(remaining);
 }
 
 // ---------------------------------------------------------------------

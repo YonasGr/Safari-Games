@@ -3,10 +3,14 @@ import pytest
 from src.services.game_service import CardGenerator
 
 
-def test_cartela_center_holds_chosen_number():
+def test_cartela_center_is_free_space():
+    """The center cell is a free space. Its value must stay inside the 1-75
+    ball range (None, like the standard free cell) so a cartela number
+    (which can be up to cartela_max, e.g. 250) can never leak into the
+    called-numbers / matched-number display as a bogus "O240" style call."""
     card = CardGenerator.generate_cartela_card(42)
     center = card[2][2]
-    assert center["value"] == 42
+    assert center["value"] is None
     assert center["free"] is True
     assert center["marked"] is True
 

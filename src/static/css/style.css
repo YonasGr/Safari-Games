@@ -357,6 +357,19 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   gap: 0.3rem;
   margin: 0 auto;
   max-width: 620px;
+  width: 100%;
+}
+
+/* Responsive: fewer columns on small screens so each cartela button stays
+   tappable and square instead of overflowing/collapsing. */
+@media (max-width: 560px) {
+  .cartela-grid { grid-template-columns: repeat(8, 1fr); }
+}
+@media (max-width: 420px) {
+  .cartela-grid { grid-template-columns: repeat(6, 1fr); gap: 0.25rem; }
+}
+@media (max-width: 320px) {
+  .cartela-grid { grid-template-columns: repeat(5, 1fr); gap: 0.2rem; }
 }
 
 .cartela-cell {
@@ -747,14 +760,15 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .bingo-claim-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 oklch(42% 0.22 30); }
 .bingo-claim-btn:hover { filter: brightness(1.06); }
 
-/* Responsive: when cards get too small, stack them */
+/* Responsive: when cards get too small, stack them and let them fill
+   the width so the 5x5 board never overflows or breaks its structure. */
 @media (max-width: 620px) {
-  .my-cards-container { flex-direction: column; align-items: center; }
-  .bingo-card-block { max-width: 320px; }
+  .my-cards-container { flex-direction: column; align-items: stretch; }
+  .bingo-card-block { max-width: 360px; width: 100%; margin: 0 auto; }
 }
 
 @media (max-width: 360px) {
-  .bingo-card-block { padding: 0.5rem; }
+  .bingo-card-block { padding: 0.5rem; max-width: 100%; }
   .card-header-cell { font-size: 0.72rem; padding: 0.22rem 0; }
   .card-cell { font-size: 0.7rem; }
   .card-header-row, .card-grid { gap: 0.18rem; }

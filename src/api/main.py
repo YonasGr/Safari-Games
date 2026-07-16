@@ -339,6 +339,7 @@ def _room_summary(room, players=None) -> dict:
         "taken_cartelas": room.taken_cartelas,
         "min_players_to_start": room.min_players_to_start,
         "countdown_seconds": room.countdown_seconds,
+        "countdown_started_at": room.countdown_started_at.isoformat() if getattr(room, "countdown_started_at", None) else None,
         "draw_interval": room.draw_interval,
         "cards_per_player": room.cards_per_player,
         "cartela_min": getattr(room, "cartela_min", 1),

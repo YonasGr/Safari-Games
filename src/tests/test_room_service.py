@@ -210,7 +210,10 @@ async def test_select_cartela_reserves_without_charging(service, wallet_service)
     room, card = await service.select_cartela(room.id, "player-1", 42)
 
     assert card.cartela_number == 42
-    assert card.grid[2][2]["value"] == 42
+    # The center cell is a free space; its value must stay inside the 1-75
+    # ball range (None), never the cartela number (which can exceed 75).
+    assert card.grid[2][2]["free"] is True
+    assert card.grid[2][2]["value"] is None
     assert room.taken_cartelas == [42]
     # Nothing is charged yet - only reserved.
     assert room.prize_pool == 0
