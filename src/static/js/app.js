@@ -421,10 +421,11 @@ function renderMyCards() {
   // Drive the grid layout from a class instead of CSS :has() - :has() is
   // unsupported on older Telegram WebViews (pre-Chrome 105), which made the
   // 1-card case fail to center there. A class works everywhere.
-  container.classList.remove("cards-1", "cards-2", "cards-3-4");
+  container.classList.remove("cards-1", "cards-2", "cards-3", "cards-4");
   if (n === 1) container.classList.add("cards-1");
   else if (n === 2) container.classList.add("cards-2");
-  else if (n >= 3) container.classList.add("cards-3-4");
+  else if (n === 3) container.classList.add("cards-3");
+  else if (n >= 4) container.classList.add("cards-4");
   state.myCards.forEach((card) => {
     container.appendChild(buildCardElement(card, { compact: false, interactive: true }));
   });
@@ -614,7 +615,9 @@ function showWinnerOverlay(msg) {
   // plays - otherwise the winner screen flashes and disappears instantly.
   state.celebrating = true;
   document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${msg.card.cartela_number}!`;
+
+  const patternText = msg.pattern_name ? ` with ${msg.pattern_name}` : "";
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${msg.card.cartela_number}${patternText}!`;
   document.getElementById("winner-payout").classList.add("hidden");
   document.getElementById("winner-payout").textContent = "";
 
@@ -640,12 +643,12 @@ function updateWinnerOverlayWithPayout(msg) {
   // Keep the celebration up for a clear, readable window so every player can
   // see WHO won, WHICH cartela, and HOW (the highlighted card) before we
   // reset and start a new round.
-  const celebrationMs = (msg.celebration_seconds || 3) * 1000;
+  const celebrationMs = (msg.celebration_seconds || 10) * 1000;
   setTimeout(() => {
     document.getElementById("winner-overlay").classList.add("hidden");
     state.celebrating = false;
     loadSession();
-  }, Math.max(celebrationMs, 2500));
+  }, Math.max(celebrationMs, 9500));
 }
 
 // Polling fallback used when the WebSocket winner messages were missed:
@@ -667,9 +670,22 @@ function showWinnerFromRoom(room) {
   const isMe = winner.player_id === state.playerId;
   const cartelaNumber = winner.cartela_number;
 
+  const patternId = room.pattern || "any_line";
+  const patternMap = {
+    "any_line": "a Line, Diagonal, or 4 Corners",
+    "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
+    "horizontal_line": "a Horizontal Line",
+    "vertical_line": "a Vertical Line",
+    "diagonal": "a Diagonal Line",
+    "four_corners": "4 Corners",
+    "full_house": "a Full House"
+  };
+  const patternName = patternMap[patternId] || patternId.replace(/_/g, " ");
+  const patternText = patternName ? ` with ${patternName}` : "";
+
   state.celebrating = true;
   document.getElementById("winner-name").textContent = isMe ? "You" : playerName;
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNumber}!`;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNumber}${patternText}!`;
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
@@ -683,7 +699,7 @@ function showWinnerFromRoom(room) {
     player_id: winner.player_id,
     player_name: playerName,
     payout: winner.payout || 0,
-    celebration_seconds: 3,
+    celebration_seconds: 10,
   });
 }
 

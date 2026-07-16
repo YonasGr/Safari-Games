@@ -91,7 +91,7 @@ _active_draw_loops: Set[str] = set()
 # How long every connected player sees the winner + their full card
 # before the payout is credited and the next round opens. Kept short and
 # fixed rather than configurable, since it's a UX beat, not a game rule.
-WINNER_CELEBRATION_SECONDS = 2
+WINNER_CELEBRATION_SECONDS = 10
 
 
 def get_room_service() -> RoomService:
@@ -569,6 +569,19 @@ async def claim_bingo(
         "grid": outcome.card.grid,
     }
 
+    room = await get_room_service().get_room(room_id)
+    pattern_id = room.pattern.get("id", "any_line")
+    pattern_map = {
+        "any_line": "a Line, Diagonal, or 4 Corners",
+        "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
+        "horizontal_line": "a Horizontal Line",
+        "vertical_line": "a Vertical Line",
+        "diagonal": "a Diagonal Line",
+        "four_corners": "4 Corners",
+        "full_house": "a Full House",
+    }
+    pattern_name = pattern_map.get(pattern_id, pattern_id.replace("_", " ").title())
+
     # Broadcast to EVERY connected client (including the winner) before
     # the delay, so the celebration is visible globally the instant the
     # win happens, not after the payout is settled.
@@ -577,6 +590,7 @@ async def claim_bingo(
         "player_id": player_id,
         "player_name": player_name,
         "card": card_payload,
+        "pattern_name": pattern_name,
         "celebration_seconds": WINNER_CELEBRATION_SECONDS,
     })
 
@@ -590,6 +604,7 @@ async def claim_bingo(
         "player_name": player_name,
         "card": card_payload,
         "payout": payout,
+        "pattern_name": pattern_name,
     })
 
     return {"valid": True, "message": "Bingo! Valid winning pattern.", "status": "accepted", "payout": payout}

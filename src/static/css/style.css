@@ -16,11 +16,11 @@
   --success-green:         oklch(60% 0.18 160);
   --danger-red:            oklch(55% 0.22 30);
 
-  --bg:        oklch(95% 0.005 260);
-  --surface:   oklch(100% 0 0);
-  --ink:       oklch(20% 0.02 260);
-  --ink-muted: oklch(48% 0.02 260);
-  --border:    oklch(88% 0.01 260);
+  --bg:        oklch(20% 0.015 260);
+  --surface:   oklch(26% 0.02 260);
+  --ink:       oklch(95% 0.005 260);
+  --ink-muted: oklch(75% 0.01 260);
+  --border:    oklch(35% 0.02 260);
 
   --marked-bg:  var(--festival-gold);
   --marked-ink: oklch(30% 0.10 85);
@@ -410,10 +410,10 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .cartela-cell:disabled { cursor: not-allowed; opacity: 0.55; }
 
 .cartela-cell.taken {
-  background: oklch(94% 0.005 260);
+  background: oklch(25% 0.015 260);
   color: var(--ink-muted);
   border-style: dashed;
-  border-color: oklch(84% 0.01 260);
+  border-color: oklch(35% 0.02 260);
   opacity: 0.7;
 }
 .cartela-cell.taken::after {
@@ -464,7 +464,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 
 .text-btn { border: none; background: none; color: var(--trust-blue); font-weight: 700; cursor: pointer; padding: 2px 6px; border-radius: 4px; font-family: inherit; font-size: 0.8rem; }
-.text-btn:hover { background: oklch(92% 0.02 170); }
+.text-btn:hover { background: var(--border); }
 
 /* =========================================================================
    Cartela Preview (Lobby)
@@ -612,9 +612,10 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 /* Game bingo cards - responsive grid that works at EVERY screen size.
    Layout rules (driven by a class set in JS, NOT :has(), so it works on
    every Telegram WebView):
-   - .cards-1   -> centered, large, single column
-   - .cards-2   -> side by side (left / right), centered as a pair
-   - .cards-3-4 -> 2 on top, 2 on bottom, centered */
+   - .cards-1 -> centered, large, single column
+   - .cards-2 -> side by side (left / right), centered as a pair
+   - .cards-3 -> 2 on top, 1 centered below them
+   - .cards-4 -> symmetric 2x2 grid */
 .my-cards-container {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -626,8 +627,20 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   margin: 0 auto;
 }
 
-/* 2 cartelas: keep 2 columns. 3-4: keep 2x2 grid (handled by base rule). */
+/* 2 cartelas: keep 2 columns. */
 .my-cards-container.cards-2 { max-width: 640px; }
+
+/* 3 cartelas: 2-column grid, but the 3rd card spans both columns and is centered. */
+.my-cards-container.cards-3 {
+  max-width: 640px;
+}
+.my-cards-container.cards-3 .bingo-card-block:nth-child(3) {
+  grid-column: 1 / span 2;
+  justify-self: center;
+}
+
+/* 4 cartelas: keep 2x2 grid. */
+.my-cards-container.cards-4 { max-width: 640px; }
 
 /* 1 cartela: single column, sized up nicely, centered on screen. */
 .my-cards-container.cards-1 {
@@ -771,7 +784,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   .bingo-card-title { font-size: 0.72rem; }
 }
 
-.game-message { text-align: center; margin-top: 1rem; font-weight: 800; color: oklch(22% 0.05 170); min-height: 1.5rem; }
+.game-message { text-align: center; margin-top: 1rem; font-weight: 800; color: var(--festival-gold); min-height: 1.5rem; }
 
 /* =========================================================================
    Waiting Screen (game in progress, user has no cartela)
@@ -858,7 +871,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  background: oklch(96% 0.015 160);
+  background: oklch(25% 0.04 160);
   border: 1px solid oklch(65% 0.15 160 / 0.3);
   border-radius: 999px;
   padding: 0.5rem 1.125rem;
@@ -946,7 +959,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .method-btn.selected { border-color: var(--ethiopian-green); background: oklch(92% 0.02 170); color: oklch(22% 0.05 170); }
 
 .account-info-box {
-  background: oklch(98% 0.015 155);
+  background: oklch(25% 0.03 170);
   border: 1px solid oklch(60% 0.18 160 / 0.3);
   border-radius: var(--radius-md);
   padding: 1rem;
@@ -956,7 +969,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 .copyable {
   font-weight: 800;
-  background: oklch(100% 0 0 / 0.6);
+  background: oklch(100% 0 0 / 0.12);
   padding: 2px 5px;
   border-radius: 4px;
   cursor: pointer;
@@ -977,7 +990,7 @@ input {
   transition: border-color 0.2s, box-shadow 0.2s;
   outline: none;
 }
-input:focus { border-color: var(--ethiopian-green); background: #fff; box-shadow: 0 0 0 3px var(--ethiopian-green-glow); }
+input:focus { border-color: var(--ethiopian-green); background: var(--bg); box-shadow: 0 0 0 3px var(--ethiopian-green-glow); }
 input::placeholder { color: var(--ink-muted); opacity: 0.55; }
 
 .primary-btn, .secondary-btn {
