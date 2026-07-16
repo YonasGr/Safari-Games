@@ -266,7 +266,21 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     detail = str(exc) if settings.debug else "Internal server error - please try again."
     return JSONResponse(status_code=500, content={"detail": detail})
 
-app.mount("/static", StaticFiles(directory="src/static"), name="static")
+# Bump this on ANY frontend change. It is injected into the static asset URLs
+# in index.html so clients always fetch fresh CSS/JS after a deploy. Without
+# it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
+# (broken grid, missing winner screen) appear to "never get fixed".
+APP_VERSION = "4"
+
+from fastapi.staticfiles import StaticFiles as _StaticFiles
+class NoCacheStaticFiles(_StaticFiles):
+    """Static files that refuse to be cached, so a new APP_VERSION always wins."""
+    async def get_response(self, path, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers.update({"Cache-Control": "no-store, must-revalidate"})
+        return resp
+
+app.mount("/static", NoCacheStaticFiles(directory="src/static"), name="static")
 templates = Jinja2Templates(directory="src/templates")
 
 UPLOADS_DIR = "src/static/uploads/deposits"
@@ -316,7 +330,7 @@ async def health_check():
 @app.get("/app", response_class=HTMLResponse)
 async def mini_app(request: Request):
     """Serve the Telegram Mini App frontend."""
-    return templates.TemplateResponse("index.html", {"request": request})
+    return templates.TemplateResponse("index.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/admin", response_class=HTMLResponse)

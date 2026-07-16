@@ -417,6 +417,14 @@ function renderCalledNumbers(numbers) {
 function renderMyCards() {
   const container = document.getElementById("my-cards-container");
   container.innerHTML = "";
+  const n = state.myCards.length;
+  // Drive the grid layout from a class instead of CSS :has() - :has() is
+  // unsupported on older Telegram WebViews (pre-Chrome 105), which made the
+  // 1-card case fail to center there. A class works everywhere.
+  container.classList.remove("cards-1", "cards-2", "cards-3-4");
+  if (n === 1) container.classList.add("cards-1");
+  else if (n === 2) container.classList.add("cards-2");
+  else if (n >= 3) container.classList.add("cards-3-4");
   state.myCards.forEach((card) => {
     container.appendChild(buildCardElement(card, { compact: false, interactive: true }));
   });
@@ -487,11 +495,13 @@ function applyRoomUpdate(room) {
     // Don't yank the user back to the lobby while a winner celebration is
     // on screen - let it play out, then it will call loadSession() itself.
     if (state.celebrating) return;
-    // If the round just finished WITH a winner and we somehow missed the
+    // The round reached a terminal winner state. If we somehow missed the
     // WebSocket `winner_announced`/`game_finished` messages (e.g. socket
     // dropped), surface the winner from polled room data so it's never
-    // skipped silently.
-    if (room.state === "finished" && room.winners && room.winners.length && !state.celebrating) {
+    // skipped silently. Covers both the `finishing` (pending_winner set)
+    // and `finished` (winners recorded) states.
+    if ((room.state === "finishing" && room.pending_winner) ||
+        (room.state === "finished" && room.winners && room.winners.length)) {
       showWinnerFromRoom(room);
       return;
     }
@@ -644,27 +654,35 @@ function updateWinnerOverlayWithPayout(msg) {
 // (state.myCards); otherwise we still announce who won, which cartela, and
 // the payout. Never silently jumps to the lobby.
 function showWinnerFromRoom(room) {
-  const winner = room.winners[room.winners.length - 1];
+  // Accept either the finalized `winners` list or the in-flight
+  // `pending_winner` (room is still in `finishing` state). This lets the
+  // overlay appear the instant a winner is locked, even over polling.
+  const pending = room.pending_winner;
+  const finalized = room.winners && room.winners.length ? room.winners[room.winners.length - 1] : null;
+  const winner = finalized || pending;
+  if (!winner) return;
+
   const player = (room.players || []).find((p) => p.id === winner.player_id);
-  const playerName = player ? player.name : "Player";
+  const playerName = player ? player.name : (winner.player_name || "Player");
   const isMe = winner.player_id === state.playerId;
+  const cartelaNumber = winner.cartela_number;
 
   state.celebrating = true;
   document.getElementById("winner-name").textContent = isMe ? "You" : playerName;
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${winner.cartela_number}!`;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNumber}!`;
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
-  const myCard = state.myCards.find((c) => c.cartela_number === winner.cartela_number);
+  const myCard = state.myCards.find((c) => c.cartela_number === cartelaNumber);
   if (myCard) {
-    cardEl.appendChild(buildCardElement({ grid: myCard.grid, cartela_number: winner.cartela_number }, { compact: true }));
+    cardEl.appendChild(buildCardElement({ grid: myCard.grid, cartela_number: cartelaNumber }, { compact: true }));
   }
   document.getElementById("winner-overlay").classList.remove("hidden");
 
   updateWinnerOverlayWithPayout({
     player_id: winner.player_id,
     player_name: playerName,
-    payout: winner.payout,
+    payout: winner.payout || 0,
     celebration_seconds: 3,
   });
 }

@@ -635,10 +635,11 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 @keyframes chipEnter { from { scale: 0.5; opacity: 0; } to { scale: 1; opacity: 1; } }
 
 /* Game bingo cards - responsive grid that works at EVERY screen size.
-   Layout rules:
-   - 1 cartela  -> centered, large (spans both columns)
-   - 2 cartelas -> side by side (left / right), centered as a pair
-   - 3-4 cartelas -> 2 on top, 2 on bottom, centered */
+   Layout rules (driven by a class set in JS, NOT :has(), so it works on
+   every Telegram WebView):
+   - .cards-1   -> centered, large, single column
+   - .cards-2   -> side by side (left / right), centered as a pair
+   - .cards-3-4 -> 2 on top, 2 on bottom, centered */
 .my-cards-container {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -650,8 +651,11 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   margin: 0 auto;
 }
 
-/* 1 cartela: take the full row and size it up nicely, centered. */
-.my-cards-container:has(> :only-child) {
+/* 2 cartelas: keep 2 columns. 3-4: keep 2x2 grid (handled by base rule). */
+.my-cards-container.cards-2 { max-width: 640px; }
+
+/* 1 cartela: single column, sized up nicely, centered on screen. */
+.my-cards-container.cards-1 {
   grid-template-columns: 1fr;
   max-width: 360px;
 }
