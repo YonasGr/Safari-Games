@@ -388,17 +388,19 @@ async def test_claim_bingo_works_without_any_client_side_marking(service, wallet
 
 
 @pytest.mark.asyncio
-async def test_player_can_hold_up_to_two_cartelas(service, wallet_service):
+async def test_player_can_hold_up_to_four_cartelas(service, wallet_service):
     room = await service.get_or_create_waiting_session()
-    assert room.cards_per_player == 2
+    assert room.cards_per_player == 4
 
     room, card1 = await service.select_cartela(room.id, "player-1", 1)
     room, card2 = await service.select_cartela(room.id, "player-1", 2)
-    assert card1.owner_id == card2.owner_id == "player-1"
-    assert room.taken_cartelas == [1, 2]
+    room, card3 = await service.select_cartela(room.id, "player-1", 3)
+    room, card4 = await service.select_cartela(room.id, "player-1", 4)
+    assert card1.owner_id == card2.owner_id == card3.owner_id == card4.owner_id == "player-1"
+    assert room.taken_cartelas == [1, 2, 3, 4]
 
     with pytest.raises(TooManyCartelasError):
-        await service.select_cartela(room.id, "player-1", 3)
+        await service.select_cartela(room.id, "player-1", 5)
 
 
 @pytest.mark.asyncio

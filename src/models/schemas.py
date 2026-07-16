@@ -63,7 +63,7 @@ class GameRoom(BaseModel):
     variant: str = "75"  # only "75" is offered to hosts; kept for the pattern engine
     number_range_min: int = 1
     number_range_max: int = 75
-    cards_per_player: int = 1
+    cards_per_player: int = 4
     pattern: Dict[str, Any] = Field(default_factory=dict)
     state: str = "waiting"  # waiting | running | verifying | finished
     called_numbers: List[int] = Field(default_factory=list)
@@ -231,7 +231,7 @@ class SystemSettings(BaseModel):
     # Max cartelas a single player may hold in one round (admin-tunable).
     # Passed to every new GameRoom on creation so the frontend constraint
     # is authoritative and there is no separate hardcoded constant.
-    cards_per_player: int = 2
+    cards_per_player: int = 4
     # Minimum players needed for a round to auto-start. Default 5 ensures
     # a lively game; set to 1 for testing via the admin panel.
     min_players_to_start: int = 5
