@@ -26,6 +26,14 @@
   --marked-ink: oklch(30% 0.10 85);
   --free-space: var(--secondary-purple);
 
+  /* --- Cartela board (dark-ish, not pure white) --- */
+  --board-bg:     oklch(28% 0.02 260);
+  --board-bg-2:   oklch(33% 0.025 260);
+  --board-border: oklch(42% 0.03 260);
+  --board-cell:   oklch(38% 0.025 260);
+  --board-cell-ink: oklch(92% 0.01 260);
+  --board-title:  oklch(86% 0.02 260);
+
   /* --- Spacing & Radius --- */
   --radius-sm:  6px;
   --radius-md:  10px;
@@ -626,42 +634,49 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 @keyframes chipEnter { from { scale: 0.5; opacity: 0; } to { scale: 1; opacity: 1; } }
 
-/* Game bingo cards */
+/* Game bingo cards - responsive grid that works at EVERY screen size.
+   Layout rules:
+   - 1 cartela  -> centered, large (spans both columns)
+   - 2 cartelas -> side by side (left / right), centered as a pair
+   - 3-4 cartelas -> 2 on top, 2 on bottom, centered */
 .my-cards-container {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
   justify-content: center;
-  align-items: flex-start;
+  align-items: start;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
 }
 
-/* When only one card, center it */
+/* 1 cartela: take the full row and size it up nicely, centered. */
 .my-cards-container:has(> :only-child) {
-  justify-content: center;
+  grid-template-columns: 1fr;
+  max-width: 360px;
 }
 
 .bingo-card-block {
-  background: var(--surface);
+  background: linear-gradient(160deg, var(--board-bg-2), var(--board-bg));
   padding: 0.75rem;
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 20px oklch(0% 0 0 / 0.08), 0 1px 4px oklch(0% 0 0 / 0.06);
+  box-shadow: 0 6px 24px oklch(0% 0 0 / 0.22), 0 1px 4px oklch(0% 0 0 / 0.18);
   width: 100%;
-  max-width: 280px;
-  flex: 0 1 auto;
-  border: 1px solid var(--border);
+  max-width: 320px;
+  margin: 0 auto;
+  border: 1px solid var(--board-border);
   transition: transform 0.2s var(--ease-out-expo), box-shadow 0.2s var(--ease-out-expo);
 }
 .bingo-card-block:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 28px oklch(0% 0 0 / 0.1), 0 2px 6px oklch(0% 0 0 / 0.06);
+  box-shadow: 0 10px 30px oklch(0% 0 0 / 0.28), 0 2px 6px oklch(0% 0 0 / 0.2);
 }
 
 .bingo-card-title {
   font-weight: 800;
   font-size: 0.82rem;
   margin-bottom: 0.6rem;
-  color: var(--ink-muted);
+  color: var(--board-title);
   text-align: center;
   letter-spacing: 0.03em;
 }
@@ -700,17 +715,17 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--border);
+  border: 1px solid var(--board-border);
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--board-cell);
   font-weight: 800;
   font-size: 0.82rem;
   cursor: pointer;
   transition: all 0.15s var(--ease-out-expo);
   user-select: none;
   position: relative;
-  box-shadow: inset 0 -2px 0 oklch(0% 0 0 / 0.05);
-  color: var(--ink);
+  box-shadow: inset 0 -2px 0 oklch(0% 0 0 / 0.25);
+  color: var(--board-cell-ink);
 }
 .card-cell:active { transform: scale(0.93); }
 .card-cell.free {
@@ -760,11 +775,13 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .bingo-claim-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 oklch(42% 0.22 30); }
 .bingo-claim-btn:hover { filter: brightness(1.06); }
 
-/* Responsive: when cards get too small, stack them and let them fill
-   the width so the 5x5 board never overflows or breaks its structure. */
-@media (max-width: 620px) {
-  .my-cards-container { flex-direction: column; align-items: stretch; }
-  .bingo-card-block { max-width: 360px; width: 100%; margin: 0 auto; }
+/* Responsive cartela grid:
+   - Normal phones/tablets keep the 2-column layout (1 centered, 2 side by
+     side, 3-4 in a 2x2) since each card can still be read comfortably.
+   - Only on very narrow screens does it collapse to a single column so the
+     5x5 board never gets too small to tap. */
+@media (max-width: 380px) {
+  .my-cards-container { grid-template-columns: 1fr; max-width: 340px; }
 }
 
 @media (max-width: 360px) {
@@ -1050,16 +1067,26 @@ input::placeholder { color: var(--ink-muted); opacity: 0.55; }
 .winner-overlay-content h2 { font-size: 1.75rem; color: oklch(22% 0.05 170); margin: 0 0 0.25rem; }
 .winner-payout { font-size: 1.4rem; font-weight: 900; color: var(--success-green); margin-top: 1rem; }
 
-/* Winner card - rendered inside the overlay with compact: true */
+/* Winner card - rendered inside the overlay with compact: true.
+   Matches the dark in-game board theme so players see the winning card
+   the same way it looked during play. */
 .winner-card {
   margin-top: 1.25rem;
   display: flex;
   justify-content: center;
 }
 .winner-card .preview-card {
-  width: 200px;
-  max-width: 200px;
+  width: 220px;
+  max-width: 220px;
   min-width: unset;
+  background: linear-gradient(160deg, var(--board-bg-2), var(--board-bg));
+  border-color: var(--board-border);
+}
+.winner-card .preview-card .preview-card-title { color: var(--board-title); }
+.winner-card .preview-card .card-cell {
+  background: var(--board-cell);
+  border-color: var(--board-border);
+  color: var(--board-cell-ink);
 }
 
 /* =========================================================================

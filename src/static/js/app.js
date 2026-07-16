@@ -35,6 +35,7 @@ const state = {
   pollTimer: null,
   claimedCardIds: new Set(),
   supportContact: "@safari_support_1",
+  celebrating: false,
 };
 
 // ---------------------------------------------------------------------
@@ -483,6 +484,9 @@ function applyRoomUpdate(room) {
   state.room = { ...state.room, ...room };
 
   if (priorState !== room.state) {
+    // Don't yank the user back to the lobby while a winner celebration is
+    // on screen - let it play out, then it will call loadSession() itself.
+    if (state.celebrating) return;
     loadSession();
     return;
   }
@@ -578,6 +582,9 @@ function handleWsMessage(msg) {
       showWinnerOverlay(msg);
       break;
     case "game_finished":
+      // If we missed the winner_announced message (WS gap), surface the
+      // winner screen now so the result is never silently skipped.
+      if (!state.celebrating && msg.player_name && msg.card) showWinnerOverlay(msg);
       updateWinnerOverlayWithPayout(msg);
       break;
   }
@@ -585,6 +592,9 @@ function handleWsMessage(msg) {
 
 function showWinnerOverlay(msg) {
   const isMe = msg.player_id === state.playerId;
+  // Block polling from yanking us back to the lobby while the celebration
+  // plays - otherwise the winner screen flashes and disappears instantly.
+  state.celebrating = true;
   document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
   document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${msg.card.cartela_number}!`;
   document.getElementById("winner-payout").classList.add("hidden");
@@ -609,10 +619,15 @@ function updateWinnerOverlayWithPayout(msg) {
   payoutEl.classList.remove("hidden");
   if (isMe) refreshWallet();
 
+  // Keep the celebration up for a clear, readable window so every player can
+  // see WHO won, WHICH cartela, and HOW (the highlighted card) before we
+  // reset and start a new round.
+  const celebrationMs = (msg.celebration_seconds || 3) * 1000;
   setTimeout(() => {
     document.getElementById("winner-overlay").classList.add("hidden");
+    state.celebrating = false;
     loadSession();
-  }, 1800);
+  }, Math.max(celebrationMs, 2500));
 }
 
 function maybeAutoMark(number) {
