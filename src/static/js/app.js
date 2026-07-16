@@ -487,6 +487,14 @@ function applyRoomUpdate(room) {
     // Don't yank the user back to the lobby while a winner celebration is
     // on screen - let it play out, then it will call loadSession() itself.
     if (state.celebrating) return;
+    // If the round just finished WITH a winner and we somehow missed the
+    // WebSocket `winner_announced`/`game_finished` messages (e.g. socket
+    // dropped), surface the winner from polled room data so it's never
+    // skipped silently.
+    if (room.state === "finished" && room.winners && room.winners.length && !state.celebrating) {
+      showWinnerFromRoom(room);
+      return;
+    }
     loadSession();
     return;
   }
@@ -630,6 +638,37 @@ function updateWinnerOverlayWithPayout(msg) {
   }, Math.max(celebrationMs, 2500));
 }
 
+// Polling fallback used when the WebSocket winner messages were missed:
+// reconstructs the winner overlay from room data. We can show the full
+// highlighted card if this client happens to hold the winning cartela
+// (state.myCards); otherwise we still announce who won, which cartela, and
+// the payout. Never silently jumps to the lobby.
+function showWinnerFromRoom(room) {
+  const winner = room.winners[room.winners.length - 1];
+  const player = (room.players || []).find((p) => p.id === winner.player_id);
+  const playerName = player ? player.name : "Player";
+  const isMe = winner.player_id === state.playerId;
+
+  state.celebrating = true;
+  document.getElementById("winner-name").textContent = isMe ? "You" : playerName;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${winner.cartela_number}!`;
+
+  const cardEl = document.getElementById("winner-card");
+  cardEl.innerHTML = "";
+  const myCard = state.myCards.find((c) => c.cartela_number === winner.cartela_number);
+  if (myCard) {
+    cardEl.appendChild(buildCardElement({ grid: myCard.grid, cartela_number: winner.cartela_number }, { compact: true }));
+  }
+  document.getElementById("winner-overlay").classList.remove("hidden");
+
+  updateWinnerOverlayWithPayout({
+    player_id: winner.player_id,
+    player_name: playerName,
+    payout: winner.payout,
+    celebration_seconds: 3,
+  });
+}
+
 function maybeAutoMark(number) {
   if (!state.myCards.length) return;
   let anyChanged = false;
@@ -653,13 +692,25 @@ function maybeAutoMark(number) {
   }
 }
 
+// Count of DISTINCT human players (not cartelas) who have joined the round.
+// A single user can hold several cartelas, so we must dedupe by player id -
+// otherwise the banner would say "4 players joined" when it's really 1 person
+// who picked 4 cartelas.
+function uniquePlayerCount() {
+  const players = state.room?.players || [];
+  if (players.length) return new Set(players.map((p) => p.id)).size;
+  // Fallback: count distinct owners implied by reserved cartelas isn't possible
+  // from numbers alone, so if we have no player list just report cartela count.
+  return state.room?.taken_cartelas?.length || 0;
+}
+
 function startCountdownBanner(seconds) {
   clearInterval(state.countdownInterval);
   let remaining = Math.round(seconds);
   const banner = document.getElementById("countdown-banner");
   banner.classList.remove("hidden");
   document.getElementById("countdown-seconds").textContent = remaining;
-  document.getElementById("players-joined-count").textContent = state.room?.taken_cartelas?.length || 0;
+  document.getElementById("players-joined-count").textContent = uniquePlayerCount();
   state.countdownInterval = setInterval(() => {
     remaining -= 1;
     document.getElementById("countdown-seconds").textContent = Math.max(remaining, 0);
