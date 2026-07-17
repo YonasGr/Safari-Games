@@ -176,10 +176,14 @@ def service(wallet_service):
 
 async def claim_and_finalize(service, room_id, player_id, card_id):
     """Test helper mirroring what the API layer does in production
-    (attempt_claim -> broadcast -> sleep -> finalize_win), minus the
-    actual sleep/broadcast since those are HTTP/websocket concerns, not
+    (attempt_claim -> broadcast -> finalize_win credits the payout
+    immediately -> celebration window -> close_round), minus the actual
+    broadcast/sleep since those are HTTP/websocket concerns, not
     RoomService's. Returns (is_valid, message, payout) - payout is 0 if
-    the claim wasn't valid or didn't win the settlement race."""
+    the claim wasn't valid or didn't win the settlement race. Note the
+    round is deliberately left in "finishing" state here (money is already
+    paid out) - call `service.close_round(room_id)` separately if a test
+    needs to observe the post-celebration "finished" state."""
     outcome = await service.attempt_claim(room_id, player_id, card_id)
     if not outcome.is_valid or not outcome.won_lock:
         return outcome.is_valid, outcome.message, 0
@@ -349,13 +353,19 @@ async def test_full_round_to_claim_pays_out_winner(service, wallet_service):
     assert is_valid is True
     assert payout == round(room.prize_pool * 0.8)
 
-    updated_room = await service.get_room(room.id)
-    assert updated_room.state == "finished"
-    assert len(updated_room.winners) == 1
-
+    # The payout is credited immediately - the wallet already reflects it
+    # even though the round hasn't been formally "closed" yet.
     wallet = await wallet_service.get_or_create_wallet("player-1")
     # Started with 1000, paid a 10 stake, then received the payout.
     assert wallet.balance == 1000 - room.stake_amount + payout
+
+    mid_celebration_room = await service.get_room(room.id)
+    assert mid_celebration_room.state == "finishing"
+    assert len(mid_celebration_room.winners) == 1
+
+    closed_room = await service.close_round(room.id)
+    assert closed_room.state == "finished"
+    assert len(closed_room.winners) == 1
 
 
 @pytest.mark.asyncio
@@ -485,11 +495,14 @@ async def test_second_winning_claim_does_not_win_the_lock(service, wallet_servic
 
     payout = await service.finalize_win(room.id, "player-1", card1.id)
     updated_room = await service.get_room(room.id)
-    assert updated_room.state == "finished"
+    assert updated_room.state == "finishing"  # still open for the celebration window
     assert len(updated_room.winners) == 1  # only ever one winner recorded
 
     wallet2 = await wallet_service.get_or_create_wallet("player-2")
     assert wallet2.balance == 1000 - room.stake_amount  # never paid out
+
+    closed_room = await service.close_round(room.id)
+    assert closed_room.state == "finished"
 
 
 @pytest.mark.asyncio
@@ -514,6 +527,50 @@ async def test_duplicate_claim_from_same_winner_gets_friendly_message(service):
     outcome2 = await service.attempt_claim(room.id, "player-1", card.id)
     assert outcome2.won_lock is False
     assert "being confirmed" in outcome2.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_finalize_win_pays_out_before_round_closes(service, wallet_service):
+    """The whole point of the immediate-payout redesign: the wallet must
+    be credited as soon as `finalize_win` returns, well before the round
+    is ever closed, and `close_round` must never move money."""
+    await service.settings_repo.update({"min_players_to_start": 1})
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    outcome = await service.attempt_claim(room.id, "player-1", card.id)
+    assert outcome.won_lock is True
+
+    wallet_before = await wallet_service.get_or_create_wallet("player-1")
+    total_before = wallet_before.balance + wallet_before.bonus_balance
+    payout = await service.finalize_win(room.id, "player-1", card.id)
+    wallet_after = await wallet_service.get_or_create_wallet("player-1")
+    total_after = wallet_after.balance + wallet_after.bonus_balance
+    # Payout lands in `balance` (real, withdrawable) or `bonus_balance`
+    # depending on which pool funded the winning card's stake - either way
+    # the player's total playable funds must grow by exactly the payout.
+    assert total_after == total_before + payout
+
+    mid_room = await service.get_room(room.id)
+    assert mid_room.state == "finishing"
+    assert mid_room.pending_winner is None  # cleared once paid out
+
+    # close_round is a pure state transition - calling it (even twice)
+    # must never touch the wallet again.
+    await service.close_round(room.id)
+    await service.close_round(room.id)
+    wallet_final = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet_final.balance == wallet_after.balance
+
+    closed_room = await service.get_room(room.id)
+    assert closed_room.state == "finished"
 
 
 @pytest.mark.asyncio

@@ -36,7 +36,26 @@ const state = {
   claimedCardIds: new Set(),
   supportContact: "@safari_support_1",
   celebrating: false,
+  // Room id whose winner overlay the player already closed manually - lets
+  // us show the "waiting for next round" lobby state instead of
+  // re-popping the same celebration for the rest of the (short) window
+  // where the backend still considers that round "the" active session.
+  dismissedWinnerRoomId: null,
 };
+
+// A room counts as "celebrating a winner" once a claim has been paid out
+// (winners recorded), for as long as the backend keeps it as the active
+// session ("finishing", and briefly "finished" right after). Used by both
+// the initial session load and the polling fallback so a winner is never
+// silently skipped, regardless of which one first observes the state.
+function roomIsCelebratingWinner(room) {
+  return (
+    !!room &&
+    (room.state === "finishing" || room.state === "finished") &&
+    Array.isArray(room.winners) &&
+    room.winners.length > 0
+  );
+}
 
 // ---------------------------------------------------------------------
 // BINGO letter formatting - standard 75-ball ranges, matching the column
@@ -350,11 +369,25 @@ async function loadSession() {
       // Not part of this round - show a rich waiting screen with live game info.
       showWaitingScreen(room);
     }
+  } else if (roomIsCelebratingWinner(room) && room.id !== state.dismissedWinnerRoomId) {
+    // A winner celebration is in progress (or was just recorded) - show
+    // it instead of yanking the player to the lobby. This is exactly the
+    // path taken when the app is reloaded/reopened mid-celebration (very
+    // common in Telegram's WebView, which frequently suspends and resumes
+    // the page), so it must never be skipped.
+    try {
+      const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+      state.myCards = cardsRes.cards;
+    } catch (e) { /* not fatal - the overlay can still fetch the winning card by id */ }
+    showWinnerFromRoom(room);
   } else {
-    // finished / any other transient state - fall back to lobby view;
-    // the next poll/ws message will move on once a fresh round exists.
+    // Already-dismissed celebration / any other transient state - fall
+    // back to lobby view; the next poll/ws message will move on once a
+    // fresh round exists.
     showView("lobby-view");
-    if (wasRunning) document.getElementById("lobby-status").textContent = "Round ended - waiting for the next one to open.";
+    if (wasRunning || roomIsCelebratingWinner(room)) {
+      document.getElementById("lobby-status").textContent = "Round ended - waiting for the next one to open.";
+    }
   }
   connectWebSocket();
   startPolling();
@@ -499,10 +532,9 @@ function applyRoomUpdate(room) {
     // The round reached a terminal winner state. If we somehow missed the
     // WebSocket `winner_announced`/`game_finished` messages (e.g. socket
     // dropped), surface the winner from polled room data so it's never
-    // skipped silently. Covers both the `finishing` (pending_winner set)
-    // and `finished` (winners recorded) states.
-    if ((room.state === "finishing" && room.pending_winner) ||
-        (room.state === "finished" && room.winners && room.winners.length)) {
+    // skipped silently - unless the player already manually closed this
+    // exact round's celebration, in which case just move on to the lobby.
+    if (roomIsCelebratingWinner(room) && room.id !== state.dismissedWinnerRoomId) {
       showWinnerFromRoom(room);
       return;
     }
@@ -614,13 +646,14 @@ function showWinnerOverlay(msg) {
   // Block polling from yanking us back to the lobby while the celebration
   // plays - otherwise the winner screen flashes and disappears instantly.
   state.celebrating = true;
+  // This is a brand-new celebration broadcast - any earlier dismissal
+  // (from a previous round) no longer applies.
+  state.dismissedWinnerRoomId = null;
   document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
 
   const cartelaNum = msg.card?.cartela_number || "-";
   const patternText = msg.pattern_name ? ` with ${msg.pattern_name}` : "";
   document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNum}${patternText}!`;
-  document.getElementById("winner-payout").classList.add("hidden");
-  document.getElementById("winner-payout").textContent = "";
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
@@ -630,6 +663,17 @@ function showWinnerOverlay(msg) {
   }
 
   document.getElementById("winner-overlay").classList.remove("hidden");
+
+  // The payout is credited to the wallet BEFORE this broadcast is even
+  // sent (see the backend's claim_bingo handler), so the real amount is
+  // already known - show it immediately instead of waiting for a second
+  // "game_finished" message.
+  if (msg.payout != null) {
+    updateWinnerOverlayWithPayout(msg);
+  } else {
+    document.getElementById("winner-payout").classList.add("hidden");
+    document.getElementById("winner-breakdown").classList.add("hidden");
+  }
 
   // Mark this card as claimed locally so this client's own auto-bingo
   // doesn't keep firing while the celebration plays out.
@@ -643,23 +687,51 @@ function showWinnerOverlay(msg) {
 
 function updateWinnerOverlayWithPayout(msg) {
   const payoutEl = document.getElementById("winner-payout");
+  const breakdownEl = document.getElementById("winner-breakdown");
   const isMe = msg.player_id === state.playerId;
+
+  if (msg.payout == null) {
+    // Payout not known yet - only possible in the vanishingly brief gap
+    // between a claim locking in the win and the payout being credited.
+    // Never show a raw "undefined ETB".
+    payoutEl.textContent = "Confirming your payout...";
+    payoutEl.classList.remove("hidden");
+    breakdownEl.classList.add("hidden");
+    return;
+  }
+
   payoutEl.textContent = isMe ? `You won ${msg.payout} ETB!` : `${msg.player_name} won ${msg.payout} ETB`;
   payoutEl.classList.remove("hidden");
+
+  // Full transparency: show exactly how the payout was derived from the
+  // round's prize pool, so the number is never a mystery.
+  if (msg.prize_pool != null && msg.prize_pool > 0) {
+    document.getElementById("winner-breakdown-pool").textContent = `${msg.prize_pool} ETB`;
+    const pct = Math.round((msg.payout / msg.prize_pool) * 100);
+    document.getElementById("winner-breakdown-ratio").textContent = `${msg.payout} ETB (${pct}%)`;
+    breakdownEl.classList.remove("hidden");
+  } else {
+    breakdownEl.classList.add("hidden");
+  }
+
+  // The winner's own wallet already has the money by the time this fires -
+  // refresh the displayed balance so the top bar reflects it immediately.
   if (isMe) refreshWallet();
 }
 
-// Polling fallback used when the WebSocket winner messages were missed:
-// reconstructs the winner overlay from room data. We can show the full
-// highlighted card if this client happens to hold the winning cartela
-// (state.myCards); otherwise we still announce who won, which cartela, and
-// the payout. Never silently jumps to the lobby.
+// Polling / reload fallback used whenever the WebSocket winner messages
+// were missed (or the app loaded/reopened mid-celebration): reconstructs
+// the winner overlay from room data. We can show the full highlighted
+// card if this client happens to hold the winning cartela (state.myCards);
+// otherwise we still announce who won, which cartela, and the payout.
+// Never silently jumps to the lobby.
 function showWinnerFromRoom(room) {
-  // Accept either the finalized `winners` list or the in-flight
-  // `pending_winner` (room is still in `finishing` state). This lets the
-  // overlay appear the instant a winner is locked, even over polling.
-  const pending = room.pending_winner;
+  // Prefer the finalized `winners` entry - the payout is credited
+  // synchronously as part of the claim, so by the time a room is
+  // "finishing" or "finished" the real amount is already known. Fall back
+  // to `pending_winner` only for the vanishingly brief instant before that.
   const finalized = room.winners && room.winners.length ? room.winners[room.winners.length - 1] : null;
+  const pending = room.pending_winner;
   const winner = finalized || pending;
   if (!winner) return;
 
@@ -708,9 +780,22 @@ function showWinnerFromRoom(room) {
   updateWinnerOverlayWithPayout({
     player_id: winner.player_id,
     player_name: playerName,
-    payout: winner.payout || 0,
-    celebration_seconds: 10,
+    payout: finalized ? finalized.payout : null,
+    prize_pool: finalized ? (finalized.prize_pool ?? room.prize_pool) : room.prize_pool,
   });
+}
+
+// Manual close - the ONLY way the winner overlay ever goes away. There is
+// no auto-dismiss timer: the player decides when they're done looking at
+// who won, their card, and the payout breakdown.
+function closeWinnerOverlay() {
+  document.getElementById("winner-overlay").classList.add("hidden");
+  state.celebrating = false;
+  // Remember this round so the polling fallback / a reload doesn't pop the
+  // same celebration right back up while the backend still briefly treats
+  // it as "the" active session.
+  state.dismissedWinnerRoomId = state.room?.id || null;
+  loadSession();
 }
 
 function maybeAutoMark(number) {
@@ -1369,11 +1454,8 @@ function wireEvents() {
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
-  document.getElementById("winner-close-btn")?.addEventListener("click", () => {
-    document.getElementById("winner-overlay").classList.add("hidden");
-    state.celebrating = false;
-    loadSession();
-  });
+  document.getElementById("winner-close-btn")?.addEventListener("click", closeWinnerOverlay);
+  document.getElementById("winner-close-x")?.addEventListener("click", closeWinnerOverlay);
   wireDepositScreenshotInput();
   document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
     state.autoBingo = e.target.checked;

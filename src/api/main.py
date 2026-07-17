@@ -88,10 +88,12 @@ _admin_service: AdminService | None = None
 _active_lobby_timers: Set[str] = set()
 _active_draw_loops: Set[str] = set()
 
-# How long every connected player sees the winner + their full card
-# before the payout is credited and the next round opens. Kept short and
-# fixed rather than configurable, since it's a UX beat, not a game rule.
-WINNER_CELEBRATION_SECONDS = 10
+# How long every connected player keeps seeing the winner + their full card
+# before the round fully closes and the next one opens. The payout is
+# credited the instant the claim is verified (see `claim_bingo` below) -
+# this window is purely a UX beat so the celebration isn't cut short, not a
+# delay on the money itself.
+WINNER_CELEBRATION_SECONDS = settings.winner_celebration_seconds
 
 
 def get_room_service() -> RoomService:
@@ -221,13 +223,21 @@ async def resume_active_room_if_needed():
             _active_draw_loops.add(room.id)
             asyncio.create_task(auto_draw_task(room.id))
     elif room.state == "finishing" and room.pending_winner:
-        # A restart happened mid-celebration - we can't resume a sleep
-        # across a process restart, so finalize immediately rather than
-        # leaving the round stuck in "finishing" forever with no one able
-        # to start the next round.
-        logger.info("Resuming stuck 'finishing' room %s after restart - finalizing immediately", room.id)
+        # A restart happened between the win being locked in and the
+        # payout being credited (a very tight window - normally the same
+        # request does both synchronously). Finish crediting it now rather
+        # than losing the win, then close the round immediately since we
+        # can't resume the celebration sleep across a process restart.
+        logger.info("Resuming stuck 'finishing' room %s after restart - crediting payout now", room.id)
         pending = room.pending_winner
         await get_room_service().finalize_win(room.id, pending["player_id"], pending["card_id"])
+        await get_room_service().close_round(room.id)
+    elif room.state == "finishing" and room.winners:
+        # The payout was already credited before the restart (pending_winner
+        # gets cleared as part of that), just the celebration-closing step
+        # never ran - close it now so the next round can start.
+        logger.info("Resuming stuck 'finishing' room %s after restart - closing round", room.id)
+        await get_room_service().close_round(room.id)
     elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
         started_at = room.countdown_started_at
         if started_at.tzinfo is None:
@@ -348,6 +358,7 @@ def _room_summary(room, players=None) -> dict:
         "pattern": room.pattern.get("id"),
         "called_numbers": room.called_numbers,
         "winners": room.winners,
+        "pending_winner": getattr(room, "pending_winner", None),
         "stake_amount": room.stake_amount,
         "prize_pool": room.prize_pool,
         "taken_cartelas": room.taken_cartelas,
@@ -550,19 +561,22 @@ async def release_cartela(
     return {"room": _room_summary(room)}
 
 
-async def finalize_win_background(
+async def close_round_after_celebration(
     room_id: str,
     player_id: str,
-    card_id: str,
-    card_payload: dict,
     player_name: str,
+    card_payload: dict,
+    payout: int,
     pattern_name: str,
 ):
+    """Runs after the claim has ALREADY been paid out (see `claim_bingo`).
+    Purely a UX timer: waits out the celebration window, then flips the
+    room from "finishing" to "finished" so the next round can start, and
+    tells every connected client the round is fully closed. No money moves
+    here - that already happened synchronously before this task started."""
     try:
-        # Sleep for the duration of the celebration window so players can see the winner + card
-        # before the payout is credited and the state transitions to finished.
         await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
-        payout = await get_room_service().finalize_win(room_id, player_id, card_id)
+        await get_room_service().close_round(room_id)
         await manager.broadcast(room_id, {
             "type": "game_finished",
             "player_id": player_id,
@@ -572,7 +586,7 @@ async def finalize_win_background(
             "pattern_name": pattern_name,
         })
     except Exception:
-        logger.exception("Failed to finalize win in background task for room %s", room_id)
+        logger.exception("Failed to close round in background task for room %s", room_id)
 
 
 @app.post("/api/session/{room_id}/claim")
@@ -584,13 +598,13 @@ async def claim_bingo(
     """Submit a bingo claim. Body: {player_id, card_id}
 
     Winner flow: the instant a claim is valid AND wins the settlement race
-    (see RoomService.attempt_claim), the winner + their full card is
-    broadcast to every connected player immediately. Only after a fixed
-    celebration window does the payout actually get credited and
-    the round close out - giving everyone a moment to see who won and what
-    their card looked like before the next round starts.
-    The finalization is run in a background task to prevent the claiming
-    HTTP request from timing out or hanging."""
+    (see RoomService.attempt_claim), the payout is credited to the
+    winner's wallet immediately - no waiting period, fully transparent -
+    and the winner + their full card + the exact amount they won is
+    broadcast to every connected player right away. A fixed celebration
+    window afterwards just keeps that screen visible for everyone (and
+    keeps the round from being replaced by a fresh one) before the next
+    round opens; it never delays the money itself."""
     player_id = payload.get("player_id")
     card_id = payload.get("card_id")
     if not player_id or not card_id:
@@ -624,39 +638,46 @@ async def claim_bingo(
         "full_house": "a Full House",
     }
     pattern_name = pattern_map.get(pattern_id, pattern_id.replace("_", " ").title())
+    prize_pool = room.prize_pool
 
-    # Broadcast to EVERY connected client (including the winner) before
-    # the delay, so the celebration is visible globally the instant the
-    # win happens, not after the payout is settled.
+    # Credit the payout right now, synchronously - by the time this HTTP
+    # request returns, the money is already in the winner's wallet.
+    payout = await get_room_service().finalize_win(room_id, player_id, card_id)
+
+    # Broadcast to EVERY connected client (including the winner) with the
+    # real, final payout amount already known - nothing is estimated or
+    # settled later.
     await manager.broadcast(room_id, {
         "type": "winner_announced",
         "player_id": player_id,
         "player_name": player_name,
         "card": card_payload,
         "pattern_name": pattern_name,
+        "payout": payout,
+        "prize_pool": prize_pool,
         "celebration_seconds": WINNER_CELEBRATION_SECONDS,
     })
 
-    # Start finalization in a background task so the HTTP request can return immediately!
+    # The round itself (not the money) stays open for the celebration
+    # window, purely so the screen isn't yanked away early; run that as a
+    # background task so this HTTP request can return immediately.
     asyncio.create_task(
-        finalize_win_background(
+        close_round_after_celebration(
             room_id,
             player_id,
-            card_id,
-            card_payload,
             player_name,
+            card_payload,
+            payout,
             pattern_name,
         )
     )
-
-    ratio = await get_room_service()._payout_ratio()
-    expected_payout = round(room.prize_pool * ratio)
 
     return {
         "valid": True,
         "message": "Bingo! Valid winning pattern.",
         "status": "accepted",
-        "payout": expected_payout,
+        "payout": payout,
+        "prize_pool": prize_pool,
     }
 
 

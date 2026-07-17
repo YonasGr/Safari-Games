@@ -337,8 +337,9 @@ class RoomService:
         """Step 1 of claiming: verify the pattern and, if valid, atomically
         win the "who gets to be the winner" race by flipping the room from
         "running" to "finishing". This is deliberately fast and holds no
-        sleep - the caller (the API layer) broadcasts the winner and only
-        THEN waits out the 2s celebration before calling `finalize_win`.
+        sleep - the caller (the API layer) calls `finalize_win` immediately
+        afterwards to credit the payout, THEN broadcasts the win and only
+        AFTER that waits out the celebration window before `close_round`.
 
         Returns a ClaimOutcome:
         - not is_valid: the pattern genuinely isn't complete yet.
@@ -346,7 +347,8 @@ class RoomService:
           (or this same player, on a double-tap/duplicate auto-claim)
           already won this round first.
         - is_valid and won_lock: this call locked in the win - the caller
-          MUST eventually call finalize_win for this room.
+          MUST eventually call finalize_win (and later close_round) for
+          this room.
         """
         room = await self.get_room(room_id)
         card = await self.cards.get(card_id)
@@ -389,11 +391,18 @@ class RoomService:
         return ClaimOutcome(True, message, True, card)
 
     async def finalize_win(self, room_id: str, player_id: str, card_id: str) -> int:
-        """Step 2, called by the API layer after the 2s celebration window.
-        Actually credits the payout, records the winner, and closes out
-        the round. Must only ever be called once per round - guaranteed by
-        `attempt_claim`'s locking, since only the request that won the race
-        gets told to call this."""
+        """Step 2, called by the API layer immediately after a claim wins
+        the settlement race (NOT delayed) - credits the payout to the
+        winner's wallet right away and records the winner, so the money is
+        in their account the instant they win, transparently and without
+        any waiting period. The round is deliberately left in the
+        "finishing" state (not "finished") so it keeps being treated as
+        the active session (see `get_or_create_waiting_session`) while the
+        celebration screen is still on everyone's device; `close_round`
+        below is what later flips it to "finished" and allows the next
+        round to start. Must only ever be called once per round -
+        guaranteed by `attempt_claim`'s locking, since only the request
+        that won the race gets told to call this."""
         room = await self.get_room(room_id)
         card = await self.cards.get(card_id)
         if not card:
@@ -408,11 +417,16 @@ class RoomService:
                 "card_id": card_id,
                 "cartela_number": card.cartela_number,
                 "payout": payout,
+                "prize_pool": room.prize_pool,
+                "payout_ratio": ratio,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
         ]
-        await self.rooms.update(room_id, {"winners": winners, "state": "finished", "pending_winner": None})
+        # Credit the wallet FIRST so the balance is correct the moment this
+        # call returns - the winner's account reflects the win immediately,
+        # not after any celebration delay.
         await self.wallets.credit_payout(player_id, payout, room_id, funded_by=getattr(card, "funded_by", "real"))
+        await self.rooms.update(room_id, {"winners": winners, "pending_winner": None})
 
         claim = Claim(
             room_id=room_id,
@@ -430,6 +444,19 @@ class RoomService:
             await self.draw_logs.finalize(draw_log.id)
 
         return payout
+
+    async def close_round(self, room_id: str) -> GameRoom:
+        """Step 3, called by the API layer after the celebration window has
+        elapsed (or immediately, e.g. when resuming after a restart).
+        Simply flips the already-paid-out round from "finishing" to
+        "finished" so `get_or_create_waiting_session` starts a fresh round
+        for the next players. Does NOT touch money - `finalize_win` already
+        did that. Safe to call more than once (idempotent)."""
+        room = await self.get_room(room_id)
+        if room.state != "finished":
+            await self.rooms.update(room_id, {"state": "finished"})
+            room.state = "finished"
+        return room
 
     def _get_player_lock(self, player_id: str) -> "asyncio.Lock":
         lock = self._player_locks.get(player_id)
