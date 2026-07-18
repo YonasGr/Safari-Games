@@ -47,13 +47,6 @@ class Settings(BaseSettings):
     free_credit_amount: int = 50  # ETB granted once to first-time players (bonus balance, not withdrawable)
     referral_bonus_amount: int = 20  # ETB credited to a referrer's bonus balance per successful referral (fallback if Firestore settings unreachable)
     max_referrals_per_user: int = 3  # bonus-earning cap per referrer (fallback if Firestore settings unreachable)
-    # How long the winner-celebration screen stays "the" active session after
-    # a round ends. The payout is credited to the winner's wallet the
-    # instant their claim is verified (NOT delayed until this window
-    # elapses) - this timer only controls how long the round stays visible
-    # to everyone (so a poll/reload during the celebration never orphans it
-    # into a brand new empty lobby) before the next round is allowed to start.
-    winner_celebration_seconds: int = 10
     # A single player is enough - one caller machine can run a round for
     # any number of players, exactly like a physical bingo hall.
     min_players_to_start: int = 1

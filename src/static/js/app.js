@@ -7,7 +7,7 @@
 // updates, but Telegram's in-app browser (and some proxies) can drop or
 // throttle long-lived sockets without a clean disconnect event. Rather
 // than betting the whole game on the socket, a lightweight poll
-// (`pollSession`) re-fetches session state every few seconds as a safety
+// (`refreshCurrentRoom`) re-fetches session state every few seconds as a safety
 // net, so called numbers / taken cartelas / round state always catch up
 // even if a push message was missed - no manual reload required.
 
@@ -35,27 +35,7 @@ const state = {
   pollTimer: null,
   claimedCardIds: new Set(),
   supportContact: "@safari_support_1",
-  celebrating: false,
-  // Room id whose winner overlay the player already closed manually - lets
-  // us show the "waiting for next round" lobby state instead of
-  // re-popping the same celebration for the rest of the (short) window
-  // where the backend still considers that round "the" active session.
-  dismissedWinnerRoomId: null,
 };
-
-// A room counts as "celebrating a winner" once a claim has been paid out
-// (winners recorded), for as long as the backend keeps it as the active
-// session ("finishing", and briefly "finished" right after). Used by both
-// the initial session load and the polling fallback so a winner is never
-// silently skipped, regardless of which one first observes the state.
-function roomIsCelebratingWinner(room) {
-  return (
-    !!room &&
-    (room.state === "finishing" || room.state === "finished") &&
-    Array.isArray(room.winners) &&
-    room.winners.length > 0
-  );
-}
 
 // ---------------------------------------------------------------------
 // BINGO letter formatting - standard 75-ball ranges, matching the column
@@ -331,7 +311,7 @@ async function onReleaseCartela(cardId) {
     });
     state.myCards = state.myCards.filter((c) => c.id !== cardId);
     renderCartelaPreview();
-    await loadSession();
+    await refreshCurrentRoom();
   } catch (e) {
     toast(e.message, "error");
   }
@@ -339,64 +319,100 @@ async function onReleaseCartela(cardId) {
 
 // ---------------------------------------------------------------------
 // Session / game loop
+//
+// Single source of truth: `renderRoom(room)` is the ONLY place that
+// decides what's on screen, driven purely by `room.state`
+// ("waiting" | "running" | "ended"). Every entry point - first page load,
+// the poll safety-net, a WebSocket "something changed" nudge, or the
+// player clicking "Go to Lobby" - ends up calling this same function with
+// freshly-fetched room data. There is no second, parallel implementation
+// of "what does a winner look like" that could ever drift out of sync
+// with what a reload would show.
 // ---------------------------------------------------------------------
-async function loadSession() {
-  const room = await api("/api/session");
-  const wasRunning = state.room?.state === "running";
-  state.room = room;
-  state.cardsPerPlayer = room.cards_per_player || 2;
 
-  if (room.state === "waiting") {
-    showView("lobby-view");
-    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
-    state.myCards = cardsRes.cards;
-    renderCartelaPreview();
-    renderCartelaGrid();
-    const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
-    document.getElementById("lobby-status").textContent = uniquePlayers
-      ? `${uniquePlayers} player(s) have reserved a cartela.`
-      : "Be the first to pick a cartela and the round will begin.";
-    // Show the lobby countdown immediately (works with or without WebSocket).
-    showCountdownFromServer();
-  } else if (room.state === "running") {
-    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
-    if (cardsRes.cards.length) {
-      state.myCards = cardsRes.cards;
-      state.claimedCardIds = new Set();
-      showView("game-view");
-      renderGameScreen();
-    } else {
-      // Not part of this round - show a rich waiting screen with live game info.
-      showWaitingScreen(room);
-    }
-  } else if (roomIsCelebratingWinner(room) && room.id !== state.dismissedWinnerRoomId) {
-    // A winner celebration is in progress (or was just recorded) - show
-    // it instead of yanking the player to the lobby. This is exactly the
-    // path taken when the app is reloaded/reopened mid-celebration (very
-    // common in Telegram's WebView, which frequently suspends and resumes
-    // the page), so it must never be skipped.
-    try {
-      const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
-      state.myCards = cardsRes.cards;
-    } catch (e) { /* not fatal - the overlay can still fetch the winning card by id */ }
-    showWinnerFromRoom(room);
-  } else {
-    // Already-dismissed celebration / any other transient state - fall
-    // back to lobby view; the next poll/ws message will move on once a
-    // fresh round exists.
-    showView("lobby-view");
-    if (wasRunning || roomIsCelebratingWinner(room)) {
-      document.getElementById("lobby-status").textContent = "Round ended - waiting for the next one to open.";
-    }
-  }
-  connectWebSocket();
+// First load (or after Telegram's WebView suspends/resumes the page):
+// find whatever the current global session is, no matter its state.
+async function bootstrapSession() {
+  const room = await api("/api/session");
+  await renderRoom(room);
   startPolling();
 }
 
-function renderGameScreen() {
-  document.getElementById("prize-pool").textContent = state.room.prize_pool;
-  renderCalledNumbers(state.room.called_numbers || []);
+// Re-sync with the room we're already in - used by polling, and by
+// WebSocket messages that signal "something changed, go look". Falls
+// back to a full bootstrap if that room somehow no longer resolves.
+async function refreshCurrentRoom() {
+  if (!state.room?.id) return bootstrapSession();
+  try {
+    const room = await api(`/api/session/${state.room.id}`);
+    await renderRoom(room);
+  } catch (e) {
+    await bootstrapSession();
+  }
+}
+
+async function renderRoom(room) {
+  const switchedRoom = state.room?.id !== room.id;
+  state.room = room;
+  state.cardsPerPlayer = room.cards_per_player || 2;
+
+  if (switchedRoom) {
+    // A genuinely different room than what was on screen (first load, or
+    // just advanced past a finished one) - reset per-round UI state and
+    // point the live channel at it.
+    state.myCards = [];
+    state.claimedCardIds = new Set();
+    document.getElementById("winner-overlay").classList.add("hidden");
+    connectWebSocket();
+  }
+
+  if (room.state === "waiting") {
+    await renderLobby(room, switchedRoom);
+  } else if (room.state === "running") {
+    await renderRunning(room, switchedRoom);
+  } else if (room.state === "ended") {
+    await renderEnded(room, switchedRoom);
+  }
+}
+
+async function renderLobby(room, switchedRoom) {
+  showView("lobby-view");
+  if (switchedRoom) {
+    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+    state.myCards = cardsRes.cards;
+  }
+  renderCartelaPreview();
+  renderCartelaGrid();
+  const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
+  document.getElementById("lobby-status").textContent = uniquePlayers
+    ? `${uniquePlayers} player(s) have reserved a cartela.`
+    : "Be the first to pick a cartela and the round will begin.";
+  // Works whether or not the WebSocket `countdown_started` message ever
+  // arrives - derived straight from the server timestamp.
+  showCountdownFromServer();
+}
+
+async function renderRunning(room, switchedRoom) {
+  if (switchedRoom || state.myCards.length === 0) {
+    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+    state.myCards = cardsRes.cards;
+  }
+
+  if (!state.myCards.length) {
+    // Joined while a round was already running with no cartela this
+    // round - show a rich spectator screen instead of the picker.
+    showWaitingScreen(room);
+    return;
+  }
+
+  showView("game-view");
+  document.getElementById("prize-pool").textContent = room.prize_pool;
+  renderCalledNumbers(room.called_numbers || []);
   renderMyCards();
+  // maybeAutoMark only ever marks a still-unmarked cell, so replaying the
+  // full called-numbers list on every render is safe and idempotent -
+  // no need to track "which numbers are new" separately.
+  (room.called_numbers || []).forEach((n) => maybeAutoMark(n));
 }
 
 /** Renders a rich, informative screen for users who joined while a game was already running. */
@@ -414,6 +430,24 @@ function showWaitingScreen(room) {
   if (numEl)    numEl.textContent    = calledCount;
   if (prizeEl)  prizeEl.textContent  = `${prizePool} ETB`;
   if (playerEl) playerEl.textContent = playerCount;
+}
+
+async function renderEnded(room, switchedRoom) {
+  if (switchedRoom || state.myCards.length === 0) {
+    try {
+      const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+      state.myCards = cardsRes.cards;
+    } catch (e) { /* not fatal - the results screen can still fetch the winning card by id */ }
+  }
+  // Keep a real screen behind the results overlay (rather than a blank
+  // view) - the game view still meaningfully shows the final prize pool
+  // and called numbers for context.
+  showView("game-view");
+  document.getElementById("prize-pool").textContent = room.prize_pool;
+  renderCalledNumbers(room.called_numbers || []);
+  renderMyCards();
+
+  await showResultsScreen(room);
 }
 
 function renderCalledNumbers(numbers) {
@@ -493,7 +527,11 @@ async function onClaimBingo(card, silent = false) {
       state.claimedCardIds.add(card.id);
       document.getElementById("game-message").textContent =
         `🎉 BINGO on Cartela #${card.cartela_number}! You won ${result.payout} ETB!`;
-      refreshWallet();
+      // Don't wait on the WebSocket broadcast or the next poll tick - the
+      // round has already ended and the payout already landed by the time
+      // this response came back, so go get the authoritative room and
+      // show the results screen right now.
+      await refreshCurrentRoom();
     } else if (!silent) {
       document.getElementById("game-message").textContent = `Not a valid bingo yet: ${result.message}`;
     }
@@ -504,67 +542,14 @@ async function onClaimBingo(card, silent = false) {
 
 // ---------------------------------------------------------------------
 // Polling fallback - the safety net that guarantees "must reload to see
-// updates" can never happen again, independent of WebSocket health.
+// updates" can never happen again, independent of WebSocket health. Every
+// tick just re-syncs with the room and re-renders through the exact same
+// path a fresh page load would take, so there's no separate "polling
+// logic" that could ever disagree with what a reload shows.
 // ---------------------------------------------------------------------
 function startPolling() {
   clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(pollSession, 4000);
-}
-
-async function pollSession() {
-  if (!state.room) return;
-  try {
-    const room = await api(`/api/session/${state.room.id}`);
-    applyRoomUpdate(room);
-  } catch (e) { /* transient network hiccup - next tick will retry */ }
-}
-
-function applyRoomUpdate(room) {
-  const priorState = state.room?.state;
-  const priorCalled = state.room?.called_numbers?.length || 0;
-  const priorTaken = state.room?.taken_cartelas?.length || 0;
-  state.room = { ...state.room, ...room };
-
-  if (priorState !== room.state) {
-    // Don't yank the user back to the lobby while a winner celebration is
-    // on screen - let it play out, then it will call loadSession() itself.
-    if (state.celebrating) return;
-    // The round reached a terminal winner state. If we somehow missed the
-    // WebSocket `winner_announced`/`game_finished` messages (e.g. socket
-    // dropped), surface the winner from polled room data so it's never
-    // skipped silently - unless the player already manually closed this
-    // exact round's celebration, in which case just move on to the lobby.
-    if (roomIsCelebratingWinner(room) && room.id !== state.dismissedWinnerRoomId) {
-      showWinnerFromRoom(room);
-      return;
-    }
-    loadSession();
-    return;
-  }
-
-  if (room.state === "waiting" && room.taken_cartelas.length !== priorTaken) {
-    if (document.getElementById("lobby-view").classList.contains("active")) {
-      renderCartelaGrid();
-      const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
-      document.getElementById("lobby-status").textContent = `${uniquePlayers} player(s) have reserved a cartela.`;
-    }
-  }
-
-  // Show the lobby countdown even without a WebSocket `countdown_started`
-  // message - derive it from the server timestamp on every poll.
-  if (room.state === "waiting" && room.countdown_started_at) {
-    if (document.getElementById("lobby-view").classList.contains("active")) {
-      showCountdownFromServer();
-    }
-  }
-
-  if (room.state === "running" && room.called_numbers.length !== priorCalled) {
-    const newNumbers = room.called_numbers.slice(priorCalled);
-    if (document.getElementById("game-view").classList.contains("active")) {
-      renderCalledNumbers(room.called_numbers);
-    }
-    newNumbers.forEach((n) => maybeAutoMark(n));
-  }
+  state.pollTimer = setInterval(refreshCurrentRoom, 3000);
 }
 
 // ---------------------------------------------------------------------
@@ -595,7 +580,7 @@ function handleWsMessage(msg) {
   switch (msg.type) {
     case "player_joined":
     case "player_left":
-      state.room.taken_cartelas = msg.taken_cartelas;
+      if (state.room) state.room.taken_cartelas = msg.taken_cartelas;
       if (document.getElementById("lobby-view").classList.contains("active")) {
         renderCartelaGrid();
         document.getElementById("lobby-status").textContent = `${msg.taken_cartelas.length} cartela(s) reserved so far.`;
@@ -610,137 +595,68 @@ function handleWsMessage(msg) {
         state.myCards = [];
       }
       break;
+    case "number_drawn":
+      if (state.room && !state.room.called_numbers.includes(msg.number)) {
+        state.room.called_numbers = [...state.room.called_numbers, msg.number];
+        if (document.getElementById("game-view").classList.contains("active")) {
+          renderCalledNumbers(state.room.called_numbers);
+        }
+        maybeAutoMark(msg.number);
+      }
+      break;
+    // Anything that changes which SCREEN should be on display - a round
+    // starting, being cancelled, someone winning, or ending with no
+    // winner - goes through the exact same authoritative path a poll
+    // tick or a page reload would take: re-fetch the room and render it
+    // from scratch. There is no separate "fast path" rendering here that
+    // could ever show something different from what a reload would.
     case "round_cancelled":
       toast(msg.message, "error");
-      loadSession();
+      refreshCurrentRoom();
       break;
     case "game_started":
       document.getElementById("countdown-banner").classList.add("hidden");
-      loadSession();
+      refreshCurrentRoom();
       break;
-    case "number_drawn": {
-      const priorCount = state.room.called_numbers?.length || 0;
-      if (!state.room.called_numbers.includes(msg.number)) {
-        state.room.called_numbers = [...state.room.called_numbers, msg.number];
-      }
-      if (document.getElementById("game-view").classList.contains("active")) {
-        renderCalledNumbers(state.room.called_numbers);
-      }
-      if (state.room.called_numbers.length > priorCount) maybeAutoMark(msg.number);
-      break;
-    }
     case "winner_announced":
-      showWinnerOverlay(msg);
-      break;
-    case "game_finished":
-      // If we missed the winner_announced message (WS gap), surface the
-      // winner screen now so the result is never silently skipped.
-      if (!state.celebrating && msg.player_name && msg.card) showWinnerOverlay(msg);
-      updateWinnerOverlayWithPayout(msg);
+    case "round_ended":
+      refreshCurrentRoom();
       break;
   }
 }
 
-function showWinnerOverlay(msg) {
-  const isMe = msg.player_id === state.playerId;
-  // Block polling from yanking us back to the lobby while the celebration
-  // plays - otherwise the winner screen flashes and disappears instantly.
-  state.celebrating = true;
-  // This is a brand-new celebration broadcast - any earlier dismissal
-  // (from a previous round) no longer applies.
-  state.dismissedWinnerRoomId = null;
-  document.getElementById("winner-name").textContent = isMe ? "You" : msg.player_name;
-
-  const cartelaNum = msg.card?.cartela_number || "-";
-  const patternText = msg.pattern_name ? ` with ${msg.pattern_name}` : "";
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNum}${patternText}!`;
-
-  const cardEl = document.getElementById("winner-card");
-  cardEl.innerHTML = "";
-  // Build compact winner card - CSS .winner-card wraps it for correct sizing
-  if (msg.card && msg.card.grid) {
-    cardEl.appendChild(buildCardElement({ grid: msg.card.grid, cartela_number: cartelaNum }, { compact: true }));
-  }
-
+// The results screen (winner, or a no-winner ending) - the single place
+// that renders `winner-overlay`, always driven by the authoritative room
+// object, never by a WebSocket payload directly. This is what guarantees
+// the overlay looks the same whether it appeared via a push message, a
+// poll tick, or the page being reloaded mid-round.
+async function showResultsScreen(room) {
   document.getElementById("winner-overlay").classList.remove("hidden");
+  const winner = room.winners && room.winners.length ? room.winners[room.winners.length - 1] : null;
 
-  // The payout is credited to the wallet BEFORE this broadcast is even
-  // sent (see the backend's claim_bingo handler), so the real amount is
-  // already known - show it immediately instead of waiting for a second
-  // "game_finished" message.
-  if (msg.payout != null) {
-    updateWinnerOverlayWithPayout(msg);
-  } else {
+  if (!winner) {
+    // The round ended with nobody winning (pool exhausted / everyone
+    // disconnected too long) - be just as transparent about that.
+    document.getElementById("winner-name").textContent = "Round Over";
+    document.getElementById("winner-subtitle").textContent =
+      room.end_reason === "no_winner_pool_exhausted"
+        ? "All 75 numbers were called and nobody got BINGO."
+        : "This round ended with no winner.";
+    document.getElementById("winner-card").innerHTML = "";
     document.getElementById("winner-payout").classList.add("hidden");
     document.getElementById("winner-breakdown").classList.add("hidden");
-  }
-
-  // Mark this card as claimed locally so this client's own auto-bingo
-  // doesn't keep firing while the celebration plays out.
-  if (isMe && msg.card) {
-    const matchedCard = state.myCards.find((c) => c.cartela_number === msg.card.cartela_number);
-    if (matchedCard) {
-      state.claimedCardIds.add(matchedCard.id);
-    }
-  }
-}
-
-function updateWinnerOverlayWithPayout(msg) {
-  const payoutEl = document.getElementById("winner-payout");
-  const breakdownEl = document.getElementById("winner-breakdown");
-  const isMe = msg.player_id === state.playerId;
-
-  if (msg.payout == null) {
-    // Payout not known yet - only possible in the vanishingly brief gap
-    // between a claim locking in the win and the payout being credited.
-    // Never show a raw "undefined ETB".
-    payoutEl.textContent = "Confirming your payout...";
-    payoutEl.classList.remove("hidden");
-    breakdownEl.classList.add("hidden");
     return;
   }
 
-  payoutEl.textContent = isMe ? `You won ${msg.payout} ETB!` : `${msg.player_name} won ${msg.payout} ETB`;
-  payoutEl.classList.remove("hidden");
-
-  // Full transparency: show exactly how the payout was derived from the
-  // round's prize pool, so the number is never a mystery.
-  if (msg.prize_pool != null && msg.prize_pool > 0) {
-    document.getElementById("winner-breakdown-pool").textContent = `${msg.prize_pool} ETB`;
-    const pct = Math.round((msg.payout / msg.prize_pool) * 100);
-    document.getElementById("winner-breakdown-ratio").textContent = `${msg.payout} ETB (${pct}%)`;
-    breakdownEl.classList.remove("hidden");
+  const isMe = winner.player_id === state.playerId;
+  let playerName = "Player";
+  if (isMe) {
+    playerName = "You";
   } else {
-    breakdownEl.classList.add("hidden");
+    const p = (room.players || []).find((pl) => pl.id === winner.player_id);
+    playerName = p ? p.name : (winner.player_name || "Player");
   }
 
-  // The winner's own wallet already has the money by the time this fires -
-  // refresh the displayed balance so the top bar reflects it immediately.
-  if (isMe) refreshWallet();
-}
-
-// Polling / reload fallback used whenever the WebSocket winner messages
-// were missed (or the app loaded/reopened mid-celebration): reconstructs
-// the winner overlay from room data. We can show the full highlighted
-// card if this client happens to hold the winning cartela (state.myCards);
-// otherwise we still announce who won, which cartela, and the payout.
-// Never silently jumps to the lobby.
-function showWinnerFromRoom(room) {
-  // Prefer the finalized `winners` entry - the payout is credited
-  // synchronously as part of the claim, so by the time a room is
-  // "finishing" or "finished" the real amount is already known. Fall back
-  // to `pending_winner` only for the vanishingly brief instant before that.
-  const finalized = room.winners && room.winners.length ? room.winners[room.winners.length - 1] : null;
-  const pending = room.pending_winner;
-  const winner = finalized || pending;
-  if (!winner) return;
-
-  const player = (room.players || []).find((p) => p.id === winner.player_id);
-  const playerName = player ? player.name : (winner.player_name || "Player");
-  const isMe = winner.player_id === state.playerId;
-  const cartelaNumber = winner.cartela_number;
-
-  const patternId = room.pattern || "any_line";
   const patternMap = {
     "any_line": "a Line, Diagonal, or 4 Corners",
     "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
@@ -748,54 +664,78 @@ function showWinnerFromRoom(room) {
     "vertical_line": "a Vertical Line",
     "diagonal": "a Diagonal Line",
     "four_corners": "4 Corners",
-    "full_house": "a Full House"
+    "full_house": "a Full House",
   };
-  const patternName = patternMap[patternId] || patternId.replace(/_/g, " ");
+  const patternName = patternMap[winner.pattern] || (winner.pattern || "").replace(/_/g, " ");
   const patternText = patternName ? ` with ${patternName}` : "";
 
-  state.celebrating = true;
-  document.getElementById("winner-name").textContent = isMe ? "You" : playerName;
-  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${cartelaNumber}${patternText}!`;
+  document.getElementById("winner-name").textContent = playerName;
+  document.getElementById("winner-subtitle").textContent = `got BINGO on Cartela #${winner.cartela_number}${patternText}!`;
 
   const cardEl = document.getElementById("winner-card");
   cardEl.innerHTML = "";
-  const myCard = state.myCards.find((c) => c.cartela_number === cartelaNumber);
-  if (myCard) {
-    cardEl.appendChild(buildCardElement({ grid: myCard.grid, cartela_number: cartelaNumber }, { compact: true }));
+  // The winner record carries its own grid snapshot (with the winning
+  // hits marked) straight from the backend - no separate fetch needed in
+  // the normal case. Fall back to the dedicated card endpoint only if an
+  // older room somehow lacks it.
+  const grid = winner.grid || state.myCards.find((c) => c.cartela_number === winner.cartela_number)?.grid;
+  if (grid) {
+    cardEl.appendChild(buildCardElement({ grid, cartela_number: winner.cartela_number }, { compact: true }));
   } else if (winner.card_id) {
-    // Fetch the winner's card details asynchronously from the new API endpoint!
-    api(`/api/session/${room.id}/card/${winner.card_id}`)
-      .then((res) => {
-        if (res && res.grid) {
-          cardEl.innerHTML = "";
-          cardEl.appendChild(buildCardElement({ grid: res.grid, cartela_number: cartelaNumber }, { compact: true }));
-        }
-      })
-      .catch((err) => {
-        console.error("Failed to fetch winner card:", err);
-      });
+    try {
+      const res = await api(`/api/session/${room.id}/card/${winner.card_id}`);
+      if (res && res.grid) {
+        cardEl.innerHTML = "";
+        cardEl.appendChild(buildCardElement({ grid: res.grid, cartela_number: winner.cartela_number }, { compact: true }));
+      }
+    } catch (err) {
+      console.error("Failed to fetch winner card:", err);
+    }
   }
-  document.getElementById("winner-overlay").classList.remove("hidden");
 
-  updateWinnerOverlayWithPayout({
-    player_id: winner.player_id,
-    player_name: playerName,
-    payout: finalized ? finalized.payout : null,
-    prize_pool: finalized ? (finalized.prize_pool ?? room.prize_pool) : room.prize_pool,
-  });
+  // The payout was already credited to the wallet the instant the claim
+  // was verified (see the backend's claim_bingo handler) - it's always
+  // final and known by the time this renders, never estimated.
+  const payoutEl = document.getElementById("winner-payout");
+  payoutEl.textContent = isMe ? `You won ${winner.payout} ETB!` : `${playerName} won ${winner.payout} ETB`;
+  payoutEl.classList.remove("hidden");
+
+  // Full transparency: show exactly how the payout was derived from the
+  // round's prize pool.
+  const breakdownEl = document.getElementById("winner-breakdown");
+  const pool = winner.prize_pool ?? room.prize_pool;
+  if (pool > 0) {
+    document.getElementById("winner-breakdown-pool").textContent = `${pool} ETB`;
+    const pct = Math.round((winner.payout / pool) * 100);
+    document.getElementById("winner-breakdown-ratio").textContent = `${winner.payout} ETB (${pct}%)`;
+    breakdownEl.classList.remove("hidden");
+  } else {
+    breakdownEl.classList.add("hidden");
+  }
+
+  if (isMe) refreshWallet();
 }
 
-// Manual close - the ONLY way the winner overlay ever goes away. There is
-// no auto-dismiss timer: the player decides when they're done looking at
-// who won, their card, and the payout breakdown.
-function closeWinnerOverlay() {
-  document.getElementById("winner-overlay").classList.add("hidden");
-  state.celebrating = false;
-  // Remember this round so the polling fallback / a reload doesn't pop the
-  // same celebration right back up while the backend still briefly treats
-  // it as "the" active session.
-  state.dismissedWinnerRoomId = state.room?.id || null;
-  loadSession();
+// Manual close - the ONLY way the results screen ever goes away. There is
+// no auto-dismiss timer anywhere: the player decides when they're done
+// looking at who won, the card, and the payout breakdown. This is also
+// the ONLY thing that ever moves the game on to a new round (see the
+// backend's /advance endpoint) - never a timer, never automatic.
+async function goToLobby() {
+  const closeBtn = document.getElementById("winner-close-btn");
+  const closeX = document.getElementById("winner-close-x");
+  if (closeBtn) closeBtn.disabled = true;
+  if (closeX) closeX.disabled = true;
+  try {
+    const res = await api(`/api/session/${state.room.id}/advance`, { method: "POST" });
+    document.getElementById("winner-overlay").classList.add("hidden");
+    await renderRoom(res.room);
+  } catch (e) {
+    toast(e.message || "Couldn't return to the lobby - please try again.", "error");
+  } finally {
+    if (closeBtn) closeBtn.disabled = false;
+    if (closeX) closeX.disabled = false;
+  }
 }
 
 function maybeAutoMark(number) {
@@ -1454,8 +1394,8 @@ function wireEvents() {
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
-  document.getElementById("winner-close-btn")?.addEventListener("click", closeWinnerOverlay);
-  document.getElementById("winner-close-x")?.addEventListener("click", closeWinnerOverlay);
+  document.getElementById("winner-close-btn")?.addEventListener("click", goToLobby);
+  document.getElementById("winner-close-x")?.addEventListener("click", goToLobby);
   wireDepositScreenshotInput();
   document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
     state.autoBingo = e.target.checked;
@@ -1481,7 +1421,7 @@ async function main() {
     } catch (e) {
       state.supportContact = "@safari_support_1";
     }
-    await loadSession();
+    await bootstrapSession();
     setInterval(refreshWallet, 15000);
   } catch (e) {
     console.error(e);

@@ -88,14 +88,6 @@ _admin_service: AdminService | None = None
 _active_lobby_timers: Set[str] = set()
 _active_draw_loops: Set[str] = set()
 
-# How long every connected player keeps seeing the winner + their full card
-# before the round fully closes and the next one opens. The payout is
-# credited the instant the claim is verified (see `claim_bingo` below) -
-# this window is purely a UX beat so the celebration isn't cut short, not a
-# delay on the money itself.
-WINNER_CELEBRATION_SECONDS = settings.winner_celebration_seconds
-
-
 def get_room_service() -> RoomService:
     global _room_service
     if _room_service is None:
@@ -222,22 +214,6 @@ async def resume_active_room_if_needed():
         if room.id not in _active_draw_loops:
             _active_draw_loops.add(room.id)
             asyncio.create_task(auto_draw_task(room.id))
-    elif room.state == "finishing" and room.pending_winner:
-        # A restart happened between the win being locked in and the
-        # payout being credited (a very tight window - normally the same
-        # request does both synchronously). Finish crediting it now rather
-        # than losing the win, then close the round immediately since we
-        # can't resume the celebration sleep across a process restart.
-        logger.info("Resuming stuck 'finishing' room %s after restart - crediting payout now", room.id)
-        pending = room.pending_winner
-        await get_room_service().finalize_win(room.id, pending["player_id"], pending["card_id"])
-        await get_room_service().close_round(room.id)
-    elif room.state == "finishing" and room.winners:
-        # The payout was already credited before the restart (pending_winner
-        # gets cleared as part of that), just the celebration-closing step
-        # never ran - close it now so the next round can start.
-        logger.info("Resuming stuck 'finishing' room %s after restart - closing round", room.id)
-        await get_room_service().close_round(room.id)
     elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
         started_at = room.countdown_started_at
         if started_at.tzinfo is None:
@@ -358,7 +334,8 @@ def _room_summary(room, players=None) -> dict:
         "pattern": room.pattern.get("id"),
         "called_numbers": room.called_numbers,
         "winners": room.winners,
-        "pending_winner": getattr(room, "pending_winner", None),
+        "end_reason": getattr(room, "end_reason", None),
+        "advanced": getattr(room, "advanced", False),
         "stake_amount": room.stake_amount,
         "prize_pool": room.prize_pool,
         "taken_cartelas": room.taken_cartelas,
@@ -399,8 +376,10 @@ async def _players_in_room(room_id: str) -> list:
 @app.get("/api/session")
 async def get_session():
     """Always returns *the* current global session - waiting, running, or
-    (briefly, right after a win) finished. The mini app polls/loads this on
-    open to decide whether to show the cartela picker or a spectate view."""
+    an ended round that hasn't been advanced past yet (see the
+    /advance endpoint). The mini app polls/loads this on open to decide
+    whether to show the cartela picker, the live game, or the results
+    screen for a round that just ended."""
     room = await get_room_service().get_or_create_waiting_session()
     players = await _players_in_room(room.id)
     return _room_summary(room, players)
@@ -561,34 +540,6 @@ async def release_cartela(
     return {"room": _room_summary(room)}
 
 
-async def close_round_after_celebration(
-    room_id: str,
-    player_id: str,
-    player_name: str,
-    card_payload: dict,
-    payout: int,
-    pattern_name: str,
-):
-    """Runs after the claim has ALREADY been paid out (see `claim_bingo`).
-    Purely a UX timer: waits out the celebration window, then flips the
-    room from "finishing" to "finished" so the next round can start, and
-    tells every connected client the round is fully closed. No money moves
-    here - that already happened synchronously before this task started."""
-    try:
-        await asyncio.sleep(WINNER_CELEBRATION_SECONDS)
-        await get_room_service().close_round(room_id)
-        await manager.broadcast(room_id, {
-            "type": "game_finished",
-            "player_id": player_id,
-            "player_name": player_name,
-            "card": card_payload,
-            "payout": payout,
-            "pattern_name": pattern_name,
-        })
-    except Exception:
-        logger.exception("Failed to close round in background task for room %s", room_id)
-
-
 @app.post("/api/session/{room_id}/claim")
 async def claim_bingo(
     room_id: str,
@@ -597,14 +548,12 @@ async def claim_bingo(
 ):
     """Submit a bingo claim. Body: {player_id, card_id}
 
-    Winner flow: the instant a claim is valid AND wins the settlement race
-    (see RoomService.attempt_claim), the payout is credited to the
-    winner's wallet immediately - no waiting period, fully transparent -
-    and the winner + their full card + the exact amount they won is
-    broadcast to every connected player right away. A fixed celebration
-    window afterwards just keeps that screen visible for everyone (and
-    keeps the round from being replaced by a fresh one) before the next
-    round opens; it never delays the money itself."""
+    Fully atomic and fully synchronous: by the time this returns
+    `valid: true`, the round has already ended, the winner's wallet
+    already has the payout, and every field the results screen needs
+    (card, pattern, payout, prize pool) is already known and broadcast.
+    There is no follow-up step, no background task, and no delay - so
+    there's nothing for a poll or a page reload to ever catch mid-way."""
     player_id = payload.get("player_id")
     card_id = payload.get("card_id")
     if not player_id or not card_id:
@@ -612,22 +561,16 @@ async def claim_bingo(
     await _require_player_identity(player_id, x_telegram_init_data)
 
     try:
-        outcome = await get_room_service().attempt_claim(room_id, player_id, card_id)
+        outcome = await get_room_service().claim_win(room_id, player_id, card_id)
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
-    if not outcome.is_valid or not outcome.won_lock:
+    if not outcome.is_valid or not outcome.won:
         return {"valid": False, "message": outcome.message, "payout": 0}
 
     player = await PlayerRepository().get_by_id(player_id)
     player_name = player.display_name if player else "Player"
-    card_payload = {
-        "cartela_number": outcome.card.cartela_number,
-        "grid": outcome.card.grid,
-    }
 
-    room = await get_room_service().get_room(room_id)
-    pattern_id = room.pattern.get("id", "any_line")
     pattern_map = {
         "any_line": "a Line, Diagonal, or 4 Corners",
         "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
@@ -637,48 +580,45 @@ async def claim_bingo(
         "four_corners": "4 Corners",
         "full_house": "a Full House",
     }
+    pattern_id = outcome.winner["pattern"]
     pattern_name = pattern_map.get(pattern_id, pattern_id.replace("_", " ").title())
-    prize_pool = room.prize_pool
 
-    # Credit the payout right now, synchronously - by the time this HTTP
-    # request returns, the money is already in the winner's wallet.
-    payout = await get_room_service().finalize_win(room_id, player_id, card_id)
-
-    # Broadcast to EVERY connected client (including the winner) with the
-    # real, final payout amount already known - nothing is estimated or
-    # settled later.
+    # Broadcast to EVERY connected client (including the winner) with
+    # everything already final - nothing estimated, nothing pending.
     await manager.broadcast(room_id, {
         "type": "winner_announced",
         "player_id": player_id,
         "player_name": player_name,
-        "card": card_payload,
+        "card": {"cartela_number": outcome.card.cartela_number, "grid": outcome.card.grid},
         "pattern_name": pattern_name,
-        "payout": payout,
-        "prize_pool": prize_pool,
-        "celebration_seconds": WINNER_CELEBRATION_SECONDS,
+        "payout": outcome.payout,
+        "prize_pool": outcome.winner["prize_pool"],
     })
-
-    # The round itself (not the money) stays open for the celebration
-    # window, purely so the screen isn't yanked away early; run that as a
-    # background task so this HTTP request can return immediately.
-    asyncio.create_task(
-        close_round_after_celebration(
-            room_id,
-            player_id,
-            player_name,
-            card_payload,
-            payout,
-            pattern_name,
-        )
-    )
 
     return {
         "valid": True,
         "message": "Bingo! Valid winning pattern.",
         "status": "accepted",
-        "payout": payout,
-        "prize_pool": prize_pool,
+        "payout": outcome.payout,
+        "prize_pool": outcome.winner["prize_pool"],
     }
+
+
+@app.post("/api/session/{room_id}/advance")
+async def advance_round(room_id: str):
+    """Called when a player clicks "Go to Lobby" on the results screen -
+    the ONLY way a round that has ended ever gets replaced by a new one.
+    There is no timer anywhere in this flow; every player closes their
+    own results screen whenever they're ready, and each of those clicks
+    calls this endpoint. It's safe to call from multiple players at
+    once - the first call creates the next round, everyone else just gets
+    handed that same new round."""
+    try:
+        await get_room_service().get_room(room_id)  # 404s cleanly if it never existed
+    except RoomNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    next_room = await get_room_service().advance_round(room_id)
+    return {"room": _room_summary(next_room)}
 
 
 # ---------------------------------------------------------------------------
@@ -1200,7 +1140,7 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
     pending_deposits = await get_wallet_service().list_pending_topups()
     pending_withdrawals = await get_wallet_service().list_pending_withdrawals()
     recent_games = await get_room_service().rooms.list_recent(limit=200)
-    finished_games = [r for r in recent_games if r.state == "finished"]
+    finished_games = [r for r in recent_games if r.state == "ended"]
     total_paid_out = sum(w.get("payout", 0) for r in finished_games for w in r.winners)
     return {
         "room_state": room.state,
@@ -1319,13 +1259,12 @@ async def auto_draw_task(room_id: str):
                 idle = (datetime.now(timezone.utc) - last_activity).total_seconds() / 60
                 if idle >= timeout_minutes:
                     try:
-                        await get_room_service().rooms.update(
-                            room_id, {"state": "finished", "winners": room.winners or []}
-                        )
+                        await get_room_service().end_round_without_winner(room_id, "no_winner_inactivity")
                         await manager.broadcast(room_id, {
-                            "type": "game_finished",
-                            "reason": f"Game ended after {timeout_minutes}m inactivity (no players connected).",
-                            "winners": room.winners or [],
+                            "type": "round_ended",
+                            "end_reason": "no_winner_inactivity",
+                            "message": f"Round ended after {timeout_minutes}m of inactivity - no winner.",
+                            "winners": [],
                         })
                     except Exception:  # noqa: BLE001
                         pass
@@ -1339,15 +1278,14 @@ async def auto_draw_task(room_id: str):
                 break
 
             if number is None:
-                # Pool exhausted - finish with no winner
+                # Pool exhausted - end with no winner
                 try:
-                    await get_room_service().rooms.update(
-                            room_id, {"state": "finished", "winners": room.winners or []}
-                    )
+                    await get_room_service().end_round_without_winner(room_id, "no_winner_pool_exhausted")
                     await manager.broadcast(room_id, {
-                        "type": "game_finished",
-                        "reason": "All numbers called - no winner.",
-                        "winners": room.winners or [],
+                        "type": "round_ended",
+                        "end_reason": "no_winner_pool_exhausted",
+                        "message": "All numbers were called and nobody got BINGO.",
+                        "winners": [],
                     })
                 except Exception:  # noqa: BLE001
                     pass

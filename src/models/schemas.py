@@ -65,15 +65,32 @@ class GameRoom(BaseModel):
     number_range_max: int = 75
     cards_per_player: int = 4
     pattern: Dict[str, Any] = Field(default_factory=dict)
-    state: str = "waiting"  # waiting | running | verifying | finished
+    # waiting -> running -> ended. There is deliberately no separate
+    # "finishing"/"verifying" state anymore: a claim is verified, paid out,
+    # and recorded as a single atomic operation (see
+    # RoomService.claim_win), so the round can only ever be in exactly one
+    # of these three states - there's no in-between window for a client to
+    # catch a room in and mishandle.
+    state: str = "waiting"
     called_numbers: List[int] = Field(default_factory=list)
     draw_pool: List[int] = Field(default_factory=list)
+    # One entry per winner (normally just one - the first valid claim wins
+    # the round and ends it). Empty if the round ended with no winner
+    # (pool exhausted / inactivity timeout) - see `end_reason`.
     winners: List[Dict[str, Any]] = Field(default_factory=list)
-    # Set the instant a valid claim wins the settlement race (state moves
-    # "running" -> "finishing"), cleared once finalized. Lets a duplicate
-    # claim from the SAME winner (e.g. a double-tap) get a friendlier
-    # message than "someone else already won".
+    # Why an "ended" round ended - purely informational/for transparency
+    # (e.g. shown in the winner/round-summary screen and admin reports).
+    end_reason: Optional[str] = None  # "winner" | "no_winner_pool_exhausted" | "no_winner_inactivity" | None
+    # Deprecated, no longer written - kept only so older Firestore
+    # documents from before this field was retired still deserialize.
     pending_winner: Optional[Dict[str, Any]] = None
+    # Once an "ended" round has been explicitly acknowledged (a player
+    # clicked "Go to Lobby" - see RoomService.advance_round), this flips to
+    # True and the NEXT call to get_or_create_waiting_session() starts a
+    # fresh round. Until then, this exact room keeps being "the" session
+    # for anyone who polls or reloads, so nobody's celebration screen is
+    # ever silently swapped out for an empty lobby.
+    advanced: bool = False
     draw_interval: int = 2
     auto_draw: bool = True
     stake_amount: int = 10  # ETB cost to join, deducted from wallet on cartela selection
