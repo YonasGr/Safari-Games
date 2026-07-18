@@ -810,3 +810,39 @@ async def test_winner_grid_is_stored_flat_not_nested(service, wallet_service):
     for cell in flat:
         assert isinstance(cell, dict)
         assert not isinstance(cell, list)
+
+
+@pytest.mark.asyncio
+async def test_pool_exhausted_never_ends_the_round(service, wallet_service):
+    """Base rule: a round only ever ends because a player won it. Once
+    every number has been drawn with nobody having claimed yet, the round
+    must stay 'running' (not silently pop a "round over, no winner"
+    screen) - and since every cell on every card is now guaranteed to
+    have been called, the very next claim must succeed."""
+    await service.settings_repo.update({"min_players_to_start": 1})
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    # Pool is exhausted - the round must still be "running", exactly as
+    # if nothing happened. No auto-ending, no "no winner" state anywhere.
+    still_running = await service.get_room(room.id)
+    assert still_running.state == "running"
+    assert still_running.winners == []
+    assert still_running.end_reason is None
+
+    # A late claim now must succeed - every cell has necessarily been
+    # called by this point (75-ball bingo, same 1-75 range as the cards).
+    outcome = await service.claim_win(room.id, "player-1", card.id)
+    assert outcome.is_valid is True
+    assert outcome.won is True
+
+    ended_room = await service.get_room(room.id)
+    assert ended_room.state == "ended"
+    assert ended_room.end_reason == "winner"

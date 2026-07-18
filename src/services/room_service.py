@@ -476,8 +476,11 @@ class RoomService:
         return ClaimOutcome(True, message, True, card, payout=payout, winner=winner_record)
 
     async def end_round_without_winner(self, room_id: str, reason: str) -> GameRoom:
-        """Used when a round has to end with no winner (the draw pool ran
-        out, or everyone disconnected for too long). Refunds every
+        """NOT called automatically anywhere anymore - the draw loop never
+        ends a round on its own; a round only ends when a player wins it
+        (see `claim_win`). Kept available as a manual/admin tool for the
+        rare case a round genuinely needs to be torn down early (e.g. a
+        misconfigured pattern makes winning impossible). Refunds every
         charged stake back to whichever pool (real/bonus) it came from -
         a round nobody won must never cost anyone anything - then ends
         the round. Idempotent: only actually runs (and only ever refunds

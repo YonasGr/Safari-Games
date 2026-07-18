@@ -1266,11 +1266,18 @@ async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
 
 
 async def auto_draw_task(room_id: str):
-    """Background task that draws numbers on a timer until the pool is
-    empty, someone wins, the room stops running, or the game times out
-    due to inactivity (no live connections)."""
+    """Background task that draws numbers on a timer until either someone
+    wins or the room stops running (e.g. an admin cancels it).
+
+    Base rule, no exceptions: a round only ever ends because a player won
+    it - never on a timer, never because the pool ran out. If every
+    number gets called with nobody having claimed yet, every single cell
+    on every card has necessarily been called too (75-ball bingo draws
+    from the same 1-75 range every card is built from), so any card is
+    already a guaranteed full-house winner - the round simply keeps
+    waiting, with nothing left to draw, for a claim to actually be made
+    (manually or via auto-bingo)."""
     try:
-        last_activity = datetime.now(timezone.utc)
         while True:
             try:
                 room = await get_room_service().get_room(room_id)
@@ -1280,47 +1287,15 @@ async def auto_draw_task(room_id: str):
             if room.state != "running":
                 break
 
-            # ── Inactivity timeout ─────────────────────────────────────
-            # If the game has been running with ZERO connected players for
-            # longer than the configured timeout, finish it with no winner
-            # so the next round can start. Setting timeout to 0 disables.
-            connected = len(manager.active_connections.get(room_id, set()))
-            settings = await get_room_service().settings_repo.get_or_create()
-            timeout_minutes = settings.game_inactivity_timeout_minutes
-            if timeout_minutes > 0 and connected == 0:
-                idle = (datetime.now(timezone.utc) - last_activity).total_seconds() / 60
-                if idle >= timeout_minutes:
-                    try:
-                        await get_room_service().end_round_without_winner(room_id, "no_winner_inactivity")
-                        await manager.broadcast(room_id, {
-                            "type": "round_ended",
-                            "end_reason": "no_winner_inactivity",
-                            "message": f"Round ended after {timeout_minutes}m of inactivity - no winner.",
-                            "winners": [],
-                        })
-                    except Exception:  # noqa: BLE001
-                        pass
-                    break
-            else:
-                last_activity = datetime.now(timezone.utc)
-
             try:
                 number, sequence = await get_room_service().draw_number(room_id)
             except InvalidStateError:
                 break
 
             if number is None:
-                # Pool exhausted - end with no winner
-                try:
-                    await get_room_service().end_round_without_winner(room_id, "no_winner_pool_exhausted")
-                    await manager.broadcast(room_id, {
-                        "type": "round_ended",
-                        "end_reason": "no_winner_pool_exhausted",
-                        "message": "All numbers were called and nobody got BINGO.",
-                        "winners": [],
-                    })
-                except Exception:  # noqa: BLE001
-                    pass
+                # Pool exhausted - nothing left to draw, but the round
+                # stays "running" and open to claims (see docstring). Stop
+                # this loop; there's simply nothing more for it to do.
                 break
 
             await manager.broadcast(room_id, {"type": "number_drawn", "number": number, "sequence": sequence})

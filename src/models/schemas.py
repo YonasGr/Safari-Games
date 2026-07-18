@@ -256,9 +256,11 @@ class SystemSettings(BaseModel):
     # Admin-tunable so the game can be shrunk or expanded without redeploy.
     cartela_min: int = 1
     cartela_max: int = 250
-    # Minutes a running game can go without any connected player before it
-    # is automatically finished (no winner). Prevents abandoned games from
-    # blocking new rounds forever. Set to 0 to disable the timeout.
+    # Currently unused. Base rule as of this version: a round only ever
+    # ends because a player won it - never on a timer, regardless of how
+    # long it's been idle. Field kept (rather than removed) purely so
+    # existing Firestore documents and the admin settings form don't need
+    # a migration; the draw loop no longer reads it.
     game_inactivity_timeout_minutes: int = 0
     support_contact: str = "@safari_support_1"
     updated_at: datetime = Field(default_factory=utcnow)
