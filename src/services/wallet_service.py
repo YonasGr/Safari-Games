@@ -439,6 +439,37 @@ class WalletService:
         wallet.won_balance = new_won
         return wallet
 
+    async def refund_stake(self, player_id: str, amount: int, room_id: str, funded_by: str = "real") -> Wallet:
+        """Returns a stake to the exact pool it was charged from when a
+        round ends with no winner - the inverse of `debit_for_stake`. This
+        is NOT a win: `won_balance` is deliberately left untouched, so a
+        refund never gets counted as winnings in stats or withdrawal
+        eligibility. A no-winner round must cost a player nothing."""
+        wallet = await self.get_or_create_wallet(player_id)
+        if funded_by == "bonus":
+            new_bonus = wallet.bonus_balance + amount
+            new_balance = wallet.balance
+        else:
+            new_bonus = wallet.bonus_balance
+            new_balance = wallet.balance + amount
+        await self.wallet_repo.update(
+            player_id, {"balance": new_balance, "bonus_balance": new_bonus}
+        )
+        await self.transaction_repo.create(
+            Transaction(
+                player_id=player_id,
+                type="stake_refund",
+                amount=amount,
+                balance_after=new_balance,
+                status="completed",
+                room_id=room_id,
+                note=f"Round ended with no winner - stake refunded (funded_by={funded_by})",
+            )
+        )
+        wallet.balance = new_balance
+        wallet.bonus_balance = new_bonus
+        return wallet
+
     async def credit_payout(self, player_id: str, amount: int, room_id: str, funded_by: str = "real") -> Wallet:
         """Pays winnings to the pool that funded the winning card: real
         stakes win real, WITHDRAWABLE money (credited to both `balance`

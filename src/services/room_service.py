@@ -471,10 +471,17 @@ class RoomService:
 
     async def end_round_without_winner(self, room_id: str, reason: str) -> GameRoom:
         """Used when a round has to end with no winner (the draw pool ran
-        out, or everyone disconnected for too long). Pure state
-        transition - no money moves, since nobody won anything."""
+        out, or everyone disconnected for too long). Refunds every
+        charged stake back to whichever pool (real/bonus) it came from -
+        a round nobody won must never cost anyone anything - then ends
+        the round. Idempotent: only actually runs (and only ever refunds
+        once) while the room is still "running"."""
         room = await self.get_room(room_id)
         if room.state == "running":
+            cards = await self.cards.list_by_room(room_id)
+            for card in cards:
+                funded_by = getattr(card, "funded_by", "real")
+                await self.wallets.refund_stake(card.owner_id, room.stake_amount, room_id, funded_by=funded_by)
             await self.rooms.update(room_id, {"state": "ended", "end_reason": reason})
             room.state = "ended"
             room.end_reason = reason

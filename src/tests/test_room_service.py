@@ -717,24 +717,39 @@ async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
 @pytest.mark.asyncio
 async def test_end_round_without_winner_moves_no_money(service, wallet_service):
     """Pool-exhausted / inactivity endings must end the round with an
-    empty winners list and never touch anyone's wallet, and the round
-    still requires an explicit advance like any other ended round."""
+    empty winners list, refund every charged stake back to whichever pool
+    it came from (a round nobody won must cost nobody anything), and
+    still require an explicit advance like any other ended round."""
     await service.settings_repo.update({"min_players_to_start": 1})
+    wallet_pre_stake = await wallet_service.get_or_create_wallet("player-1")
+    total_pre_stake = wallet_pre_stake.balance + wallet_pre_stake.bonus_balance
+
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 1)
     room, dropped = await service.charge_and_start(room.id)
     assert dropped == []
 
-    wallet_before = await wallet_service.get_or_create_wallet("player-1")
+    wallet_after_charge = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet_after_charge.balance + wallet_after_charge.bonus_balance == total_pre_stake - room.stake_amount
 
     ended_room = await service.end_round_without_winner(room.id, "no_winner_pool_exhausted")
     assert ended_room.state == "ended"
     assert ended_room.end_reason == "no_winner_pool_exhausted"
     assert ended_room.winners == []
 
+    # Fully refunded - back to exactly the pre-stake total, in the same
+    # pool (bonus vs real) it was originally charged from.
     wallet_after = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet_after.balance == wallet_before.balance
-    assert wallet_after.bonus_balance == wallet_before.bonus_balance
+    assert wallet_after.balance + wallet_after.bonus_balance == total_pre_stake
+    assert wallet_after.balance == wallet_pre_stake.balance
+    assert wallet_after.bonus_balance == wallet_pre_stake.bonus_balance
+
+    # Refunding twice must never happen - end_round_without_winner is a
+    # no-op once the round is already "ended".
+    await service.end_round_without_winner(room.id, "no_winner_pool_exhausted")
+    wallet_final = await wallet_service.get_or_create_wallet("player-1")
+    assert wallet_final.balance == wallet_after.balance
+    assert wallet_final.bonus_balance == wallet_after.bonus_balance
 
     # Still requires an explicit advance, exactly like a round with a winner.
     same_room = await service.get_or_create_waiting_session()

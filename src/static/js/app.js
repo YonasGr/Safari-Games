@@ -335,23 +335,32 @@ async function onReleaseCartela(cardId) {
 async function bootstrapSession() {
   const room = await api("/api/session");
   await renderRoom(room);
-  startPolling();
 }
 
 // Re-sync with the room we're already in - used by polling, and by
 // WebSocket messages that signal "something changed, go look". Falls
 // back to a full bootstrap if that room somehow no longer resolves.
 async function refreshCurrentRoom() {
-  if (!state.room?.id) return bootstrapSession();
-  try {
-    const room = await api(`/api/session/${state.room.id}`);
-    await renderRoom(room);
-  } catch (e) {
-    await bootstrapSession();
-  }
+  // Deliberately re-asks "what's the current global session" (the same
+  // call bootstrapSession makes) rather than re-fetching a specific
+  // captured room id. This app has exactly one shared session at a time,
+  // so there is never a good reason to ask about a *specific* id here -
+  // doing so is what let a poll response for a room the player had
+  // already moved past (e.g. right after clicking "Go to Lobby") land
+  // late and stomp their screen back to the finished round. Always
+  // asking the server for "the current one" makes that race impossible:
+  // the answer is authoritative no matter how late it arrives.
+  return bootstrapSession();
 }
 
 async function renderRoom(room) {
+  if (room.advanced) {
+    // Stale data for a round that's already been explicitly moved past
+    // (belt-and-suspenders alongside the fix above) - never show it,
+    // just find out what the real current session is now.
+    return bootstrapSession();
+  }
+
   const switchedRoom = state.room?.id !== room.id;
   state.room = room;
   state.cardsPerPlayer = room.cards_per_player || 2;
@@ -636,15 +645,21 @@ async function showResultsScreen(room) {
 
   if (!winner) {
     // The round ended with nobody winning (pool exhausted / everyone
-    // disconnected too long) - be just as transparent about that.
+    // disconnected too long). Every charged stake is refunded the
+    // instant the round ends (see the backend's end_round_without_winner)
+    // - say so plainly rather than leaving the player to wonder where
+    // their stake went.
     document.getElementById("winner-name").textContent = "Round Over";
     document.getElementById("winner-subtitle").textContent =
       room.end_reason === "no_winner_pool_exhausted"
         ? "All 75 numbers were called and nobody got BINGO."
         : "This round ended with no winner.";
     document.getElementById("winner-card").innerHTML = "";
-    document.getElementById("winner-payout").classList.add("hidden");
+    const payoutEl = document.getElementById("winner-payout");
+    payoutEl.textContent = "No winner this round - your stake has been fully refunded.";
+    payoutEl.classList.remove("hidden");
     document.getElementById("winner-breakdown").classList.add("hidden");
+    refreshWallet();
     return;
   }
 
@@ -1422,6 +1437,7 @@ async function main() {
       state.supportContact = "@safari_support_1";
     }
     await bootstrapSession();
+    startPolling();
     setInterval(refreshWallet, 15000);
   } catch (e) {
     console.error(e);
