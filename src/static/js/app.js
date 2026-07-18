@@ -338,28 +338,28 @@ async function bootstrapSession() {
 }
 
 // Re-sync with the room we're already in - used by polling, and by
-// WebSocket messages that signal "something changed, go look". Falls
-// back to a full bootstrap if that room somehow no longer resolves.
+// WebSocket messages that signal "something changed, go look".
 async function refreshCurrentRoom() {
+  if (state.room?.state === "ended") {
+    // Personal results screen: once a round has ended, every player gets
+    // their own copy of this screen and reads it at their own pace. It
+    // must stay exactly as-is - regardless of another player clicking
+    // their own "Go to Lobby" (which advances the *shared* session for
+    // whoever looks next), and regardless of a new round already
+    // starting in the background - until THIS player makes their own
+    // explicit choice to leave (see goToLobby()). So: nothing to refresh
+    // here while parked on results; just do nothing and wait for that click.
+    return;
+  }
   // Deliberately re-asks "what's the current global session" (the same
   // call bootstrapSession makes) rather than re-fetching a specific
-  // captured room id. This app has exactly one shared session at a time,
-  // so there is never a good reason to ask about a *specific* id here -
-  // doing so is what let a poll response for a room the player had
-  // already moved past (e.g. right after clicking "Go to Lobby") land
-  // late and stomp their screen back to the finished round. Always
-  // asking the server for "the current one" makes that race impossible:
-  // the answer is authoritative no matter how late it arrives.
+  // captured room id - this app has exactly one shared session at a time
+  // for anyone still actively in the lobby or a live round, so there's
+  // never a good reason to ask about a specific id here.
   return bootstrapSession();
 }
 
 async function renderRoom(room) {
-  if (room.advanced) {
-    // Stale data for a round that's already been explicitly moved past
-    // (belt-and-suspenders alongside the fix above) - never show it,
-    // just find out what the real current session is now.
-    return bootstrapSession();
-  }
 
   const switchedRoom = state.room?.id !== room.id;
   state.room = room;

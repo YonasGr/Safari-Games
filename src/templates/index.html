@@ -195,23 +195,29 @@
       <div class="profile-avatar">👤</div>
     </div>
 
-    <div id="profile-fields" class="profile-fields"></div>
-
-    <!-- Wallet actions moved into profile drawer -->
+    <!-- Wallet actions - right below the avatar for quick access -->
     <div class="profile-actions">
       <button id="profile-deposit-btn" class="profile-action-btn deposit-action">
-        <span class="action-icon">💳</span>
+        <span class="action-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
         <span class="action-label">Deposit</span>
       </button>
       <button id="profile-withdraw-btn" class="profile-action-btn withdraw-action">
-        <span class="action-icon">🏧</span>
+        <span class="action-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5V19M12 19L6 13M12 19L18 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
         <span class="action-label">Withdraw</span>
       </button>
       <button id="profile-referral-btn" class="profile-action-btn referral-action">
-        <span class="action-icon">🤝</span>
-        <span class="action-label">Refer &amp; Earn</span>
+        <span class="action-icon">
+          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="2.2"/><circle cx="17" cy="15" r="3" stroke="currentColor" stroke-width="2.2"/><path d="M10.5 9.5L14.5 13.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </span>
+        <span class="action-label">Refer</span>
       </button>
     </div>
+
+    <div id="profile-fields" class="profile-fields"></div>
 
     <button id="support-btn" class="support-btn">💬 Contact Support</button>
   </aside>
