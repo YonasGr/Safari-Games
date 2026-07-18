@@ -326,6 +326,21 @@ async def admin_app(request: Request):
     return templates.TemplateResponse("admin.html", {"request": request})
 
 
+def _reshape_winners(winners: list) -> list:
+    """Winner records store the winning card's grid flattened to a single
+    25-entry array (see RoomService.claim_win - Firestore's data model
+    doesn't allow an array of bare arrays). Reshape it back into 5 rows of
+    5 for API consumers, which all expect a normal grid."""
+    reshaped = []
+    for w in winners:
+        w = dict(w)
+        flat = w.pop("grid_flat", None)
+        if flat and "grid" not in w:
+            w["grid"] = [flat[i:i + 5] for i in range(0, 25, 5)]
+        reshaped.append(w)
+    return reshaped
+
+
 def _room_summary(room, players=None) -> dict:
     return {
         "id": room.id,
@@ -333,7 +348,7 @@ def _room_summary(room, players=None) -> dict:
         "variant": room.variant,
         "pattern": room.pattern.get("id"),
         "called_numbers": room.called_numbers,
-        "winners": room.winners,
+        "winners": _reshape_winners(room.winners),
         "end_reason": getattr(room, "end_reason", None),
         "advanced": getattr(room, "advanced", False),
         "stake_amount": room.stake_amount,
@@ -454,7 +469,7 @@ async def recent_games(limit: int = 10):
             "state": r.state,
             "started_at": r.created_at.isoformat() if r.created_at else None,
             "ended_at": r.updated_at.isoformat() if getattr(r, "updated_at", None) else None,
-            "winners": r.winners or [],
+            "winners": _reshape_winners(r.winners or []),
             "prize_pool": r.prize_pool or 0,
             "stake_amount": r.stake_amount or 0,
         })
@@ -568,39 +583,56 @@ async def claim_bingo(
     if not outcome.is_valid or not outcome.won:
         return {"valid": False, "message": outcome.message, "payout": 0}
 
-    player = await PlayerRepository().get_by_id(player_id)
-    player_name = player.display_name if player else "Player"
+    # From this exact point on, the win is ALREADY fully committed by
+    # claim_win above - the payout is in the wallet and the round is
+    # "ended" in the database. Nothing below this line is allowed to turn
+    # a real, already-paid win into an error response: at worst, the
+    # live broadcast to OTHER connected players is skipped (they'll still
+    # pick up the result on their next poll tick or reload, via the exact
+    # same authoritative room data), while the winner still gets told
+    # what they've already won.
+    player_name = "Player"
+    pattern_name = outcome.winner.get("pattern", "a winning pattern") if outcome.winner else "a winning pattern"
+    try:
+        player = await PlayerRepository().get_by_id(player_id)
+        if player:
+            player_name = player.display_name
 
-    pattern_map = {
-        "any_line": "a Line, Diagonal, or 4 Corners",
-        "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
-        "horizontal_line": "a Horizontal Line",
-        "vertical_line": "a Vertical Line",
-        "diagonal": "a Diagonal Line",
-        "four_corners": "4 Corners",
-        "full_house": "a Full House",
-    }
-    pattern_id = outcome.winner["pattern"]
-    pattern_name = pattern_map.get(pattern_id, pattern_id.replace("_", " ").title())
+        pattern_map = {
+            "any_line": "a Line, Diagonal, or 4 Corners",
+            "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
+            "horizontal_line": "a Horizontal Line",
+            "vertical_line": "a Vertical Line",
+            "diagonal": "a Diagonal Line",
+            "four_corners": "4 Corners",
+            "full_house": "a Full House",
+        }
+        pattern_id = outcome.winner["pattern"]
+        pattern_name = pattern_map.get(pattern_id, pattern_id.replace("_", " ").title())
 
-    # Broadcast to EVERY connected client (including the winner) with
-    # everything already final - nothing estimated, nothing pending.
-    await manager.broadcast(room_id, {
-        "type": "winner_announced",
-        "player_id": player_id,
-        "player_name": player_name,
-        "card": {"cartela_number": outcome.card.cartela_number, "grid": outcome.card.grid},
-        "pattern_name": pattern_name,
-        "payout": outcome.payout,
-        "prize_pool": outcome.winner["prize_pool"],
-    })
+        # Broadcast to EVERY connected client (including the winner) with
+        # everything already final - nothing estimated, nothing pending.
+        await manager.broadcast(room_id, {
+            "type": "winner_announced",
+            "player_id": player_id,
+            "player_name": player_name,
+            "card": {"cartela_number": outcome.card.cartela_number, "grid": outcome.card.grid},
+            "pattern_name": pattern_name,
+            "payout": outcome.payout,
+            "prize_pool": outcome.winner["prize_pool"],
+        })
+    except Exception:
+        logger.exception(
+            "Post-win broadcast/formatting failed for room %s (payout already committed, not affected)",
+            room_id,
+        )
 
     return {
         "valid": True,
         "message": "Bingo! Valid winning pattern.",
         "status": "accepted",
         "payout": outcome.payout,
-        "prize_pool": outcome.winner["prize_pool"],
+        "prize_pool": outcome.winner.get("prize_pool", 0) if outcome.winner else 0,
     }
 
 

@@ -778,3 +778,35 @@ async def test_cancelled_round_auto_rotates_without_advance(service, wallet_serv
     next_room = await service.get_or_create_waiting_session()
     assert next_room.id != room.id
     assert next_room.state == "waiting"
+
+
+@pytest.mark.asyncio
+async def test_winner_grid_is_stored_flat_not_nested(service, wallet_service):
+    """The winning card's grid must be stored as a single flat array of
+    cell-maps (25 entries), never as a nested array-of-arrays - Cloud
+    Firestore's data model does not support an array whose elements are
+    themselves bare arrays."""
+    await service.settings_repo.update({"min_players_to_start": 1})
+    room = await service.get_or_create_waiting_session()
+    room, card = await service.select_cartela(room.id, "player-1", 1)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    outcome = await service.claim_win(room.id, "player-1", card.id)
+    assert outcome.won is True
+
+    ended_room = await service.get_room(room.id)
+    winner = ended_room.winners[0]
+    assert "grid" not in winner
+    assert "grid_flat" in winner
+    flat = winner["grid_flat"]
+    assert isinstance(flat, list)
+    assert len(flat) == 25
+    # Every element must be a flat map (cell), never a list.
+    for cell in flat:
+        assert isinstance(cell, dict)
+        assert not isinstance(cell, list)

@@ -431,7 +431,13 @@ class RoomService:
                 "player_id": player_id,
                 "card_id": card_id,
                 "cartela_number": card.cartela_number,
-                "grid": card.grid,
+                # Flattened to a single array of cell-maps (25 entries,
+                # row-major) rather than the natural 5x5 nested-array
+                # shape - Cloud Firestore does not support an array whose
+                # elements are themselves bare arrays ("nested arrays"),
+                # only arrays of maps. Reshaped back into 5 rows of 5 by
+                # `_room_summary` before this ever reaches a client.
+                "grid_flat": [cell for row in card.grid for cell in row],
                 "pattern": pattern_name,
                 "payout": payout,
                 "prize_pool": fresh_room.prize_pool,
