@@ -436,6 +436,19 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   pointer-events: none;
 }
 
+/* In-flight state: the instant a tap happens, before the server has
+   confirmed it - a soft pulse says "got it, working on it" so the tap
+   feels acknowledged immediately rather than dead until the response
+   arrives. */
+.cartela-cell.pending {
+  animation: minePop 0.35s var(--ease-out-expo), cartelaPending 0.9s ease-in-out infinite;
+}
+.cartela-cell.pending::after { content: "" !important; }
+@keyframes cartelaPending {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
 @keyframes minePop {
   0% { transform: scale(0.85); }
   50% { transform: scale(1.08); }
@@ -1402,6 +1415,80 @@ input:checked + .slider:before {
   flex-shrink: 0;
 }
 .support-btn:hover { background: var(--border); color: var(--ink); }
+
+/* Link Telegram Account - deliberately understated row, not a big
+   colorful action button, so it never competes with deposit/withdraw. */
+.link-telegram-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 1.25rem 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+.link-telegram-row:hover { background: var(--bg); border-color: var(--trust-blue); }
+.link-telegram-row .link-telegram-icon { font-size: 1.1rem; line-height: 1; flex-shrink: 0; display: flex; }
+.link-telegram-row .link-telegram-icon svg { width: 18px; height: 18px; color: var(--trust-blue); }
+.link-telegram-row .link-telegram-text { display: flex; flex-direction: column; gap: 0.1rem; flex: 1; }
+.link-telegram-row .link-telegram-text strong { font-size: 0.82rem; font-weight: 800; }
+.link-telegram-row .link-telegram-chevron { color: var(--ink-muted); font-size: 1.1rem; }
+.link-telegram-linked {
+  cursor: default;
+  border-style: solid;
+  border-color: oklch(60% 0.18 160 / 0.4);
+  background: oklch(60% 0.18 160 / 0.08);
+}
+.link-telegram-linked:hover { background: oklch(60% 0.18 160 / 0.08); }
+
+/* Link Telegram modal contents */
+#link-telegram-code {
+  font-size: 1.9rem;
+  font-weight: 900;
+  letter-spacing: 0.3em;
+  text-align: center;
+  padding: 0.9rem;
+  margin: 0.75rem 0;
+  background: var(--bg);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-md);
+  color: var(--trust-blue);
+  font-family: 'Courier New', monospace;
+}
+.link-telegram-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  font-weight: 700;
+}
+.link-telegram-spinner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  border-top-color: var(--trust-blue);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.link-telegram-success-msg {
+  text-align: center;
+  font-weight: 800;
+  color: oklch(55% 0.18 160);
+  padding: 1rem 0;
+}
+#link-telegram-manual-hint { text-align: center; margin-top: 0.6rem; }
+#link-telegram-open-btn { display: block; text-align: center; text-decoration: none; margin-top: 0.75rem; }
 
 /* =========================================================================
    Toast

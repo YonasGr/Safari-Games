@@ -183,3 +183,77 @@ async def test_bonus_win_never_becomes_withdrawable(wallets):
     assert wallet.bonus_balance == 90
     assert wallet.won_balance == 0
     assert wallet.balance == 0
+
+
+# ---------------------------------------------------------------------
+# merge_wallets - folding a web-only session into a linked Telegram
+# account (see /api/link/* + telegram_bot.py's _complete_account_link).
+# ---------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_merge_wallets_moves_everything_additively(wallets):
+    # Web session already has some money in every bucket.
+    await wallets.request_deposit("web_abc", 300, "telebirr")
+    txn = (await wallets.transaction_repo.list_pending_topups())[0]
+    await wallets.approve_topup(txn.id, "admin-1")
+    await wallets.credit_payout("web_abc", 150, "room-1", funded_by="real")
+
+    # Telegram account already had its own balance too.
+    await wallets.request_deposit("tg_999", 100, "telebirr")
+    txn2 = (await wallets.transaction_repo.list_pending_topups())[0]
+    await wallets.approve_topup(txn2.id, "admin-1")
+
+    merged = await wallets.merge_wallets("web_abc", "tg_999")
+
+    assert merged.balance == 300 + 150 + 100
+    assert merged.won_balance == 150  # only the payout counted as winnings
+    assert merged.lifetime_deposited == 300 + 100
+
+    # Source wallet is zeroed out, not deleted.
+    source = await wallets.get_or_create_wallet("web_abc")
+    assert source.balance == 0
+    assert source.won_balance == 0
+    assert source.bonus_balance == 0
+
+
+@pytest.mark.asyncio
+async def test_merge_wallets_combines_bonus_balances(wallets):
+    await wallets.grant_free_credit_if_eligible("web_abc")  # +50 bonus by default fallback
+    merged = await wallets.merge_wallets("web_abc", "tg_999")
+    assert merged.bonus_balance == 50
+    assert merged.free_credit_granted is True
+
+
+@pytest.mark.asyncio
+async def test_merge_wallets_free_credit_flag_prevents_double_grant(wallets):
+    """A player can't farm a second free credit by generating a fresh
+    anonymous web session and linking it into an account that already
+    got one."""
+    await wallets.grant_free_credit_if_eligible("tg_999")  # already has it
+    await wallets.merge_wallets("web_new_session", "tg_999")
+
+    merged = await wallets.get_or_create_wallet("tg_999")
+    assert merged.free_credit_granted is True
+    # Attempting to grant again must be a no-op (already granted).
+    result = await wallets.grant_free_credit_if_eligible("tg_999")
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_merge_wallets_with_nothing_to_move_is_a_cheap_noop(wallets):
+    """A brand new, completely empty web session merging in should not
+    blow up and should not create bogus transaction records."""
+    merged = await wallets.merge_wallets("web_empty", "tg_999")
+    assert merged.balance == 0
+    assert merged.bonus_balance == 0
+    assert merged.won_balance == 0
+
+
+@pytest.mark.asyncio
+async def test_merge_wallets_preserves_destination_existing_funds(wallets):
+    await wallets.request_deposit("tg_999", 1000, "telebirr")
+    txn = (await wallets.transaction_repo.list_pending_topups())[0]
+    await wallets.approve_topup(txn.id, "admin-1")
+
+    merged = await wallets.merge_wallets("web_empty_session", "tg_999")
+    assert merged.balance == 1000

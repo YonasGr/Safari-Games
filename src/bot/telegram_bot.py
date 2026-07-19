@@ -9,6 +9,7 @@ backend (`src/api/main.py`).
 """
 import asyncio
 import logging
+from datetime import datetime, timezone
 
 from telegram import (
     InlineKeyboardButton,
@@ -30,8 +31,9 @@ from telegram.ext import (
 )
 
 from src.core.config import settings
+from src.core.telegram_auth import create_web_session_token
 from src.models.schemas import Player
-from src.repositories import PlayerRepository
+from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services.admin_service import AdminService
 from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WalletService
 
@@ -51,6 +53,7 @@ class EthioBingoBot:
         self._wallets: WalletService | None = None
         self._admin_service: AdminService | None = None
         self._referral_service: "ReferralService | None" = None
+        self._link_codes: LinkCodeRepository | None = None
 
     @property
     def players(self) -> PlayerRepository:
@@ -80,6 +83,12 @@ class EthioBingoBot:
             self._admin_service = AdminService()
         return self._admin_service
 
+    @property
+    def link_codes(self) -> LinkCodeRepository:
+        if self._link_codes is None:
+            self._link_codes = LinkCodeRepository()
+        return self._link_codes
+
     def setup(self):
         """Build the bot application and register handlers."""
         # PTB Updater has compatibility issues on Python 3.14, so we build the
@@ -95,6 +104,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("pending", self.pending_command))
         self.app.add_handler(CommandHandler("report", self.report_command))
         self.app.add_handler(CommandHandler("admin", self.admin_command))
+        self.app.add_handler(CommandHandler("link", self.link_command))
 
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
         self.app.add_handler(MessageHandler(filters.PHOTO, self.photo_received))
@@ -130,17 +140,24 @@ class EthioBingoBot:
 
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         user = update.effective_user
-        # Check for a referral deep-link payload (e.g. /start ref_12345678)
+        # Check for a referral or account-linking deep-link payload, e.g.
+        # /start ref_12345678 or /start link_AB12CD
         ref_payload = None
+        link_code = None
         if context.args:
             arg = context.args[0]
             if arg.startswith("ref_"):
                 ref_payload = arg[4:]  # the referrer's telegram_id
+            elif arg.startswith("link_"):
+                link_code = arg[5:]  # the web session's one-time link code
 
         player = await self.players.get_or_create(
             telegram_id=str(user.id),
             display_name=user.full_name or user.username or f"Player{user.id}",
         )
+
+        if link_code:
+            await self._complete_account_link(update, link_code, player)
 
         # Only ever link a referral for a genuinely brand-new player
         # (pending_contact = they have never shared contact yet, so this
@@ -170,6 +187,77 @@ class EthioBingoBot:
                         logger.exception("Failed to notify referrer %s of click", ref_payload)
 
         await self._continue_registration_or_greet(update, player, context)
+
+    async def link_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Manual counterpart to the /start link_<code> deep link, for a
+        player who already has this chat open and just wants to type the
+        code the web app showed them."""
+        user = update.effective_user
+        if not context.args:
+            await update.message.reply_text(
+                "To link your web session to this Telegram account:\n\n"
+                "1. On the web app, open *Profile → Link Telegram Account*\n"
+                "2. Tap *Open Telegram* (or come back here and send the code it shows you)\n\n"
+                "Send it as: `/link ABC123`",
+                parse_mode="Markdown",
+            )
+            return
+        player = await self.players.get_or_create(
+            telegram_id=str(user.id),
+            display_name=user.full_name or user.username or f"Player{user.id}",
+        )
+        await self._complete_account_link(update, context.args[0], player)
+        await self._continue_registration_or_greet(update, player)
+
+    async def _complete_account_link(self, update: Update, code: str, player: Player):
+        """Finishes the web-to-Telegram account-linking flow started by
+        `POST /api/link/create` in api/main.py: verifies the one-time
+        code, folds the web session's wallet into this real Telegram
+        account (see WalletService.merge_wallets), and marks the code
+        `linked` with a fresh session token so the web page - which has
+        been polling `GET /api/link/status/{code}` - picks it up and logs
+        the browser in as this account from then on."""
+        record = await self.link_codes.get_by_code(code.strip().upper())
+        if not record:
+            await update.message.reply_text(
+                "⚠️ That code isn't valid. Please generate a fresh one from "
+                "the web app (Profile → Link Telegram Account) and try again."
+            )
+            return
+        if record.status == "linked":
+            await update.message.reply_text("✅ That code has already been used to link an account.")
+            return
+        expires_at = record.expires_at
+        if expires_at and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at and expires_at < datetime.now(timezone.utc):
+            await update.message.reply_text(
+                "⚠️ That code has expired (they only last a few minutes). "
+                "Please generate a new one from the web app."
+            )
+            return
+
+        linked_player_id = f"tg_{player.telegram_id}"
+        session_token = create_web_session_token(player.telegram_id)
+
+        merged_wallet = await self.wallets.merge_wallets(record.web_player_id, linked_player_id)
+
+        await self.link_codes.update(record.id, {
+            "status": "linked",
+            "telegram_id": player.telegram_id,
+            "linked_player_id": linked_player_id,
+            "session_token": session_token,
+        })
+
+        moved_note = ""
+        if merged_wallet:
+            moved_note = "\n\nAny balance from that browser session has been added to your account here."
+
+        await update.message.reply_text(
+            f"✅ *Linked!* Your web session is now connected to this Telegram account.{moved_note}\n\n"
+            "You can close this chat and go back to the web page - it will log you in automatically.",
+            parse_mode="Markdown",
+        )
 
     async def _continue_registration_or_greet(self, update: Update, player: Player, context: ContextTypes.DEFAULT_TYPE = None):
         if player.registration_state == "pending_contact":

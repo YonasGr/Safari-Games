@@ -73,6 +73,60 @@ class WalletService:
             return wallet
         return await self.wallet_repo.create(Wallet(player_id=player_id))
 
+    async def merge_wallets(self, from_player_id: str, to_player_id: str) -> Wallet:
+        """Folds a source wallet's balances into a destination wallet -
+        used when a web-only session (`web_<uuid>`) completes the
+        "Link Telegram Account" flow, so any deposit/bonus/winnings the
+        player already had aren't lost. Additive: the destination keeps
+        whatever it already had, plus everything from the source. The
+        source wallet is zeroed out (not deleted, for audit continuity).
+        `free_credit_granted` is OR'd together so a player can't farm a
+        second free credit by generating a fresh anonymous session and
+        linking it in."""
+        from_wallet = await self.get_or_create_wallet(from_player_id)
+        to_wallet = await self.get_or_create_wallet(to_player_id)
+
+        moved_playable = from_wallet.balance + from_wallet.bonus_balance
+        if moved_playable == 0 and from_wallet.won_balance == 0:
+            # Nothing to move financially - still fold in the free-credit
+            # flag (see docstring) and stop, no transaction noise needed.
+            if from_wallet.free_credit_granted and not to_wallet.free_credit_granted:
+                await self.wallet_repo.update(to_player_id, {"free_credit_granted": True})
+                to_wallet.free_credit_granted = True
+            return to_wallet
+
+        new_balance = to_wallet.balance + from_wallet.balance
+        new_won = to_wallet.won_balance + from_wallet.won_balance
+        new_bonus = to_wallet.bonus_balance + from_wallet.bonus_balance
+        new_lifetime = to_wallet.lifetime_deposited + from_wallet.lifetime_deposited
+        merged_free_credit = to_wallet.free_credit_granted or from_wallet.free_credit_granted
+
+        await self.wallet_repo.update(to_player_id, {
+            "balance": new_balance,
+            "won_balance": new_won,
+            "bonus_balance": new_bonus,
+            "lifetime_deposited": new_lifetime,
+            "free_credit_granted": merged_free_credit,
+        })
+        await self.wallet_repo.update(from_player_id, {"balance": 0, "won_balance": 0, "bonus_balance": 0})
+        await self.transaction_repo.create(
+            Transaction(
+                player_id=to_player_id,
+                type="account_link_merge",
+                amount=moved_playable,
+                balance_after=new_balance,
+                status="completed",
+                note=f"Merged web session {from_player_id} after linking a Telegram account",
+            )
+        )
+
+        to_wallet.balance = new_balance
+        to_wallet.won_balance = new_won
+        to_wallet.bonus_balance = new_bonus
+        to_wallet.lifetime_deposited = new_lifetime
+        to_wallet.free_credit_granted = merged_free_credit
+        return to_wallet
+
     # ------------------------------------------------------------------
     # Registration bonus
     # ------------------------------------------------------------------

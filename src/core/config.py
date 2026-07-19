@@ -16,6 +16,12 @@ class Settings(BaseSettings):
 
     # --- Telegram Bot -------------------------------------------------
     telegram_bot_token: str
+    # Bot's @username (no @), e.g. "safricbingo_bot" - used to build the
+    # t.me deep link for the web account-linking flow. Falls back to
+    # asking Telegram's API for it at startup if left blank (see
+    # telegram_bot.py's on_startup), but setting it explicitly avoids
+    # that extra call.
+    telegram_bot_username: str = ""
     # Public HTTPS URL where this app is reachable (Render/Railway/Fly/etc).
     # Used to build the Telegram Mini App link and (optionally) the webhook.
     public_base_url: Optional[str] = None

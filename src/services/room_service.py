@@ -179,16 +179,23 @@ class RoomService:
         # player gets their own lock so they never block each other.
         lock = self._get_player_lock(player_id)
         async with lock:
-            # Re-fetch under lock — another fast request may have already
-            # reserved a cartela for this player.
-            room = await self.get_room(room_id)
+            # These three reads are independent of each other - fire them
+            # together instead of one-at-a-time. Each Firestore round
+            # trip is real, felt latency on a "tap a number" interaction
+            # that needs to feel instant; running them concurrently cuts
+            # that wait roughly to the slowest single call instead of the
+            # sum of all three.
+            room, existing, wallet = await asyncio.gather(
+                self.get_room(room_id),
+                self.cards.list_by_room_and_owner(room_id, player_id),
+                self.wallets.get_or_create_wallet(player_id),
+            )
             if room.state != "waiting":
                 raise InvalidStateError("Round has already started")
 
             if cartela_number in room.taken_cartelas:
                 raise CartelaTakenError(f"Cartela {cartela_number} is already taken")
 
-            existing = await self.cards.list_by_room_and_owner(room_id, player_id)
             if len(existing) >= room.cards_per_player:
                 raise TooManyCartelasError(
                     f"You can play with at most {room.cards_per_player} cartela(s) per round"
@@ -198,7 +205,6 @@ class RoomService:
             # can't afford - the real charge still happens at round start.
             # Each extra cartela costs its own stake, so a player about to hold
             # N cartelas needs N stakes covered in total.
-            wallet = await self.wallets.get_or_create_wallet(player_id)
             required = room.stake_amount * (len(existing) + 1)
             if wallet.balance + wallet.bonus_balance < required:
                 raise InsufficientBalanceError(
@@ -213,7 +219,6 @@ class RoomService:
                 cartela_number=cartela_number,
                 grid=grid,
             )
-            await self.cards.create(card)
 
             taken = room.taken_cartelas + [cartela_number]
             fields = {"taken_cartelas": taken}
@@ -221,7 +226,13 @@ class RoomService:
                 # First reservation of the round - the 30s clock starts now.
                 room.countdown_started_at = datetime.now(timezone.utc)
                 fields["countdown_started_at"] = room.countdown_started_at
-            await self.rooms.update(room_id, fields)
+
+            # Two independent writes to two different documents - same
+            # reasoning as the reads above, run them together.
+            await asyncio.gather(
+                self.cards.create(card),
+                self.rooms.update(room_id, fields),
+            )
             room.taken_cartelas = taken
 
         return room, card

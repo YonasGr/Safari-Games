@@ -17,8 +17,10 @@ import asyncio
 import hmac
 import logging
 import os
+import random
+import string
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Set
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -30,7 +32,8 @@ from fastapi.templating import Jinja2Templates
 from src.core.config import settings
 from src.core.firebase import init_firebase
 from src.core.telegram_auth import extract_telegram_id
-from src.repositories import PlayerRepository
+from src.models.schemas import LinkCode
+from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services import (
     CartelaTakenError,
     InsufficientBalanceError,
@@ -83,6 +86,7 @@ manager = ConnectionManager()
 _room_service: RoomService | None = None
 _wallet_service: WalletService | None = None
 _admin_service: AdminService | None = None
+_link_codes: LinkCodeRepository | None = None
 # room_id -> True while a lobby countdown / auto-draw loop is already
 # running for it, so we never double-schedule background tasks.
 _active_lobby_timers: Set[str] = set()
@@ -107,6 +111,13 @@ def get_admin_service() -> AdminService:
     if _admin_service is None:
         _admin_service = AdminService()
     return _admin_service
+
+
+def get_link_codes() -> LinkCodeRepository:
+    global _link_codes
+    if _link_codes is None:
+        _link_codes = LinkCodeRepository()
+    return _link_codes
 
 
 async def _resolve_telegram_id(
@@ -509,14 +520,11 @@ async def select_cartela(
     except InsufficientBalanceError:
         raise HTTPException(status_code=402, detail="Insufficient balance - please deposit to join")
 
-    player_repo = PlayerRepository()
-    player = await player_repo.get_by_id(player_id)
-
-    await manager.broadcast(room_id, {
-        "type": "player_joined",
-        "player": {"id": player_id, "name": player.display_name if player else "Player", "cartela_number": cartela_number},
-        "taken_cartelas": room.taken_cartelas,
-    })
+    # Telling every OTHER connected player "someone just took a cartela"
+    # is not something the tapping player needs to wait on - do it in the
+    # background so their own response (and the UI feedback tied to it)
+    # comes back the instant their reservation is actually confirmed.
+    asyncio.create_task(_broadcast_cartela_picked(room_id, player_id, cartela_number, room.taken_cartelas))
 
     # Kick off the lobby countdown the moment the first player joins.
     if room_id not in _active_lobby_timers:
@@ -528,6 +536,18 @@ async def select_cartela(
         "card": {"id": card.id, "grid": card.grid, "variant": card.variant, "cartela_number": card.cartela_number},
         "room": _room_summary(room),
     }
+
+
+async def _broadcast_cartela_picked(room_id: str, player_id: str, cartela_number: int, taken_cartelas: list):
+    try:
+        player = await PlayerRepository().get_by_id(player_id)
+        await manager.broadcast(room_id, {
+            "type": "player_joined",
+            "player": {"id": player_id, "name": player.display_name if player else "Player", "cartela_number": cartela_number},
+            "taken_cartelas": taken_cartelas,
+        })
+    except Exception:
+        logger.exception("Failed to broadcast cartela pick for room %s", room_id)
 
 
 @app.post("/api/session/{room_id}/release-cartela")
@@ -670,6 +690,70 @@ async def get_wallet(
         "bonus_balance": wallet.bonus_balance,
         "won_balance": wallet.won_balance,
         "lifetime_deposited": wallet.lifetime_deposited,
+    }
+
+
+LINK_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I - easy to type/read out loud
+LINK_CODE_TTL_MINUTES = 10
+
+
+@app.post("/api/link/create")
+async def create_link_code(
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Step 1 of linking a web-only session to a real Telegram account
+    (Profile -> "Link Telegram Account"). Only makes sense for a
+    `web_<uuid>` session that has no Telegram identity yet - a `tg_`
+    session is already a verified Telegram account, nothing to link."""
+    player_id = payload.get("player_id")
+    if not player_id or not player_id.startswith("web_"):
+        raise HTTPException(status_code=400, detail="Account linking is only for web sessions")
+    await _require_player_identity(player_id, x_telegram_init_data)
+
+    code = "".join(random.choices(LINK_CODE_ALPHABET, k=6))
+    record = LinkCode(
+        code=code,
+        web_player_id=player_id,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=LINK_CODE_TTL_MINUTES),
+    )
+    await get_link_codes().create(record)
+
+    bot_username = settings.telegram_bot_username.strip()
+    deep_link = f"https://t.me/{bot_username}?start=link_{code}" if bot_username else None
+
+    return {
+        "code": code,
+        "deep_link": deep_link,
+        "expires_in_seconds": LINK_CODE_TTL_MINUTES * 60,
+    }
+
+
+@app.get("/api/link/status/{code}")
+async def link_status(code: str):
+    """Step 2: the web page polls this while the player is over in
+    Telegram sending the code to the bot. Once the bot's `/link`
+    handling marks the code `linked` (see telegram_bot.py's
+    `_complete_account_link`), this hands the web page its new identity
+    and a long-lived session token to authenticate with from then on -
+    the one time this ever happens outside a real initData check."""
+    record = await get_link_codes().get_by_code(code.strip().upper())
+    if not record:
+        raise HTTPException(status_code=404, detail="Unknown or expired link code")
+
+    expires_at = record.expires_at
+    if expires_at and expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    if record.status == "pending" and expires_at and expires_at < datetime.now(timezone.utc):
+        return {"status": "expired"}
+
+    if record.status != "linked":
+        return {"status": "pending"}
+
+    return {
+        "status": "linked",
+        "player_id": record.linked_player_id,
+        "session_token": record.session_token,
     }
 
 

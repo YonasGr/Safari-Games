@@ -309,3 +309,23 @@ class DrawLog(BaseModel):
     sequence: List[Dict[str, Any]] = Field(default_factory=list)
     final_hash: Optional[str] = None
     created_at: datetime = Field(default_factory=utcnow)
+
+
+class LinkCode(BaseModel):
+    """A short-lived, one-time code that lets someone using the web
+    version outside Telegram (an anonymous `web_<uuid>` session, with no
+    initData to verify) prove they own a real Telegram account and
+    "log in" as that account going forward. Flow: the web page requests
+    a code, the player sends/deep-links it to the bot, the bot verifies
+    it and marks this record `linked` - see `/api/link/*` in api/main.py
+    and `start_command`'s `link_<code>` payload handling in the bot."""
+
+    id: str = Field(default_factory=new_id)
+    code: str
+    web_player_id: str
+    status: str = "pending"  # pending | linked | expired
+    telegram_id: Optional[str] = None
+    linked_player_id: Optional[str] = None  # "tg_<telegram_id>" once linked
+    session_token: Optional[str] = None  # issued once linked; the web page's new long-lived credential
+    created_at: datetime = Field(default_factory=utcnow)
+    expires_at: Optional[datetime] = None  # set explicitly at creation (short TTL)

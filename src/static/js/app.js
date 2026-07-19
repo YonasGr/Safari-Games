@@ -35,6 +35,11 @@ const state = {
   pollTimer: null,
   claimedCardIds: new Set(),
   supportContact: "@safari_support_1",
+  // Set once a web-only (outside Telegram) session has been linked to a
+  // real Telegram account (see initIdentity() and the Link Telegram
+  // Account flow) - sent instead of Telegram's own initData, which a
+  // bare browser never has.
+  webSessionToken: null,
 };
 
 // ---------------------------------------------------------------------
@@ -74,14 +79,28 @@ function initIdentity() {
     state.telegramId = String(user.id);
     state.playerId = `tg_${user.id}`;
     state.displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.username || "Player";
-  } else {
-    let id = localStorage.getItem("ethio_bingo_web_id");
-    if (!id) {
-      id = `web_${crypto.randomUUID()}`;
-      localStorage.setItem("ethio_bingo_web_id", id);
-    }
-    state.playerId = id;
+    return;
   }
+
+  // Not inside Telegram's WebView - check whether this browser already
+  // completed the "Link Telegram Account" flow before falling back to a
+  // fresh, anonymous web session. See openLinkTelegramModal() and
+  // pollLinkStatus() below for how these get set.
+  const linkedPlayerId = localStorage.getItem("ethio_bingo_linked_player_id");
+  const linkedToken = localStorage.getItem("ethio_bingo_web_session_token");
+  if (linkedPlayerId && linkedToken) {
+    state.playerId = linkedPlayerId;
+    state.telegramId = linkedPlayerId.replace(/^tg_/, "");
+    state.webSessionToken = linkedToken;
+    return;
+  }
+
+  let id = localStorage.getItem("ethio_bingo_web_id");
+  if (!id) {
+    id = `web_${crypto.randomUUID()}`;
+    localStorage.setItem("ethio_bingo_web_id", id);
+  }
+  state.playerId = id;
 }
 
 // ---------------------------------------------------------------------
@@ -105,9 +124,13 @@ async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
   // Telegram's own signed initData string - the backend verifies this
   // cryptographically to confirm the caller really is the Telegram user
-  // behind `state.playerId`, rather than trusting a bare id. Omitted for
-  // web-only (non-Telegram) sessions, which have no signature to send.
+  // behind `state.playerId`, rather than trusting a bare id. A web-only
+  // session that has completed account linking sends its long-lived
+  // session token in this same header instead (the backend recognizes
+  // and verifies both forms - see extract_telegram_id). A brand new,
+  // unlinked web session sends neither, same as before.
   if (tg?.initData) headers["X-Telegram-Init-Data"] = tg.initData;
+  else if (state.webSessionToken) headers["X-Telegram-Init-Data"] = state.webSessionToken;
   const res = await fetch(`${API}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
@@ -151,37 +174,68 @@ function updateAutoBingoBtn() {
 
 // ---------------------------------------------------------------------
 // Lobby: cartela grid
+//
+// Built once per grid size, then updated in place on every subsequent
+// render - never torn down and rebuilt. Rebuilding all ~250 buttons on
+// every poll tick / websocket nudge was both slow (real, felt DOM churn
+// several times a minute) and the direct cause of a visible flicker: a
+// render using slightly-stale server data (because a pick/release the
+// player just tapped hasn't landed yet) would wipe out that button's
+// fresh optimistic styling and flash it back, only for it to flip again
+// once the real response arrived a moment later. Updating in place fixes
+// both: existing buttons are cheap to restyle, and a button flagged
+// `pending` (an in-flight request the player is waiting on) is left
+// alone by every render until that request's own handler resolves it.
 // ---------------------------------------------------------------------
-function renderCartelaGrid() {
+let cartelaGridButtons = null; // Map<number, HTMLButtonElement>
+
+function buildCartelaGrid(maxNum) {
   const grid = document.getElementById("cartela-grid");
   grid.innerHTML = "";
-  const taken = new Set(state.room?.taken_cartelas || []);
-  const players = state.room?.players || [];
-  const takenBy = {};
-  players.forEach((p) => (takenBy[p.cartela_number] = p));
-  const atLimit = state.myCards.length >= state.cardsPerPlayer;
-  const maxNum = state.room?.cartela_max || state.room?.number_range_max || 250;
-
+  cartelaGridButtons = new Map();
   const frag = document.createDocumentFragment();
   for (let n = 1; n <= maxNum; n++) {
     const btn = document.createElement("button");
     btn.className = "cartela-cell";
     btn.textContent = n;
+    btn.addEventListener("click", () => onPickCartela(n, btn));
+    frag.appendChild(btn);
+    cartelaGridButtons.set(n, btn);
+  }
+  grid.appendChild(frag);
+}
+
+function renderCartelaGrid() {
+  const maxNum = state.room?.cartela_max || state.room?.number_range_max || 250;
+  if (!cartelaGridButtons || cartelaGridButtons.size !== maxNum) {
+    buildCartelaGrid(maxNum);
+  }
+
+  const taken = new Set(state.room?.taken_cartelas || []);
+  const players = state.room?.players || [];
+  const takenBy = {};
+  players.forEach((p) => (takenBy[p.cartela_number] = p));
+  const atLimit = state.myCards.length >= state.cardsPerPlayer;
+
+  cartelaGridButtons.forEach((btn, n) => {
+    // An in-flight pick/release for this exact button owns it until its
+    // own success/failure handler is done - never let a render in
+    // between (using data from before that request landed) touch it.
+    if (btn.dataset.pending === "1") return;
+
     const mine = takenBy[n]?.id === state.playerId;
-    if (mine) btn.classList.add("mine");
-    else if (taken.has(n)) btn.classList.add("taken");
-    btn.disabled = (taken.has(n) && !mine) || (!mine && atLimit);
+    const isTaken = taken.has(n);
+    btn.classList.toggle("mine", mine);
+    btn.classList.toggle("taken", !mine && isTaken);
+    btn.disabled = (isTaken && !mine) || (!mine && atLimit);
     btn.title = mine
       ? "Your cartela"
-      : taken.has(n)
+      : isTaken
         ? `Taken by ${takenBy[n]?.name || "another player"}`
         : atLimit
           ? `You already have ${state.cardsPerPlayer} cartelas this round`
           : "Tap to reserve";
-    btn.addEventListener("click", () => onPickCartela(n, btn));
-    frag.appendChild(btn);
-  }
-  grid.appendChild(frag);
+  });
 }
 
 function renderCartelaPreview() {
@@ -276,10 +330,14 @@ function buildCardElement(card, { compact = false, showRelease = false, interact
 async function onPickCartela(n, btn) {
   // ── Optimistic UI & debounce ──────────────────────────────────────
   // Prevent double-taps: disable button immediately, mark as mine
-  // optimistically so the user sees instant feedback.
+  // optimistically so the user sees instant feedback. `pending` also
+  // tells renderCartelaGrid() to leave this exact button alone until we
+  // resolve it below - otherwise a poll tick landing mid-request could
+  // flip it back using data from before this pick was confirmed.
   if (!btn) return;
   if (btn.disabled) return;
   btn.disabled = true;
+  btn.dataset.pending = "1";
   btn.classList.add("mine", "pending");
 
   try {
@@ -289,12 +347,15 @@ async function onPickCartela(n, btn) {
     });
     state.myCards.push(result.card);
     state.room = { ...state.room, ...result.room };
+    delete btn.dataset.pending;
+    btn.classList.remove("pending");
     renderCartelaPreview();
     renderCartelaGrid();
     connectWebSocket();
     startPolling();
   } catch (e) {
     // Revert optimistic state on failure
+    delete btn.dataset.pending;
     btn.classList.remove("mine", "pending");
     btn.disabled = false;
     toast(e.message, "error");
@@ -1197,12 +1258,129 @@ function getSupportLink() {
 function openProfileDrawer() {
   document.getElementById("profile-backdrop").classList.remove("hidden");
   document.getElementById("profile-drawer").classList.add("open");
+  updateLinkTelegramVisibility();
   populateProfileDrawer();
 }
 
 function closeProfileDrawer() {
   document.getElementById("profile-backdrop").classList.add("hidden");
   document.getElementById("profile-drawer").classList.remove("open");
+}
+
+// ---------------------------------------------------------------------
+// Link Telegram Account (for players using the web version outside
+// Telegram) - see /api/link/* in the backend and _complete_account_link
+// in telegram_bot.py for the other half of this flow.
+// ---------------------------------------------------------------------
+function updateLinkTelegramVisibility() {
+  const row = document.getElementById("link-telegram-row");
+  const linkedRow = document.getElementById("link-telegram-linked-row");
+  if (!row || !linkedRow) return;
+
+  if (tg?.initData) {
+    // Real Telegram session - inherently already "linked", nothing to show.
+    row.classList.add("hidden");
+    linkedRow.classList.add("hidden");
+    return;
+  }
+
+  if (state.playerId?.startsWith("tg_")) {
+    row.classList.add("hidden");
+    linkedRow.classList.remove("hidden");
+  } else {
+    row.classList.remove("hidden");
+    linkedRow.classList.add("hidden");
+  }
+}
+
+let linkPollTimer = null;
+
+function openLinkTelegramModal() {
+  // Always reset to the starting step when opened.
+  document.getElementById("link-telegram-start").classList.remove("hidden");
+  document.getElementById("link-telegram-pending").classList.add("hidden");
+  document.getElementById("link-telegram-success").classList.add("hidden");
+  const statusEl = document.getElementById("link-telegram-status");
+  statusEl.innerHTML = '<span class="link-telegram-spinner"></span> Waiting for confirmation...';
+  clearInterval(linkPollTimer);
+  openModal("link-telegram-modal");
+}
+
+async function generateLinkCode() {
+  const btn = document.getElementById("link-telegram-generate-btn");
+  btn.disabled = true;
+  btn.textContent = "Generating...";
+  try {
+    const res = await api("/api/link/create", {
+      method: "POST",
+      body: JSON.stringify({ player_id: state.playerId }),
+    });
+    document.getElementById("link-telegram-code").textContent = res.code;
+
+    const openBtn = document.getElementById("link-telegram-open-btn");
+    const hint = document.getElementById("link-telegram-manual-hint");
+    if (res.deep_link) {
+      openBtn.href = res.deep_link;
+      openBtn.classList.remove("hidden");
+      hint.textContent = `Or send /link ${res.code} to the bot manually.`;
+    } else {
+      openBtn.classList.add("hidden");
+      hint.textContent = `Open our Telegram bot and send: /link ${res.code}`;
+    }
+
+    document.getElementById("link-telegram-start").classList.add("hidden");
+    document.getElementById("link-telegram-pending").classList.remove("hidden");
+    startLinkPolling(res.code);
+  } catch (e) {
+    toast(e.message || "Couldn't generate a code - please try again.", "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Generate Code";
+  }
+}
+
+function startLinkPolling(code) {
+  clearInterval(linkPollTimer);
+  linkPollTimer = setInterval(async () => {
+    if (document.getElementById("link-telegram-modal").classList.contains("hidden")) {
+      clearInterval(linkPollTimer);
+      return;
+    }
+    let res;
+    try {
+      res = await api(`/api/link/status/${code}`);
+    } catch (e) {
+      return; // transient network hiccup - next tick retries
+    }
+    if (res.status === "linked") {
+      clearInterval(linkPollTimer);
+      await completeAccountLink(res);
+    } else if (res.status === "expired") {
+      clearInterval(linkPollTimer);
+      document.getElementById("link-telegram-status").innerHTML =
+        "⚠️ Code expired - close this and generate a new one.";
+    }
+  }, 3000);
+}
+
+async function completeAccountLink(res) {
+  localStorage.setItem("ethio_bingo_linked_player_id", res.player_id);
+  localStorage.setItem("ethio_bingo_web_session_token", res.session_token);
+  state.playerId = res.player_id;
+  state.webSessionToken = res.session_token;
+  state.telegramId = res.player_id.replace(/^tg_/, "");
+
+  document.getElementById("link-telegram-pending").classList.add("hidden");
+  document.getElementById("link-telegram-success").classList.remove("hidden");
+  updateLinkTelegramVisibility();
+
+  // Everything from here on (wallet, session, profile fields) needs to
+  // reflect the newly-linked identity, not the old anonymous one.
+  await Promise.all([refreshWallet(), bootstrapSession()]);
+  populateProfileDrawer();
+  toast("Telegram account linked!", "success");
+
+  setTimeout(() => closeModal("link-telegram-modal"), 1800);
 }
 
 async function populateProfileDrawer() {
@@ -1400,6 +1578,11 @@ function wireEvents() {
     closeProfileDrawer();
     openReferralModal();
   });
+  document.getElementById("link-telegram-row")?.addEventListener("click", () => {
+    closeProfileDrawer();
+    openLinkTelegramModal();
+  });
+  document.getElementById("link-telegram-generate-btn")?.addEventListener("click", generateLinkCode);
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);
   document.getElementById("balance-btn")?.addEventListener("click", openHistoryModal);

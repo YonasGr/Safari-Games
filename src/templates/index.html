@@ -219,8 +219,60 @@
 
     <div id="profile-fields" class="profile-fields"></div>
 
+    <!-- Only shown for web-only sessions (outside Telegram) with no
+         linked account yet - see updateLinkTelegramVisibility() in app.js.
+         Deliberately understated so it never competes with the main
+         wallet actions above. -->
+    <button id="link-telegram-row" class="link-telegram-row hidden">
+      <span class="link-telegram-icon">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M21 4.5L2.5 11.6c-.9.35-.9 1.6.02 1.92l4.4 1.5m14.08-10.5-6.2 15.4c-.36.9-1.6.95-2.03.08l-3.05-6.1m11.28-9.38-11.28 9.38m0 0-.02 4.6c0 .95 1.15 1.35 1.75.62l2.55-3.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="link-telegram-text">
+        <strong>Link Telegram Account</strong>
+        <span class="muted small">Keep your balance safe across devices</span>
+      </span>
+      <span class="link-telegram-chevron">›</span>
+    </button>
+    <div id="link-telegram-linked-row" class="link-telegram-row link-telegram-linked hidden">
+      <span class="link-telegram-icon">✅</span>
+      <span class="link-telegram-text">
+        <strong>Telegram Linked</strong>
+        <span class="muted small">Your account is safe across devices</span>
+      </span>
+    </div>
+
     <button id="support-btn" class="support-btn">💬 Contact Support</button>
   </aside>
+
+  <!-- Link Telegram Account modal -->
+  <div id="link-telegram-modal" class="modal hidden" role="dialog" aria-labelledby="link-telegram-modal-title">
+    <div class="modal-content">
+      <button class="modal-close" data-close="link-telegram-modal" aria-label="Close">&times;</button>
+      <h3 id="link-telegram-modal-title">🔗 Link Telegram Account</h3>
+      <p class="muted small">
+        Linking connects this browser to your real Telegram account, so your balance and history are safe
+        even if you clear your browser or switch devices - and any funds you already have here move with you.
+      </p>
+
+      <div id="link-telegram-start">
+        <button id="link-telegram-generate-btn" class="primary-btn">Generate Code</button>
+      </div>
+
+      <div id="link-telegram-pending" class="hidden">
+        <p class="muted small">1. Send this code to our Telegram bot (or tap the button below)</p>
+        <div id="link-telegram-code" class="link-telegram-code">------</div>
+        <a id="link-telegram-open-btn" class="primary-btn" href="#" target="_blank" rel="noopener">Open Telegram</a>
+        <p class="muted small" id="link-telegram-manual-hint">Or send <code>/link CODE</code> to the bot manually.</p>
+        <p class="link-telegram-status" id="link-telegram-status">
+          <span class="link-telegram-spinner"></span> Waiting for confirmation...
+        </p>
+      </div>
+
+      <div id="link-telegram-success" class="hidden">
+        <p class="link-telegram-success-msg">✅ Linked! Your account is now connected to Telegram.</p>
+      </div>
+    </div>
+  </div>
 
   <!-- Winner celebration overlay -->
   <div id="winner-overlay" class="winner-overlay hidden">
