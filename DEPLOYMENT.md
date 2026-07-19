@@ -221,6 +221,7 @@ Actions -> New repository secret):
 | `ACR_USERNAME` | `az acr credential show --name <your-acr> --query username -o tsv` |
 | `ACR_PASSWORD` | `az acr credential show --name <your-acr> --query "passwords[0].value" -o tsv` |
 | `TELEGRAM_BOT_TOKEN` | Your bot token from @BotFather |
+| `TELEGRAM_BOT_USERNAME` | *(optional)* Your bot's `@username`, no `@`. Only used to build the one-tap deep link in the web app's account-linking flow; leave it empty and that flow still works, just with a manual `/link CODE` step instead of a button. |
 | `FIREBASE_PROJECT_ID` | Your Firebase project ID |
 | `FIREBASE_ADMIN_SDK_JSON` | The entire contents of your Firebase service account JSON file (paste the whole file - GitHub secrets support multi-line values) |
 | `SECRET_KEY` | Your app's secret key |

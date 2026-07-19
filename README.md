@@ -96,7 +96,9 @@ src/
 ### 1. Get a Telegram bot token
 
 Message [@BotFather](https://t.me/botfather), send `/newbot`, and follow
-the prompts. Save the token it gives you.
+the prompts. Save the token it gives you, and note the bot's `@username`
+too (shown right under its name in BotFather, and in the URL of its
+chat, `t.me/<username>`) - you'll need both.
 
 ### 2. Create a Firebase project + Firestore
 
@@ -121,6 +123,7 @@ Edit `.env`:
 
 ```env
 TELEGRAM_BOT_TOKEN=123456789:AAExampleTokenValue
+TELEGRAM_BOT_USERNAME=your_bot_username_without_the_at_sign
 PUBLIC_BASE_URL=http://localhost:8000        # or your ngrok/deployed URL
 
 FIREBASE_PROJECT_ID=your-firebase-project-id

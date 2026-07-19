@@ -131,6 +131,7 @@ jobs:
               PORT="8000" \
               HOST="0.0.0.0" \
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
+              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
               FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
               APP_ENV="production" \
@@ -181,6 +182,7 @@ jobs:
               HOST="0.0.0.0" \
               PORT="8000" \
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
+              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               TELEGRAM_GAME_SHORT_NAME="bingo" \
               FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
               FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
