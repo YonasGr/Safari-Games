@@ -781,11 +781,12 @@ async def test_cancelled_round_auto_rotates_without_advance(service, wallet_serv
 
 
 @pytest.mark.asyncio
-async def test_winner_grid_is_stored_flat_not_nested(service, wallet_service):
-    """The winning card's grid must be stored as a single flat array of
-    cell-maps (25 entries), never as a nested array-of-arrays - Cloud
-    Firestore's data model does not support an array whose elements are
-    themselves bare arrays."""
+async def test_winner_grid_is_stored_as_normal_nested_grid(service, wallet_service):
+    """Post-Supabase-migration: the winning card's grid is stored as a
+    normal nested 5x5 array directly on the winner record. (Historically,
+    on Firestore, this had to be flattened to a single 25-entry array
+    since Firestore disallows an array directly containing another array
+    - Postgres JSONB has no such restriction, so that workaround is gone.)"""
     await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
     room, card = await service.select_cartela(room.id, "player-1", 1)
@@ -801,15 +802,15 @@ async def test_winner_grid_is_stored_flat_not_nested(service, wallet_service):
 
     ended_room = await service.get_room(room.id)
     winner = ended_room.winners[0]
-    assert "grid" not in winner
-    assert "grid_flat" in winner
-    flat = winner["grid_flat"]
-    assert isinstance(flat, list)
-    assert len(flat) == 25
-    # Every element must be a flat map (cell), never a list.
-    for cell in flat:
-        assert isinstance(cell, dict)
-        assert not isinstance(cell, list)
+    assert "grid_flat" not in winner
+    grid = winner["grid"]
+    assert isinstance(grid, list)
+    assert len(grid) == 5
+    for row in grid:
+        assert isinstance(row, list)
+        assert len(row) == 5
+        for cell in row:
+            assert isinstance(cell, dict)
 
 
 @pytest.mark.asyncio

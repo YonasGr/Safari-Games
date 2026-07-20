@@ -4,7 +4,7 @@ FastAPI application for Safric Bingo.
 Serves the REST API, WebSocket real-time updates, and the Telegram Mini
 App frontend. All persistence goes through the service layer
 (`RoomService`, `WalletService`, `AdminService`), which in turn talk to
-Cloud Firestore via `src/repositories`.
+Postgres (Supabase) via `src/repositories`.
 
 Game model: there is exactly one live global session at a time (see
 `RoomService.get_or_create_waiting_session`). Players pick a cartela
@@ -30,7 +30,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from src.core.config import settings
-from src.core.firebase import init_firebase
+from src.core.db import close_db, init_db
 from src.core.telegram_auth import extract_telegram_id
 from src.models.schemas import LinkCode
 from src.repositories import LinkCodeRepository, PlayerRepository
@@ -51,8 +51,8 @@ logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # WebSocket connection manager - broadcasts session events to connected
-# clients. Kept in-process; Firestore is the source of truth so a restart
-# never loses game state, only live socket connections.
+# clients. Kept in-process; the database is the source of truth so a
+# restart never loses game state, only live socket connections.
 # ---------------------------------------------------------------------------
 class ConnectionManager:
     def __init__(self):
@@ -191,19 +191,21 @@ async def _require_player_identity(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if os.environ.get("MOCK_FIREBASE") != "1":
-        await init_firebase()
+    if os.environ.get("MOCK_DB") != "1":
+        await init_db()
         try:
             await get_admin_service().ensure_super_admin_bootstrapped()
             await get_admin_service().ensure_default_payment_methods()
         except Exception:  # noqa: BLE001
-            logger.exception("Startup admin/payment bootstrap failed (Firestore not reachable yet?)")
+            logger.exception("Startup admin/payment bootstrap failed (database not reachable yet?)")
         try:
             await resume_active_room_if_needed()
         except Exception:  # noqa: BLE001
             logger.exception("Failed to resume the active room after restart")
     logger.info("Safric Bingo API starting up")
     yield
+    if os.environ.get("MOCK_DB") != "1":
+        await close_db()
     logger.info("Safric Bingo API shutting down")
 
 
@@ -211,7 +213,7 @@ async def resume_active_room_if_needed():
     """A round's countdown/draw loop lives as an in-process asyncio task,
     tracked only in memory. If the process restarts (a crash, a deploy, or
     the dev auto-reloader) while a round is mid-countdown or mid-draw, that
-    task is gone - but Firestore still says the round is "waiting" or
+    task is gone - but the database still says the round is "waiting" or
     "running", so it would otherwise sit there forever with no numbers
     being drawn until the process happens to restart again. This resumes
     it immediately on startup instead."""
@@ -250,7 +252,7 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
-    """Without this, an unhandled error (e.g. a Firestore config problem)
+    """Without this, an unhandled error (e.g. a database config problem)
     just returns a bare 500 with no detail, and the Mini App shows a dead
     generic error with nothing to debug from - especially bad since this
     runs inside Telegram's mobile WebView where there's no devtools
@@ -338,10 +340,12 @@ async def admin_app(request: Request):
 
 
 def _reshape_winners(winners: list) -> list:
-    """Winner records store the winning card's grid flattened to a single
-    25-entry array (see RoomService.claim_win - Firestore's data model
-    doesn't allow an array of bare arrays). Reshape it back into 5 rows of
-    5 for API consumers, which all expect a normal grid."""
+    """Backward-compat only: rooms created before the Supabase migration
+    (back when this ran on Firestore, which disallows an array directly
+    containing another array) stored the winning card's grid flattened to
+    a single 25-entry list. New rows store `grid` as a normal nested 5x5
+    array directly - Postgres JSONB has no such restriction. This just
+    makes sure any old, already-migrated rows still render correctly."""
     reshaped = []
     for w in winners:
         w = dict(w)

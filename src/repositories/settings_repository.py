@@ -1,48 +1,49 @@
-"""Firestore repository for the singleton runtime SystemSettings document."""
+"""Postgres repository for the singleton system_settings row."""
 from typing import Optional
 
-from src.core.config import settings as env_settings
 from src.models.schemas import SystemSettings, utcnow
 from src.repositories.base import BaseRepository
 
 _DOC_ID = "global"
 
+_COLUMNS = (
+    "id", "stake_amount", "free_credit_amount", "lobby_countdown_seconds",
+    "draw_interval", "min_deposit", "max_deposit", "min_withdrawal",
+    "max_withdrawal", "payout_ratio", "referral_bonus", "max_referrals_per_user",
+    "cards_per_player", "min_players_to_start", "cartela_min", "cartela_max",
+    "game_inactivity_timeout_minutes", "support_contact", "updated_at",
+)
+
 
 class SettingsRepository(BaseRepository):
-    collection_name = "system_settings"
+    table_name = "system_settings"
 
     async def get(self) -> Optional[SystemSettings]:
-        doc = await self.collection.document(_DOC_ID).get()
-        if not doc.exists:
-            return None
-        return SystemSettings(**doc.to_dict())
+        row = await self._fetchrow("SELECT * FROM system_settings WHERE id = $1", _DOC_ID)
+        return SystemSettings(**row) if row else None
 
     async def get_or_create(self) -> SystemSettings:
         existing = await self.get()
         if existing:
-            if existing.cards_per_player < 4:
-                existing.cards_per_player = 4
-                await self.update({"cards_per_player": 4})
             return existing
-        # First boot: seed from the .env defaults so existing deployments
-        # keep behaving the same way until an admin changes something.
-        defaults = SystemSettings(
-            stake_amount=env_settings.game_stake_amount,
-            free_credit_amount=env_settings.free_credit_amount,
-            lobby_countdown_seconds=env_settings.lobby_countdown_seconds,
-            draw_interval=env_settings.default_draw_interval,
-            referral_bonus=env_settings.referral_bonus_amount,
-            max_referrals_per_user=env_settings.max_referrals_per_user,
-            cards_per_player=4,
-            min_players_to_start=env_settings.min_players_to_start,
-            cartela_min=1,
-            cartela_max=250,
-            game_inactivity_timeout_minutes=0,
+        defaults = SystemSettings(id=_DOC_ID)
+        data = defaults.model_dump()
+        placeholders = ", ".join(f"${i + 1}" for i in range(len(_COLUMNS)))
+        columns = ", ".join(_COLUMNS)
+        await self._execute(
+            f"""
+            INSERT INTO system_settings ({columns}) VALUES ({placeholders})
+            ON CONFLICT (id) DO NOTHING
+            """,
+            *(data[c] for c in _COLUMNS),
         )
-        await self.collection.document(_DOC_ID).set(defaults.model_dump())
-        return defaults
+        # Someone else may have created it in a race between the check
+        # above and this insert - fetch back the authoritative row either
+        # way, exactly like Firestore's set(merge=True) round trip did.
+        return await self.get()
 
     async def update(self, fields: dict) -> SystemSettings:
+        await self.get_or_create()  # ensure the row exists first
         fields = {**fields, "updated_at": utcnow()}
-        await self.collection.document(_DOC_ID).set(fields, merge=True)
-        return await self.get_or_create()
+        await self._update_fields("system_settings", "id", _DOC_ID, fields)
+        return await self.get()

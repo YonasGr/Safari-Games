@@ -3,7 +3,7 @@ Application configuration.
 
 All configuration is provided via environment variables (or a local .env
 file when developing). See `.env.example` for the full list of variables
-and README.md for a guided setup (Telegram bot token + Firebase project).
+and README.md for a guided setup (Telegram bot token + Supabase project).
 """
 from functools import lru_cache
 from typing import Optional
@@ -29,16 +29,13 @@ class Settings(BaseSettings):
     telegram_webhook_secret: Optional[str] = None
     telegram_game_short_name: Optional[str] = "bingo"
 
-    # --- Firebase / Firestore ------------------------------------------
-    # Firebase project id (visible in the Firebase console, Project settings).
-    firebase_project_id: str
-    # Path to a service-account JSON key file. Used for local development.
-    firebase_credentials_file: Optional[str] = None
-    # Base64-encoded contents of a service-account JSON key. Preferred for
-    # hosting platforms (Render, Railway, Fly.io, Cloud Run, etc.) where
-    # storing a file is inconvenient - just paste the encoded value as an
-    # environment variable secret.
-    firebase_credentials_base64: Optional[str] = None
+    # --- Database (Supabase / Postgres) --------------------------------
+    # Full Postgres connection string from Supabase - Project Settings ->
+    # Database -> Connection string -> "URI" (Transaction pooler
+    # recommended: host contains "pooler.supabase.com", port 6543). See
+    # MIGRATING_TO_SUPABASE.md for the full setup walkthrough.
+    # Example: postgresql://postgres.xxxxx:PASSWORD@aws-0-region.pooler.supabase.com:6543/postgres
+    database_url: str
 
     # --- Application -----------------------------------------------------
     secret_key: str

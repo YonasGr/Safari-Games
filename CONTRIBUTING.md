@@ -141,9 +141,9 @@ Examples:
 src/
 ├── api/            # FastAPI application (REST + WebSocket)
 ├── bot/            # Telegram bot (commands, Mini App links)
-├── core/           # Config and the Firestore client bootstrap
+├── core/           # Config and the Postgres (Supabase) connection pool
 ├── models/         # Pydantic schemas (Player, GameRoom, Card, Claim, DrawLog)
-├── repositories/   # Firestore read/write layer, one class per collection
+├── repositories/   # Postgres read/write layer, one class per table
 ├── services/       # Business logic: card generation, RNG, pattern
 │                   # verification (game_service.py), and the room
 │                   # lifecycle that ties repositories + game logic
@@ -156,9 +156,9 @@ src/
 New business logic belongs in `src/services/`, not in `src/api/main.py` -
 API routes should stay thin (parse request -> call a service -> shape the
 response) so the same logic can be reused from the bot or tested without
-spinning up FastAPI. Firestore access belongs only in
-`src/repositories/`; other layers should never import
-`google.cloud.firestore` directly.
+spinning up FastAPI. Database access belongs only in
+`src/repositories/`; other layers should never import `asyncpg`
+directly.
 
 ## Review Process
 

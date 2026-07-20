@@ -1,4 +1,4 @@
-"""Firestore repository for player wallets."""
+"""Postgres repository for player wallets."""
 from typing import Optional
 
 from src.models.schemas import Wallet, utcnow
@@ -6,19 +6,28 @@ from src.repositories.base import BaseRepository
 
 
 class WalletRepository(BaseRepository):
-    collection_name = "wallets"
+    table_name = "wallets"
 
     async def get_by_player(self, player_id: str) -> Optional[Wallet]:
-        doc = await self.collection.document(player_id).get()
-        if not doc.exists:
-            return None
-        return Wallet(**doc.to_dict())
+        row = await self._fetchrow("SELECT * FROM wallets WHERE player_id = $1", player_id)
+        return Wallet(**row) if row else None
 
     async def create(self, wallet: Wallet) -> Wallet:
-        # Keyed by player_id directly (1:1), so lookups don't need a query.
-        await self.collection.document(wallet.player_id).set(wallet.model_dump())
+        data = wallet.model_dump()
+        await self._execute(
+            """
+            INSERT INTO wallets
+                (id, player_id, balance, won_balance, bonus_balance,
+                 lifetime_deposited, free_credit_granted, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            ON CONFLICT (player_id) DO NOTHING
+            """,
+            data["id"], data["player_id"], data["balance"], data["won_balance"],
+            data["bonus_balance"], data["lifetime_deposited"], data["free_credit_granted"],
+            data["created_at"], data["updated_at"],
+        )
         return wallet
 
     async def update(self, player_id: str, fields: dict) -> None:
         fields = {**fields, "updated_at": utcnow()}
-        await self.collection.document(player_id).update(fields)
+        await self._update_fields("wallets", "player_id", player_id, fields)

@@ -81,12 +81,12 @@ def reset_bot_singleton(monkeypatch):
     monkeypatch.setattr(settings, "public_base_url", "https://bingo.example.com")
 
     # notify_admins_of_* look up the player for a friendly display name -
-    # not the concern of these tests, and would otherwise hit real
-    # Firestore. Player-not-found is already a handled, valid case
-    # (falls back to showing the raw player_id). Patching the client
-    # factory (rather than just the repo methods) is needed because
-    # BaseRepository.__init__ eagerly builds a real Firestore client.
-    monkeypatch.setattr("src.repositories.base.get_firestore_client", lambda: object())
+    # not the concern of these tests, and would otherwise hit the real
+    # database. Player-not-found is already a handled, valid case (falls
+    # back to showing the raw player_id). Patching the repository method
+    # directly is enough now - unlike the old Firestore-backed
+    # BaseRepository, the Postgres one never eagerly connects in
+    # __init__, so there's no client factory that needs patching too.
 
     async def _no_player(self, player_id):
         return None

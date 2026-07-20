@@ -1,16 +1,36 @@
 # Local container testing for Ethio Bingo.
 #
-# There are no local database containers anymore - both services connect
-# straight to your Cloud Firestore project using the credentials in `.env`.
-# This compose file is purely a convenience for running the app the same
-# way it will run in production; Firestore itself is fully managed by
-# Google and requires no container of its own.
+# By default, both services connect straight to your Supabase Postgres
+# project using DATABASE_URL from `.env` - there's no local database
+# container required, since Supabase is fully managed. This compose file
+# is purely a convenience for running the app the same way it will run
+# in production.
 #
 # Usage:
-#   cp .env.example .env   # then fill in the real values
+#   cp .env.example .env   # then fill in the real values (DATABASE_URL, etc.)
 #   docker compose up --build
+#
+# Want to develop fully offline against a local Postgres instead of a
+# real Supabase project? Uncomment the `db` service and the `depends_on`
+# block below, then set in your `.env`:
+#   DATABASE_URL=postgresql://bingo:bingo@db:5432/bingo
+# The local Postgres container has no schema until you apply one -
+# after `docker compose up -d db`, run:
+#   docker compose exec -T db psql -U bingo -d bingo < supabase/schema.sql
 
 services:
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_USER: bingo
+  #     POSTGRES_PASSWORD: bingo
+  #     POSTGRES_DB: bingo
+  #   ports:
+  #     - "5432:5432"
+  #   volumes:
+  #     - bingo-db-data:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
   api:
     build: .
     command: ["python", "main.py", "api"]
@@ -18,9 +38,8 @@ services:
       - "8000:8000"
     env_file:
       - .env
-    volumes:
-      # Only needed if you're using FIREBASE_CREDENTIALS_FILE locally.
-      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
+    # depends_on:
+    #   - db
     restart: unless-stopped
 
   bot:
@@ -28,6 +47,9 @@ services:
     command: ["python", "main.py", "bot"]
     env_file:
       - .env
-    volumes:
-      - ./firebase-service-account.json:/app/firebase-service-account.json:ro
+    # depends_on:
+    #   - db
     restart: unless-stopped
+
+# volumes:
+#   bingo-db-data:

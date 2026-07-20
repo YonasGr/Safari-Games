@@ -20,6 +20,6 @@ USER bingo
 
 EXPOSE 8000
 
-# All persistence is Cloud Firestore (see .env.example), so there is no
-# local database to wait for - the container just runs the app.
+# All persistence is Postgres via Supabase (see .env.example), so there
+# is no local database to wait for - the container just runs the app.
 CMD ["python", "main.py", "api"]

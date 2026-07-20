@@ -12,7 +12,7 @@ Telegram-provided `player_id`). Future versions will include JWT tokens.
 
 ## Data store
 
-All endpoints below are backed by Cloud Firestore (see
+All endpoints below are backed by Postgres, via Supabase (see
 [README.md](README.md) and [DEPLOYMENT.md](DEPLOYMENT.md)). This is purely
 an implementation detail - the request/response shapes documented here
 haven't changed.

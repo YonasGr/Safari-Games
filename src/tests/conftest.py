@@ -2,10 +2,10 @@ import pytest
 
 @pytest.fixture(autouse=True)
 def mock_global_notifications(monkeypatch, request):
-    """Globally mock notifications and firestore client for all tests except test_notifications.py."""
-    # Mock firestore client factory (to return an empty object/fake rather than real client)
-    monkeypatch.setattr("src.repositories.base.get_firestore_client", lambda: object())
-
+    """Globally mock notifications for all tests except test_notifications.py.
+    (No database client to mock/patch here anymore - Postgres repositories
+    are lazy by design and never connect just from being instantiated; see
+    src/repositories/base.py.)"""
     if "test_notifications" in request.node.nodeid:
         return
 

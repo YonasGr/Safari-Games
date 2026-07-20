@@ -1,51 +1,45 @@
 # Deployment Guide
 
-Ethio Bingo has no local database to run - all game state lives in Cloud
-Firestore, a fully-managed service. Deploying the app is therefore just
-"run the Python process somewhere with the right environment variables."
-This guide covers the Firebase setup (once) and three common hosting
-options.
+Ethio Bingo has no local database to run - all game state lives in
+Postgres, via Supabase, a fully-managed service. Deploying the app is
+therefore just "run the Python process somewhere with the right
+environment variables." This guide covers the Supabase setup (once) and
+several hosting options.
 
-## 1. One-time Firebase setup
+## 1. One-time Supabase setup
 
-1. Go to the [Firebase console](https://console.firebase.google.com/) and
-   click **Add project** (you can attach it to an existing Google Cloud
-   project, or let Firebase create one).
-2. Once the project is created, open **Build -> Firestore Database** and
-   click **Create database**. Choose *Production mode* and pick a region
-   close to your users.
-3. Open **Project settings -> Service accounts** and click
-   **Generate new private key**. This downloads a JSON file - treat it
-   like a password. You'll use it as either:
-   - `FIREBASE_CREDENTIALS_FILE` (a mounted/uploaded file path), or
-   - `FIREBASE_CREDENTIALS_BASE64` (the file's contents, base64-encoded,
-     pasted as a single environment variable - the easiest option on most
-     PaaS platforms).
+1. Create a free project at [supabase.com](https://supabase.com/). Save
+   the database password you set - you'll need it below.
+2. Open **SQL Editor -> New query**, paste the entire contents of
+   [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. This
+   creates every table the app needs.
+3. Open **Project Settings -> Database -> Connection string -> URI**,
+   and copy the **Transaction pooler** variant (host contains
+   `pooler.supabase.com`, port `6543` - recommended for this app, which
+   opens many short-lived connections per request). Replace
+   `[YOUR-PASSWORD]` with your actual database password. This full URI
+   is `DATABASE_URL`.
 
-   To base64-encode the file:
-   ```bash
-   base64 -w0 firebase-service-account.json   # Linux
-   base64 -i firebase-service-account.json    # macOS
-   ```
-4. Note your **Project ID** (Project settings -> General) - this is
-   `FIREBASE_PROJECT_ID`.
+That's the entire database setup. No ongoing connection pool tuning, no
+server to patch - Supabase manages the Postgres instance itself.
 
-That's the entire database setup. No schema migrations, no connection
-pool tuning, no server to patch.
+For the full walkthrough (including how to verify your setup actually
+works before deploying, and how to migrate existing data from an older
+Firestore-based deployment), see
+[MIGRATING_TO_SUPABASE.md](MIGRATING_TO_SUPABASE.md).
 
-### Firestore security rules
+### Verifying your database before deploying
 
-The app talks to Firestore using the Admin SDK / service account, which
-bypasses security rules entirely, so the defaults are fine. If you ever
-add direct client-side Firestore access, lock the collections down first
-(Build -> Firestore Database -> Rules).
+```bash
+DATABASE_URL="postgresql://...your connection string..." \
+    python scripts/verify_supabase_repositories.py
+DATABASE_URL="postgresql://...your connection string..." \
+    python scripts/verify_supabase_e2e.py
+```
 
-### Recommended composite indexes
-
-Firestore creates single-field indexes automatically. The app also
-queries `cards` by `room_id` + `owner_id` together; Firestore will show a
-console link to auto-create that composite index the first time the
-query runs in production - just click it once.
+Both should print all `[OK]` - see
+[MIGRATING_TO_SUPABASE.md](MIGRATING_TO_SUPABASE.md#4-verify-it-works-before-deploying)
+for details.
 
 ## 2. Get a Telegram bot token
 
@@ -65,8 +59,8 @@ Python buildpack works. Three good, generous-free-tier options:
 2. In Render, **New -> Web Service**, connect the repo.
 3. Environment: **Docker** (Render will use the included `Dockerfile`).
 4. Add the environment variables from `.env.example` under
-   **Environment**, using your real values (paste the service-account
-   JSON as `FIREBASE_CREDENTIALS_BASE64`).
+   **Environment**, using your real values (`DATABASE_URL` is your
+   Supabase connection string - see [Section 1](#1-one-time-supabase-setup)).
 5. Set `PUBLIC_BASE_URL` to the `.onrender.com` URL Render assigns you
    (or a custom domain once attached).
 6. Deploy. Render gives you HTTPS automatically.
@@ -90,8 +84,7 @@ Python buildpack works. Three good, generous-free-tier options:
 fly launch --no-deploy        # generates fly.toml from the Dockerfile
 fly secrets set \
   TELEGRAM_BOT_TOKEN=... \
-  FIREBASE_PROJECT_ID=... \
-  FIREBASE_CREDENTIALS_BASE64=... \
+  DATABASE_URL=... \
   SECRET_KEY=... \
   PUBLIC_BASE_URL=https://your-app.fly.dev
 fly deploy
@@ -103,23 +96,18 @@ command.
 
 ### Option D: Google Cloud Run
 
-Since you're already using a Google Cloud project for Firestore, Cloud
-Run is a natural fit and can use the project's Application Default
-Credentials instead of a service-account key:
-
 ```bash
 gcloud run deploy ethio-bingo-api \
   --source . \
   --region us-central1 \
   --allow-unauthenticated \
-  --set-env-vars TELEGRAM_BOT_TOKEN=...,FIREBASE_PROJECT_ID=...,SECRET_KEY=...,PUBLIC_BASE_URL=https://ethio-bingo-api-xyz.a.run.app
+  --set-env-vars TELEGRAM_BOT_TOKEN=...,DATABASE_URL=...,SECRET_KEY=...,PUBLIC_BASE_URL=https://ethio-bingo-api-xyz.a.run.app
 ```
-Leave `FIREBASE_CREDENTIALS_FILE` / `FIREBASE_CREDENTIALS_BASE64` unset -
-Cloud Run's default service account already has access to Firestore in
-the same project (grant it the **Cloud Datastore User** role if it
-doesn't). Deploy the bot the same way with
-`--command python,--args main.py,bot` and no public ingress needed
-(`--no-allow-unauthenticated`).
+Deploy the bot the same way with `--command python,--args main.py,bot`
+and no public ingress needed (`--no-allow-unauthenticated`). Since
+Supabase is reached over the public internet either way, there's no
+Google-Cloud-specific credential wiring needed here anymore - just the
+same `DATABASE_URL` as everywhere else.
 
 ## 4. Telegram webhook vs. polling
 
@@ -139,18 +127,22 @@ curl https://<your-domain>/health
 # {"status": "healthy", "timestamp": "..."}
 ```
 
-Then open your bot in Telegram and send `/start`. If Firestore
-credentials are wrong, the API will fail fast on startup - check your
-platform's logs for a `DefaultCredentialsError` or `PermissionDenied`,
-which almost always means `FIREBASE_PROJECT_ID` or the credentials
-variable is missing/incorrect.
+Then open your bot in Telegram and send `/start`. If the database
+connection is wrong, the API will fail fast on startup - check your
+platform's logs for a connection error or `RuntimeError: DATABASE_URL is
+not set`, which almost always means `DATABASE_URL` is missing, mistyped,
+or pointing at the wrong Supabase project. See
+[MIGRATING_TO_SUPABASE.md#troubleshooting](MIGRATING_TO_SUPABASE.md#troubleshooting).
 
 ## 6. Updating a deployment
 
-All three platforms above redeploy automatically on `git push` to your
+All platforms above redeploy automatically on `git push` to your
 connected branch (Render/Railway) or on `fly deploy` / `gcloud run
-deploy`. There's no database migration step to run - Firestore is
-schemaless, so new fields just start appearing in new documents.
+deploy`. If a future update to this repo changes `supabase/schema.sql`
+(e.g. a new column), re-run the updated file in your Supabase SQL Editor
+before deploying the new code - it's additive and idempotent
+(`CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` throughout),
+so this is safe to do without downtime.
 
 ## 7. Scaling notes
 
@@ -160,29 +152,32 @@ schemaless, so new fields just start appearing in new documents.
   should be routed to the same instance for real-time updates - use
   sticky sessions, or scale to a single instance per region for small/
   medium deployments. A future enhancement would move broadcast to a
-  pub/sub layer (e.g. Firestore listeners or Cloud Pub/Sub) to support
-  fully stateless horizontal scaling.
+  pub/sub layer (e.g. Postgres `LISTEN`/`NOTIFY` or a dedicated queue) to
+  support fully stateless horizontal scaling.
 - **Bot process**: run exactly one long-polling instance (Telegram
   rejects concurrent polling connections for the same token). If you need
   multiple instances, switch to webhooks instead.
-- **Firestore**: scales automatically; no capacity planning needed for
-  typical Bingo room traffic.
+- **Database**: Supabase's connection pooler (see
+  [Section 1](#1-one-time-supabase-setup)) is specifically designed to
+  let many short-lived backend connections share a small number of real
+  Postgres connections - this is what makes it safe to run several API
+  instances without exhausting Postgres's own connection limit.
 
 ## 8. Cost
 
-- Firestore's free tier (50K reads / 20K writes / 20K deletes per day) is
-  generous for casual/small-scale play; a single game room with a dozen
-  players and a fast draw interval uses a handful of writes per number
-  called.
+- Supabase's free tier (500MB database, no daily request quota - unlike
+  Firestore's old hard daily read/write cutoff) is generous for
+  casual/small-scale play; a single game room with a dozen players and a
+  fast draw interval writes only a small JSON update per number called.
 - Render/Railway/Fly.io all have free or low-cost tiers suitable for a
   hobby deployment; check current pricing on each platform before
   committing to production traffic.
 
 ---
 
-**Security note:** never commit `.env`, `firebase-service-account.json`,
-or any real credentials to version control. `.gitignore` already excludes
-these files.
+**Security note:** never commit `.env` or any real credentials
+(including your Supabase database password / `DATABASE_URL`) to version
+control. `.gitignore` already excludes `.env`.
 
 ## 9. Automated deploys to Azure Container Instances via GitHub Actions
 
@@ -222,15 +217,17 @@ Actions -> New repository secret):
 | `ACR_PASSWORD` | `az acr credential show --name <your-acr> --query "passwords[0].value" -o tsv` |
 | `TELEGRAM_BOT_TOKEN` | Your bot token from @BotFather |
 | `TELEGRAM_BOT_USERNAME` | *(optional)* Your bot's `@username`, no `@`. Only used to build the one-tap deep link in the web app's account-linking flow; leave it empty and that flow still works, just with a manual `/link CODE` step instead of a button. |
-| `FIREBASE_PROJECT_ID` | Your Firebase project ID |
-| `FIREBASE_ADMIN_SDK_JSON` | The entire contents of your Firebase service account JSON file (paste the whole file - GitHub secrets support multi-line values) |
+| `DATABASE_URL` | Your Supabase Postgres connection string (Transaction pooler variant - see [Section 1](#1-one-time-supabase-setup)) |
 | `SECRET_KEY` | Your app's secret key |
 | `SUPER_ADMIN_TELEGRAM_ID` | Your Telegram numeric ID |
 | `ADMIN_TELEGRAM_IDS` | Comma-separated admin Telegram IDs |
 | `ADMIN_PANEL_ACCESS_TOKEN` | A long random value (`openssl rand -hex 32`) for admin-panel-outside-Telegram access, or leave empty to disable that fallback |
 
 None of these are ever written to the repo or printed to logs - the
-workflow only references them as `${{ secrets.NAME }}`.
+workflow only references them as `${{ secrets.NAME }}`, and
+`DATABASE_URL` specifically is passed via `--secure-environment-variables`
+(Azure's mechanism for env vars that shouldn't be visible via
+`az container show`/logs), since it embeds your database password.
 
 Non-secret config (resource group name, ACR login server, container
 names, region, your domain, game/deposit/withdrawal tuning values) is

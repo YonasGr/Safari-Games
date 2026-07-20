@@ -48,7 +48,7 @@ jobs:
       - name: Run test suite
         env:
           TELEGRAM_BOT_TOKEN: test
-          FIREBASE_PROJECT_ID: test
+          DATABASE_URL: postgresql://test:test@localhost:5432/test
           SECRET_KEY: test
         run: pytest
 
@@ -97,11 +97,6 @@ jobs:
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
 
-      - name: Write Firebase service account file
-        run: printf '%s' "$FIREBASE_ADMIN_SDK_JSON" > firebase.json
-        env:
-          FIREBASE_ADMIN_SDK_JSON: ${{ secrets.FIREBASE_ADMIN_SDK_JSON }}
-
       - name: Deploy API container (bingo-web-api)
         run: |
           IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
@@ -125,15 +120,11 @@ jobs:
             --ip-address public \
             --ports 8000 \
             --dns-name-label "${{ env.API_DNS_LABEL }}" \
-            --secrets-mount-path /app/secrets \
-            --secrets firebase.json="$(cat firebase.json)" \
             --environment-variables \
               PORT="8000" \
               HOST="0.0.0.0" \
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
               TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
-              FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-              FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
               APP_ENV="production" \
               DEBUG="False" \
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
@@ -153,7 +144,9 @@ jobs:
               MIN_DEPOSIT_AMOUNT="50" \
               MAX_DEPOSIT_AMOUNT="70000" \
               MIN_WITHDRAWAL_AMOUNT="200" \
-              MAX_WITHDRAWAL_AMOUNT="10000"
+              MAX_WITHDRAWAL_AMOUNT="10000" \
+            --secure-environment-variables \
+              DATABASE_URL="${{ secrets.DATABASE_URL }}"
 
       - name: Deploy bot container (bingo-bot)
         run: |
@@ -175,8 +168,6 @@ jobs:
             --registry-login-server "${{ env.ACR_LOGIN_SERVER }}" \
             --registry-username "${{ secrets.ACR_USERNAME }}" \
             --registry-password "${{ secrets.ACR_PASSWORD }}" \
-            --secrets-mount-path /app/secrets \
-            --secrets firebase.json="$(cat firebase.json)" \
             --command-line "python main.py bot" \
             --environment-variables \
               HOST="0.0.0.0" \
@@ -184,8 +175,6 @@ jobs:
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
               TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               TELEGRAM_GAME_SHORT_NAME="bingo" \
-              FIREBASE_PROJECT_ID="${{ secrets.FIREBASE_PROJECT_ID }}" \
-              FIREBASE_CREDENTIALS_FILE="/app/secrets/firebase.json" \
               APP_ENV="production" \
               DEBUG="False" \
               SECRET_KEY="${{ secrets.SECRET_KEY }}" \
@@ -205,11 +194,9 @@ jobs:
               MIN_DEPOSIT_AMOUNT="50" \
               MAX_DEPOSIT_AMOUNT="70000" \
               MIN_WITHDRAWAL_AMOUNT="200" \
-              MAX_WITHDRAWAL_AMOUNT="10000"
-
-      - name: Clean up local secret file
-        if: always()
-        run: rm -f firebase.json
+              MAX_WITHDRAWAL_AMOUNT="10000" \
+            --secure-environment-variables \
+              DATABASE_URL="${{ secrets.DATABASE_URL }}"
 
       - name: Show container state (diagnostics)
         if: always()

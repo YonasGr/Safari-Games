@@ -2,20 +2,22 @@
 
 A real-time multiplayer Bingo game built as a **Telegram Mini App**, with
 75-ball and 90-ball variants, server-verified claims, and an auditable
-random number generator. All game state lives in **Cloud Firestore** -
-there's no database server to install, so setup is: get a Firebase
-project, get a Telegram bot token, set a few environment variables, run.
+random number generator. All game state lives in **Postgres, via
+Supabase** - setup is: create a free Supabase project, run one schema
+file, get a Telegram bot token, set a few environment variables, run.
 
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-green.svg)
-![Firestore](https://img.shields.io/badge/database-Cloud%20Firestore-orange.svg)
+![Postgres](https://img.shields.io/badge/database-Postgres%20(Supabase)-336791.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 **New to this repo?** Start here, then:
 - [ETHIO_BINGO_GUIDE.md](ETHIO_BINGO_GUIDE.md) - how to play/host a game
   once the bot is running
-- [DEPLOYMENT.md](DEPLOYMENT.md) - Firebase setup + deploying to
-  Render/Railway/Fly.io/Cloud Run
+- [MIGRATING_TO_SUPABASE.md](MIGRATING_TO_SUPABASE.md) - the full database
+  setup walkthrough (schema, connection string, everything)
+- [DEPLOYMENT.md](DEPLOYMENT.md) - deploying to
+  Render/Railway/Fly.io/Cloud Run/Azure
 - [API_REFERENCE.md](API_REFERENCE.md) - REST + WebSocket API reference
 - [CONTRIBUTING.md](CONTRIBUTING.md) - contribution guidelines
 
@@ -26,7 +28,7 @@ project, get a Telegram bot token, set a few environment variables, run.
 - [Prerequisites](#prerequisites)
 - [Setup](#setup)
   - [1. Get a Telegram bot token](#1-get-a-telegram-bot-token)
-  - [2. Create a Firebase project + Firestore](#2-create-a-firebase-project--firestore)
+  - [2. Create a Supabase project + run the schema](#2-create-a-supabase-project--run-the-schema)
   - [3. Configure environment variables](#3-configure-environment-variables)
   - [4. Install and run](#4-install-and-run)
 - [Running with Docker](#running-with-docker)
@@ -48,10 +50,10 @@ project, get a Telegram bot token, set a few environment variables, run.
 - **Room lifecycle** (`src/services/room_service.py`) ties the game logic
   to persistence: create a room, join it, start it, draw numbers, verify
   claims.
-- **Persistence** (`src/repositories`) is Cloud Firestore, accessed only
-  through this layer - nothing else in the codebase imports Firestore
-  directly, so the game logic and room lifecycle can be tested without any
-  cloud credentials (see [Testing](#testing)).
+- **Persistence** (`src/repositories`) is Postgres, via Supabase,
+  accessed only through this layer - nothing else in the codebase talks
+  to the database directly, so the game logic and room lifecycle can be
+  tested without any live database (see [Testing](#testing)).
 
 ```
 Telegram chat  ──►  Bot commands  ──┐
@@ -61,7 +63,7 @@ Telegram Mini App (browser) ────────┘            │
                                           RoomService (game rules)
                                                    │
                                                    ▼
-                                   Repositories  ──►  Cloud Firestore
+                                   Repositories  ──►  Postgres (Supabase)
 ```
 
 ## Project layout
@@ -72,23 +74,26 @@ src/
 ├── bot/telegram_bot.py    Telegram bot commands and Mini App launch links
 ├── core/
 │   ├── config.py          Environment-variable settings
-│   └── firebase.py        Firestore client bootstrap (credentials handling)
+│   └── db.py              Postgres connection pool bootstrap (asyncpg)
 ├── models/schemas.py      Pydantic data models (Player, GameRoom, Card, ...)
-├── repositories/          Firestore read/write layer, one class per collection
+├── repositories/          Postgres read/write layer, one class per table
 ├── services/
 │   ├── game_service.py    Card generation, RNG draw engine, pattern rules
 │   └── room_service.py    Room lifecycle: create/join/start/draw/claim
 ├── static/                Mini App frontend (CSS/JS)
 ├── templates/index.html   Mini App HTML shell
 └── tests/                 Unit tests
+supabase/
+└── schema.sql             Full Postgres schema - run once against a new
+                            Supabase project (see MIGRATING_TO_SUPABASE.md)
 ```
 
 ## Prerequisites
 
 - Python 3.11+
 - A [Telegram bot token](https://t.me/botfather)
-- A [Firebase](https://console.firebase.google.com/) project with
-  Firestore enabled (free tier is enough to develop and test)
+- A [Supabase](https://supabase.com/) project (free tier is enough to
+  develop and test)
 - (Optional) Docker, if you'd rather not manage a local virtualenv
 
 ## Setup
@@ -100,18 +105,20 @@ the prompts. Save the token it gives you, and note the bot's `@username`
 too (shown right under its name in BotFather, and in the URL of its
 chat, `t.me/<username>`) - you'll need both.
 
-### 2. Create a Firebase project + Firestore
+### 2. Create a Supabase project + run the schema
 
-1. In the [Firebase console](https://console.firebase.google.com/), click
-   **Add project** (an existing Google Cloud project works too).
-2. Open **Build -> Firestore Database -> Create database** (production
-   mode, any region).
-3. Open **Project settings -> Service accounts -> Generate new private
-   key**. This downloads a JSON key file - keep it out of version control.
-4. Note your **Project ID** from **Project settings -> General**.
+1. Create a free project at [supabase.com](https://supabase.com/).
+2. Open **SQL Editor -> New query**, paste the entire contents of
+   [`supabase/schema.sql`](supabase/schema.sql), and click **Run**. This
+   creates every table this app needs - safe to re-run, it won't
+   duplicate anything.
+3. Open **Project Settings -> Database -> Connection string -> URI**,
+   and copy the **Transaction pooler** version (host contains
+   `pooler.supabase.com`, port `6543`) - that's your `DATABASE_URL`.
 
-Full details, including hosting-platform-specific credential handling,
-are in [DEPLOYMENT.md](DEPLOYMENT.md#1-one-time-firebase-setup).
+Full details, including why the pooler variant specifically and how to
+verify your setup actually works before deploying, are in
+[MIGRATING_TO_SUPABASE.md](MIGRATING_TO_SUPABASE.md).
 
 ### 3. Configure environment variables
 
@@ -126,18 +133,10 @@ TELEGRAM_BOT_TOKEN=123456789:AAExampleTokenValue
 TELEGRAM_BOT_USERNAME=your_bot_username_without_the_at_sign
 PUBLIC_BASE_URL=http://localhost:8000        # or your ngrok/deployed URL
 
-FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_CREDENTIALS_FILE=./firebase-service-account.json
+DATABASE_URL=postgresql://postgres.xxxx:PASSWORD@aws-0-region.pooler.supabase.com:6543/postgres
 
 SECRET_KEY=any-random-string-for-local-dev
 ```
-
-Place the downloaded service-account JSON at
-`./firebase-service-account.json` (already covered by `.gitignore`).
-
-> On a hosting platform where uploading a file is inconvenient, set
-> `FIREBASE_CREDENTIALS_BASE64` instead (see `.env.example` for how to
-> generate it) and leave `FIREBASE_CREDENTIALS_FILE` unset.
 
 ### 4. Install and run
 
@@ -177,8 +176,10 @@ docker compose up --build
 ```
 
 This starts two containers - the API and the bot - both talking to your
-real Cloud Firestore project (there are no local database containers to
-manage). See `docker-compose.yml` for details.
+real Supabase Postgres project (there are no local database containers to
+manage, though `docker-compose.yml` also has a commented-out local
+Postgres service if you'd rather develop fully offline). See
+`docker-compose.yml` for details.
 
 ## Testing
 
@@ -191,33 +192,39 @@ pytest --cov=src     # with coverage
   generation, RNG, pattern verification) - no I/O, no credentials needed.
 - `src/tests/test_room_service.py` tests the full room lifecycle (create
   → join → start → draw → claim) against **in-memory fake repositories**,
-  so it also runs with no Firestore project or credentials required.
+  so it also runs with no database or credentials required.
 
-If you want integration tests against real Firestore behavior, install
-the [Firestore emulator](https://firebase.google.com/docs/emulator-suite)
-(`firebase emulators:start --only firestore`) and point
-`FIRESTORE_EMULATOR_HOST=localhost:8080` at it before running your tests -
-the `google-cloud-firestore` client picks that variable up automatically.
+If you want integration tests against real Postgres behavior, spin up a
+local Postgres (or point at a scratch Supabase project), run
+`supabase/schema.sql` against it, then use the scripts in `scripts/`:
+
+```bash
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/bingo_test" \
+    python scripts/verify_supabase_repositories.py   # every repository, real SQL
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/bingo_test" \
+    python scripts/verify_supabase_e2e.py             # a full game round end-to-end
+```
 
 ## Deploying
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the full guide, covering:
-- One-time Firebase/Firestore setup
-- Render, Railway, Fly.io, and Google Cloud Run walkthroughs
+- One-time Supabase setup
+- Render, Railway, Fly.io, Google Cloud Run, and Azure walkthroughs
 - Long-polling vs. webhook bot deployment
 - Scaling notes and cost expectations
 
 ## Troubleshooting
 
-- **`DefaultCredentialsError` on startup** - `FIREBASE_PROJECT_ID` or your
-  credentials variable (`FIREBASE_CREDENTIALS_FILE` /
-  `FIREBASE_CREDENTIALS_BASE64`) is missing or wrong. The app fails fast
-  on startup so this is easy to spot in the logs.
+- **`RuntimeError: DATABASE_URL is not set`** or a connection error on
+  startup - `DATABASE_URL` is missing, wrong, or your Supabase project's
+  connection pooler isn't reachable. The app fails fast on startup so
+  this is easy to spot in the logs. See
+  [MIGRATING_TO_SUPABASE.md](MIGRATING_TO_SUPABASE.md#troubleshooting).
 - **Mini App button does nothing** - `PUBLIC_BASE_URL` must be a real,
   reachable HTTPS URL (Telegram Mini Apps refuse plain `http://`, except
   when testing via `t.me` deep links in some clients - use ngrok locally).
 - **`/join` says room not found** - the API and bot must point at the
-  *same* `FIREBASE_PROJECT_ID`.
+  *same* `DATABASE_URL`.
 - More gameplay/hosting troubleshooting: see
   [ETHIO_BINGO_GUIDE.md](ETHIO_BINGO_GUIDE.md#-troubleshooting).
 

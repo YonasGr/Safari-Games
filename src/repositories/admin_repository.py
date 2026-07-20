@@ -1,4 +1,4 @@
-"""Firestore repository for admin users."""
+"""Postgres repository for admin users."""
 from typing import List, Optional
 
 from src.models.schemas import AdminUser
@@ -6,22 +6,35 @@ from src.repositories.base import BaseRepository
 
 
 class AdminRepository(BaseRepository):
-    collection_name = "admins"
+    table_name = "admins"
 
     async def get_by_telegram_id(self, telegram_id: str) -> Optional[AdminUser]:
-        doc = await self.collection.document(str(telegram_id)).get()
-        if not doc.exists:
-            return None
-        return AdminUser(**doc.to_dict())
+        row = await self._fetchrow(
+            "SELECT * FROM admins WHERE telegram_id = $1", str(telegram_id)
+        )
+        return AdminUser(**row) if row else None
 
     async def create(self, admin: AdminUser) -> AdminUser:
-        # Keyed by telegram_id directly so add/remove/lookup are O(1) and
-        # a telegram_id can never accidentally be added twice.
-        await self.collection.document(admin.telegram_id).set(admin.model_dump())
+        # Upsert on telegram_id (not id) - a given telegram_id can never
+        # end up with two admin rows, and re-adding an existing admin just
+        # refreshes their record instead of erroring.
+        data = admin.model_dump()
+        await self._execute(
+            """
+            INSERT INTO admins (id, telegram_id, is_super_admin, added_by, created_at)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (telegram_id) DO UPDATE SET
+                is_super_admin = EXCLUDED.is_super_admin,
+                added_by = EXCLUDED.added_by
+            """,
+            data["id"], data["telegram_id"], data["is_super_admin"],
+            data["added_by"], data["created_at"],
+        )
         return admin
 
     async def delete(self, telegram_id: str) -> None:
-        await self.collection.document(str(telegram_id)).delete()
+        await self._execute("DELETE FROM admins WHERE telegram_id = $1", str(telegram_id))
 
     async def list_all(self) -> List[AdminUser]:
-        return [AdminUser(**d.to_dict()) async for d in self.collection.stream()]
+        rows = await self._fetch("SELECT * FROM admins ORDER BY created_at ASC")
+        return [AdminUser(**r) for r in rows]

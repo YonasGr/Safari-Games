@@ -5,7 +5,7 @@ A real-time multiplayer Bingo game delivered as a Telegram Mini App, with
 
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-green.svg)
-![Firestore](https://img.shields.io/badge/database-Cloud%20Firestore-orange.svg)
+![Postgres](https://img.shields.io/badge/database-Postgres%20(Supabase)-336791.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 > Looking for developer setup, architecture, or the API? See
@@ -107,8 +107,8 @@ Server-wide defaults (`MAX_PLAYERS_PER_ROOM`, `DEFAULT_DRAW_INTERVAL`,
 - The draw order is a seeded Fisher-Yates shuffle; the seed and full draw
   sequence are stored per room and hashed once the game finishes, so
   anyone can verify no numbers were reordered after the fact.
-- Claims are validated entirely server-side against Firestore's record of
-  `called_numbers` - a client can never "invent" a win.
+- Claims are validated entirely server-side against the database's record
+  of `called_numbers` - a client can never "invent" a win.
 
 ## 🆘 Troubleshooting
 
@@ -118,8 +118,8 @@ Server-wide defaults (`MAX_PLAYERS_PER_ROOM`, `DEFAULT_DRAW_INTERVAL`,
   `PUBLIC_BASE_URL` matches your real deployed URL exactly (including
   `https://`, no trailing slash).
 - **Room not found after creating it** - make sure the API and bot point at
-  the *same* Firebase project (`FIREBASE_PROJECT_ID`); a mismatch is the
-  most common cause of "it worked a second ago" bugs.
+  the *same* database (`DATABASE_URL`); a mismatch is the most common
+  cause of "it worked a second ago" bugs.
 - **Numbers not updating live** - the browser's WebSocket connection may
   have dropped; refreshing the Mini App reconnects it.
 

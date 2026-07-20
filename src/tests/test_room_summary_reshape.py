@@ -1,8 +1,10 @@
 """
-Tests for `_reshape_winners` / `_room_summary` in src.api.main - the API
-layer's job of turning a winner's flattened, Firestore-safe grid (see
-RoomService.claim_win) back into the normal 5x5 shape every client
-expects. Pure function, no Firestore access needed.
+Tests for `_reshape_winners` / `_room_summary` in src.api.main -
+backward-compat handling for any room rows created before the Supabase
+migration, back when a winner's grid had to be stored flattened (Firestore
+disallows an array directly containing another array). New rows store the
+grid as a normal nested 5x5 array directly, so this only matters for old
+data. Pure function, no database access needed.
 """
 from src.api.main import _reshape_winners
 
