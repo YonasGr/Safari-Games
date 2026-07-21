@@ -65,6 +65,24 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 .muted  { color: var(--ink-muted); }
 .muted.small { font-size: 0.75rem; }
 
+.required-mark {
+  color: var(--danger-red);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.warning-text {
+  color: var(--danger-red);
+  background: oklch(55% 0.22 30 / 0.08);
+  border: 1px solid oklch(55% 0.22 30 / 0.25);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  margin: 0.5rem 0;
+  line-height: 1.4;
+}
+.warning-text.small { font-size: 0.75rem; }
+
 /* =========================================================================
    App Shell
    ========================================================================= */

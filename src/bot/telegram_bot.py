@@ -426,7 +426,10 @@ class EthioBingoBot:
                 context.user_data["topup_state"] = "awaiting_screenshot"
                 await update.message.reply_text(
                     f"📸 Got it - {amount} ETB.\n\n"
-                    "Now send a *screenshot* of your payment confirmation.",
+                    "Now send a *screenshot* of your payment confirmation.\n\n"
+                    "⚠️ A real, unedited screenshot is required. Sending a fake "
+                    "screenshot or a fake amount - especially more than once - "
+                    "can get your account permanently suspended from the bot.",
                     parse_mode="Markdown",
                 )
             else:
@@ -451,7 +454,10 @@ class EthioBingoBot:
             await self.players.set_payment_name(player.id, text)
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                "📸 Thanks! Now send a *screenshot* of your payment confirmation.",
+                "📸 Thanks! Now send a *screenshot* of your payment confirmation.\n\n"
+                "⚠️ A real, unedited screenshot is required. Sending a fake "
+                "screenshot or a fake amount - especially more than once - "
+                "can get your account permanently suspended from the bot.",
                 parse_mode="Markdown",
             )
             return
@@ -559,6 +565,12 @@ class EthioBingoBot:
         if not player or player.registration_state != "complete":
             await message.reply_text("Please /start first to register.")
             return
+        if player.is_banned:
+            await message.reply_text(
+                "🚫 Your account has been suspended and can't make deposits. "
+                "Contact support if you believe this is a mistake."
+            )
+            return
 
         methods = await self.admin_service.list_payment_methods(active_only=True)
         methods = [m for m in methods if m.supports_deposit]
@@ -589,6 +601,12 @@ class EthioBingoBot:
         player = await self.players.get_by_telegram_id(str(user.id))
         if not player or player.registration_state != "complete":
             await message.reply_text("Please /start first to register.")
+            return
+        if player.is_banned:
+            await message.reply_text(
+                "🚫 Your account has been suspended and can't make withdrawals. "
+                "Contact support if you believe this is a mistake."
+            )
             return
 
         wallet = await self.wallets.get_or_create_wallet(player.id)
@@ -875,6 +893,12 @@ class EthioBingoBot:
         player = await self.players.get_by_telegram_id(str(user.id))
         if not player or player.registration_state != "complete":
             await message.reply_text("Please /start first to register.")
+            return
+        if player.is_banned:
+            await message.reply_text(
+                "🚫 Your account has been suspended and can't join games. "
+                "Contact support if you believe this is a mistake."
+            )
             return
 
         wallet = await self.wallets.get_or_create_wallet(player.id)

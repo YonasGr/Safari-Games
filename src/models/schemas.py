@@ -50,6 +50,13 @@ class Player(BaseModel):
     # ReferralService). The full "who invited who" audit trail, including
     # any over-cap/unpaid referrals, lives in the Referral collection.
     referral_count: int = 0
+    # Set by a super admin (e.g. via the admin panel) after repeated fraud -
+    # most commonly fake/doctored deposit screenshots or claimed amounts
+    # that don't match what was actually sent. A banned player is blocked
+    # from the bot and the Mini App entirely (see require_admin/_require_
+    # player_identity) until unbanned.
+    is_banned: bool = False
+    ban_reason: Optional[str] = None
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 

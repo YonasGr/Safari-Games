@@ -498,6 +498,98 @@ body {
   border: 1px solid oklch(55% 0.22 30 / 0.2);
 }
 
+/* Per-round state pill used in the Games list and the live-game banner */
+.state-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.state-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.state-pill.running {
+  background: var(--success-green-light);
+  color: var(--success-green);
+  border: 1px solid oklch(60% 0.18 160 / 0.25);
+}
+.state-pill.running::before { animation: pulse-dot 1.4s infinite; }
+.state-pill.waiting {
+  background: var(--trust-blue-light);
+  color: var(--trust-blue);
+  border: 1px solid oklch(55% 0.18 265 / 0.25);
+}
+.state-pill.ended {
+  background: oklch(90% 0.005 260);
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+}
+.state-pill.cancelled,
+.state-pill.terminated {
+  background: var(--danger-red-light);
+  color: var(--danger-red);
+  border: 1px solid oklch(55% 0.22 30 / 0.2);
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.7); }
+}
+
+/* Live game banner - dashboard-only, super-admin gets a Terminate control */
+.live-game-banner {
+  background: linear-gradient(135deg, var(--surface) 0%, oklch(97% 0.02 160) 100%);
+  border: 1px solid oklch(60% 0.18 160 / 0.3);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-sm);
+}
+.live-game-banner .lg-info { flex: 1; min-width: 220px; }
+.live-game-banner .lg-title {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 0.3rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.live-game-banner .lg-meta { font-size: 0.8rem; color: var(--ink-muted); line-height: 1.5; }
+.live-game-banner.idle { border-color: var(--border); background: var(--surface); }
+
+.btn-terminate {
+  background: var(--danger-red);
+  color: #fff;
+  border: none;
+  padding: 0.65rem 1.25rem;
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+  font-size: 0.8rem;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter 0.15s, transform 0.1s;
+  box-shadow: 0 2px 10px oklch(55% 0.22 30 / 0.3);
+  white-space: nowrap;
+}
+.btn-terminate:hover  { filter: brightness(1.1); }
+.btn-terminate:active { transform: scale(0.96); }
+.btn-terminate:disabled { opacity: 0.6; cursor: not-allowed; }
+
 /* =========================================================================
    Buttons
    ========================================================================= */

@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS players (
     auto_bingo_enabled  BOOLEAN NOT NULL DEFAULT FALSE,
     referred_by         TEXT,
     referral_count      INTEGER NOT NULL DEFAULT 0,
+    is_banned           BOOLEAN NOT NULL DEFAULT FALSE,
+    ban_reason          TEXT,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -258,6 +260,13 @@ CREATE TABLE IF NOT EXISTS link_codes (
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at        TIMESTAMPTZ
 );
+
+-- ----------------------------------------------------------------------------
+-- Backfill for deployments that ran an earlier version of this schema
+-- before player banning existed (safe to re-run; no-ops once applied).
+-- ----------------------------------------------------------------------------
+ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned  BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE players ADD COLUMN IF NOT EXISTS ban_reason TEXT;
 
 -- ============================================================================
 -- Done. No seed data here on purpose - SettingsRepository.get_or_create(),

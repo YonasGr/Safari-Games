@@ -189,6 +189,19 @@ async def _require_player_identity(
         )
 
 
+async def _reject_if_banned(player_id: str) -> None:
+    """Blocks a banned player from money-moving and game-join actions.
+    Set via the admin panel (see /api/admin/users/{id}/ban) - most
+    commonly after repeated fake deposit screenshots or claimed amounts
+    that don't match what was actually sent."""
+    player = await PlayerRepository().get_by_id(player_id)
+    if player and player.is_banned:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account has been suspended. Contact support if you believe this is a mistake.",
+        )
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if os.environ.get("MOCK_DB") != "1":
@@ -505,6 +518,7 @@ async def select_cartela(
     if not player_id or cartela_number is None:
         raise HTTPException(status_code=400, detail="player_id and cartela_number are required")
     await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
 
     try:
         cartela_number = int(cartela_number)
@@ -598,6 +612,7 @@ async def claim_bingo(
     if not player_id or not card_id:
         raise HTTPException(status_code=400, detail="player_id and card_id are required")
     await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
 
     try:
         outcome = await get_room_service().claim_win(room_id, player_id, card_id)
@@ -802,27 +817,34 @@ async def request_deposit(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {amount, payment_method, screenshot_base64?}. Player says they
+    """Body: {amount, payment_method, screenshot_base64}. Player says they
     already sent the money; an admin approves it after checking their own
-    account. `screenshot_base64` is an optional data URL
-    (e.g. "data:image/jpeg;base64,...") of the payment confirmation."""
+    account. `screenshot_base64` (a data URL, e.g.
+    "data:image/jpeg;base64,...") of the payment confirmation is
+    MANDATORY - deposits can't be reviewed at all without proof of
+    payment, so every request must include one."""
     await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
     amount = payload.get("amount")
     payment_method = payload.get("payment_method")
     screenshot_base64 = payload.get("screenshot_base64")
     if amount is None or not payment_method:
         raise HTTPException(status_code=400, detail="amount and payment_method are required")
+    if not screenshot_base64:
+        raise HTTPException(
+            status_code=400,
+            detail="A transaction screenshot is required to submit a deposit. "
+                   "Please attach a screenshot of your payment confirmation.",
+        )
     try:
         amount = int(amount)
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="amount must be a number")
 
-    screenshot_url = None
-    if screenshot_base64:
-        try:
-            screenshot_url = _save_screenshot(screenshot_base64)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+    try:
+        screenshot_url = _save_screenshot(screenshot_base64)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
     try:
         txn = await get_wallet_service().request_deposit(
@@ -874,6 +896,7 @@ async def request_withdrawal(
     """Body: {amount, payment_method, legal_name}. Uses the withdrawal
     address already saved for that method."""
     await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
     amount = payload.get("amount")
     payment_method = payload.get("payment_method")
     legal_name = payload.get("legal_name")
@@ -1209,9 +1232,46 @@ async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_adm
             "won_balance": wallet.won_balance,
             "bonus_balance": wallet.bonus_balance,
             "lifetime_deposited": wallet.lifetime_deposited,
+            "is_banned": p.is_banned,
+            "ban_reason": p.ban_reason,
             "created_at": p.created_at.isoformat(),
         })
     return {"users": out, "total_shown": len(out)}
+
+
+@app.post("/api/admin/users/{player_id}/ban")
+async def admin_ban_user(
+    player_id: str,
+    payload: dict = Body(default={}),
+    requester: str = Depends(require_super_admin_dep),
+):
+    """Super-admin-only: suspend a player's account - the enforcement side
+    of the "fake screenshots can get you terminated" warning shown at
+    deposit time. Blocks deposits, withdrawals, and joining a game; does
+    NOT touch their existing wallet balance."""
+    reason = (payload or {}).get("reason") or "Suspended by admin"
+    player_repo = PlayerRepository()
+    player = await player_repo.get_by_id(player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+    await player_repo.set_banned(player_id, True, reason)
+    logger.warning("Admin %s banned player %s: %s", requester, player_id, reason)
+    return {"success": True, "player_id": player_id, "is_banned": True, "ban_reason": reason}
+
+
+@app.post("/api/admin/users/{player_id}/unban")
+async def admin_unban_user(
+    player_id: str,
+    requester: str = Depends(require_super_admin_dep),
+):
+    """Super-admin-only: lift a suspension."""
+    player_repo = PlayerRepository()
+    player = await player_repo.get_by_id(player_id)
+    if not player:
+        raise HTTPException(status_code=404, detail="Player not found")
+    await player_repo.set_banned(player_id, False)
+    logger.warning("Admin %s unbanned player %s", requester, player_id)
+    return {"success": True, "player_id": player_id, "is_banned": False}
 
 
 @app.get("/api/admin/referrals")
@@ -1249,9 +1309,58 @@ async def admin_list_games(limit: int = 50, admin_id: str = Depends(require_admi
             "players_count": len(room.taken_cartelas),
             "called_numbers_count": len(room.called_numbers),
             "winners": winners_detail,
+            "end_reason": getattr(room, "end_reason", None),
+            "terminated": bool(getattr(room, "end_reason", None)) and "admin_terminated" in str(getattr(room, "end_reason", "")),
             "created_at": room.created_at.isoformat(),
         })
     return {"games": out, "total_shown": len(out)}
+
+
+@app.post("/api/admin/games/{room_id}/terminate")
+async def admin_terminate_game(
+    room_id: str,
+    payload: dict = Body(default={}),
+    requester: str = Depends(require_super_admin_dep),
+):
+    """Super-admin-only: forcibly end a currently running round.
+
+    This is the transparent alternative to deleting the game room from the
+    database - the room row is kept, marked `state="ended"` with an
+    `end_reason` documenting who terminated it and why, every charged
+    stake is refunded (nobody should ever lose money because an admin had
+    to step in), and every connected client is notified immediately over
+    the websocket so play visibly stops rather than silently vanishing.
+    """
+    reason = (payload or {}).get("reason") or "Terminated by admin"
+    full_reason = f"admin_terminated: {reason} (by {requester})"
+
+    try:
+        room = await get_room_service().get_room(room_id)
+    except RoomNotFoundError:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    if room.state != "running":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Only a running game can be terminated (current state: {room.state})",
+        )
+
+    ended_room = await get_room_service().end_round_without_winner(room_id, full_reason)
+
+    await manager.broadcast(room_id, {
+        "type": "round_terminated",
+        "message": "This round was terminated by an admin. Stakes have been refunded.",
+        "reason": reason,
+    })
+
+    logger.warning("Admin %s terminated running game %s: %s", requester, room_id, reason)
+
+    return {
+        "success": True,
+        "room_id": ended_room.id,
+        "state": ended_room.state,
+        "end_reason": ended_room.end_reason,
+    }
 
 
 @app.get("/api/admin/report")
@@ -1263,6 +1372,7 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
     finished_games = [r for r in recent_games if r.state == "ended"]
     total_paid_out = sum(w.get("payout", 0) for r in finished_games for w in r.winners)
     return {
+        "room_id": room.id,
         "room_state": room.state,
         "players_in_round": len(room.taken_cartelas),
         "prize_pool": room.prize_pool,

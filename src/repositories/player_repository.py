@@ -105,3 +105,11 @@ class PlayerRepository(BaseRepository):
 
     async def set_auto_bingo(self, player_id: str, enabled: bool) -> None:
         await self.update(player_id, {"auto_bingo_enabled": enabled})
+
+    async def set_banned(self, player_id: str, banned: bool, reason: Optional[str] = None) -> None:
+        """Ban/unban a player - e.g. for repeated fake deposit screenshots
+        or claimed amounts that don't match what was actually sent. A
+        banned player is blocked from both the bot and the Mini App (see
+        `require_admin_dep`'s sibling check in the API and the bot's
+        per-message ban check)."""
+        await self.update(player_id, {"is_banned": banned, "ban_reason": reason if banned else None})

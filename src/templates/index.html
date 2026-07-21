@@ -126,9 +126,10 @@
       <input id="deposit-amount" type="number" placeholder="e.g. 200" />
       <p class="muted small" id="deposit-limits"></p>
 
-      <label for="deposit-screenshot" class="field-label">Payment screenshot</label>
-      <input id="deposit-screenshot" type="file" accept="image/*" />
+      <label for="deposit-screenshot" class="field-label">Payment screenshot <span class="required-mark">*required</span></label>
+      <input id="deposit-screenshot" type="file" accept="image/*" required />
       <img id="deposit-screenshot-preview" class="screenshot-preview hidden" alt="Screenshot preview" />
+      <p class="warning-text small">⚠️ A screenshot is required for every deposit. Submitting a fake screenshot or a fake amount, especially repeatedly, can get your account permanently banned from the bot.</p>
 
       <button id="deposit-submit-btn" class="primary-btn">I've Sent the Money</button>
       <p class="muted small">An admin will verify your payment and credit your wallet shortly.</p>

@@ -323,6 +323,8 @@ async function loadWithdrawals() {
 async function loadOverviewStats() {
   try {
     const s = await api("/api/admin/report");
+    renderLiveGameBanner(s);
+
     const box = document.getElementById("overview-stats");
     const stats = [
       ["Room State", s.room_state.toUpperCase()],
@@ -354,6 +356,64 @@ async function loadOverviewStats() {
   }
 }
 
+// Dashboard banner showing the single live global room. Every admin sees
+// its state at a glance; only a super admin gets the Terminate control -
+// this is the transparent replacement for deleting the room row by hand.
+function renderLiveGameBanner(report) {
+  const el = document.getElementById("live-game-banner");
+  if (!el) return;
+
+  const isLive = report.room_state === "running";
+  const pill = `<span class="state-pill ${report.room_state}">${report.room_state}</span>`;
+
+  el.innerHTML = "";
+  const banner = document.createElement("div");
+  banner.className = `live-game-banner${isLive ? "" : " idle"}`;
+
+  const info = document.createElement("div");
+  info.className = "lg-info";
+  info.innerHTML = `
+    <div class="lg-title">${pill} Live Session</div>
+    <div class="lg-meta">${report.players_in_round} cartela(s) in play · ${report.called_numbers} number(s) drawn · Pool: ${report.prize_pool} ETB</div>
+  `;
+  banner.appendChild(info);
+
+  if (isLive && state.isSuperAdmin) {
+    const btn = document.createElement("button");
+    btn.className = "btn-terminate";
+    btn.textContent = "⛔ Terminate Round";
+    btn.addEventListener("click", () => terminateGame(report.room_id, btn));
+    banner.appendChild(btn);
+  }
+
+  el.appendChild(banner);
+}
+
+async function terminateGame(roomId, btn) {
+  if (!roomId) return;
+  const reason = prompt(
+    "Reason for terminating this round (shown in the audit log and to players)?\n" +
+    "All charged stakes will be refunded automatically."
+  );
+  if (reason === null) return; // cancelled
+  if (!confirm("This will immediately end the running round and refund every player. Continue?")) return;
+
+  btn.disabled = true;
+  btn.textContent = "Terminating…";
+  try {
+    await api(`/api/admin/games/${roomId}/terminate`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason || "No reason given" }),
+    });
+    toast("Round terminated and stakes refunded.", "success");
+    await Promise.all([loadOverviewStats(), loadGames()]);
+  } catch (e) {
+    toast(e.message || "Failed to terminate round", "error");
+    btn.disabled = false;
+    btn.textContent = "⛔ Terminate Round";
+  }
+}
+
 // --- Games ---
 async function loadGames() {
   try {
@@ -378,10 +438,11 @@ async function loadGames() {
       info.className = "data-info";
       const primary = document.createElement("div");
       primary.className = "primary";
-      primary.textContent = `${g.state.toUpperCase()} · ${g.players_count} cartelas · Pool: ${g.prize_pool} ETB`;
+      primary.innerHTML = `<span class="state-pill ${g.terminated ? "terminated" : g.state}">${g.terminated ? "terminated" : g.state}</span> ${g.players_count} cartelas · Pool: ${g.prize_pool} ETB`;
       const secondary = document.createElement("div");
       secondary.className = "secondary";
-      secondary.textContent = `${g.called_numbers_count} numbers drawn · ${new Date(g.created_at).toLocaleString()}`;
+      const endNote = g.terminated ? ` · ${g.end_reason}` : "";
+      secondary.textContent = `${g.called_numbers_count} numbers drawn · ${new Date(g.created_at).toLocaleString()}${endNote}`;
       info.append(primary, secondary);
 
       if (g.winners.length) {
@@ -445,7 +506,8 @@ function renderUsers(users) {
     info.className = "data-info";
     const primary = document.createElement("div");
     primary.className = "primary";
-    primary.textContent = `${u.display_name} (${u.telegram_id})`;
+    const banPill = u.is_banned ? `<span class="state-pill terminated">Suspended</span> ` : "";
+    primary.innerHTML = `${banPill}${escapeHtml(u.display_name)} (${escapeHtml(u.telegram_id)})`;
     const secondary = document.createElement("div");
     secondary.className = "secondary";
     secondary.textContent = `${u.phone_number || "No phone"} · ${u.registration_state}`;
@@ -454,10 +516,66 @@ function renderUsers(users) {
     stats.style.marginTop = "4px";
     stats.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Lifetime: ${u.lifetime_deposited} ETB`;
     info.append(primary, secondary, stats);
+    if (u.is_banned && u.ban_reason) {
+      const reasonRow = document.createElement("div");
+      reasonRow.className = "secondary";
+      reasonRow.style.marginTop = "4px";
+      reasonRow.style.color = "var(--danger-red)";
+      reasonRow.textContent = `Reason: ${u.ban_reason}`;
+      info.appendChild(reasonRow);
+    }
     card.appendChild(info);
+
+    if (state.isSuperAdmin) {
+      const actions = document.createElement("div");
+      actions.className = "data-actions";
+      const btn = document.createElement("button");
+      if (u.is_banned) {
+        btn.className = "btn-approve";
+        btn.textContent = "Unban";
+        btn.addEventListener("click", () => setUserBan(u.id, false, null, btn));
+      } else {
+        btn.className = "btn-reject";
+        btn.textContent = "🚫 Ban";
+        btn.addEventListener("click", () => {
+          const reason = prompt("Reason for suspending this user? (e.g. \"fake deposit screenshot\")");
+          if (reason === null) return;
+          setUserBan(u.id, true, reason || "Suspended by admin", btn);
+        });
+      }
+      actions.appendChild(btn);
+      card.appendChild(actions);
+    }
+
     frag.appendChild(card);
   });
   list.appendChild(frag);
+}
+
+async function setUserBan(playerId, banned, reason, btn) {
+  btn.disabled = true;
+  try {
+    if (banned) {
+      await api(`/api/admin/users/${playerId}/ban`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      toast("User suspended.", "success");
+    } else {
+      await api(`/api/admin/users/${playerId}/unban`, { method: "POST" });
+      toast("User unbanned.", "success");
+    }
+    await loadUsers();
+  } catch (e) {
+    toast(e.message || "Failed to update user", "error");
+    btn.disabled = false;
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement("div");
+  div.textContent = str == null ? "" : String(str);
+  return div.innerHTML;
 }
 
 // --- Payment methods ---

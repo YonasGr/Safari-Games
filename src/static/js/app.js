@@ -684,6 +684,10 @@ function handleWsMessage(msg) {
       toast(msg.message, "error");
       refreshCurrentRoom();
       break;
+    case "round_terminated":
+      toast(msg.message || "This round was ended by an admin.", "error");
+      refreshCurrentRoom();
+      break;
     case "game_started":
       document.getElementById("countdown-banner").classList.add("hidden");
       refreshCurrentRoom();
@@ -815,6 +819,11 @@ async function goToLobby() {
 }
 
 function maybeAutoMark(number) {
+  // Auto-marking (and the immediate auto-claim it triggers) is an opt-in
+  // convenience - it must NEVER touch a player's cards unless they've
+  // explicitly turned "Auto Bingo" on. Without this guard every player,
+  // toggle or not, silently had their cartelas marked for them.
+  if (!state.autoBingo) return;
   if (!state.myCards.length) return;
   let anyChanged = false;
   state.myCards.forEach((card) => {
@@ -1016,6 +1025,9 @@ async function submitDeposit() {
   const amount = Number(document.getElementById("deposit-amount").value);
   if (!state.selectedDepositMethod) return toast("Choose a payment method first", "error");
   if (!amount) return toast("Enter an amount", "error");
+  if (!state.depositScreenshotDataUrl) {
+    return toast("Please attach a screenshot of your transaction - it's required to submit a deposit.", "error");
+  }
   const btn = document.getElementById("deposit-submit-btn");
   btn.disabled = true;
   try {
@@ -1024,7 +1036,7 @@ async function submitDeposit() {
       body: JSON.stringify({
         amount,
         payment_method: state.selectedDepositMethod,
-        screenshot_base64: state.depositScreenshotDataUrl || undefined,
+        screenshot_base64: state.depositScreenshotDataUrl,
       }),
     });
     toast(res.message, "success");
@@ -1597,7 +1609,13 @@ function wireEvents() {
   wireDepositScreenshotInput();
   document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
     state.autoBingo = e.target.checked;
-    if (state.autoBingo) state.myCards.forEach((card) => maybeAutoClaim(card));
+    if (state.autoBingo && state.room) {
+      // Catch up on every number already called while the toggle was off -
+      // maybeAutoMark is a no-op unless state.autoBingo is true, so nothing
+      // marked itself until this moment.
+      (state.room.called_numbers || []).forEach((n) => maybeAutoMark(n));
+      renderMyCards();
+    }
     try {
       await api(`/api/player/${state.playerId}/auto-bingo`, {
         method: "POST",
