@@ -369,7 +369,12 @@ def _reshape_winners(winners: list) -> list:
     return reshaped
 
 
-def _room_summary(room, players=None) -> dict:
+async def _room_summary(room, players=None) -> dict:
+    # Players should see what a winner actually walks away with, not the
+    # raw total stakes collected - the platform keeps a cut, so the
+    # in-game "Prize pool" figure is the pool after that deduction.
+    payout_ratio = await get_room_service().get_payout_ratio()
+    real_prize = round(room.prize_pool * payout_ratio)
     return {
         "id": room.id,
         "state": room.state,
@@ -380,7 +385,7 @@ def _room_summary(room, players=None) -> dict:
         "end_reason": getattr(room, "end_reason", None),
         "advanced": getattr(room, "advanced", False),
         "stake_amount": room.stake_amount,
-        "prize_pool": room.prize_pool,
+        "prize_pool": real_prize,
         "taken_cartelas": room.taken_cartelas,
         "min_players_to_start": room.min_players_to_start,
         "countdown_seconds": room.countdown_seconds,
@@ -425,7 +430,7 @@ async def get_session():
     screen for a round that just ended."""
     room = await get_room_service().get_or_create_waiting_session()
     players = await _players_in_room(room.id)
-    return _room_summary(room, players)
+    return await _room_summary(room, players)
 
 
 @app.get("/api/session/{room_id}")
@@ -435,7 +440,7 @@ async def get_session_by_id(room_id: str):
     except RoomNotFoundError:
         raise HTTPException(status_code=404, detail="Session not found")
     players = await _players_in_room(room_id)
-    return _room_summary(room, players)
+    return await _room_summary(room, players)
 
 
 @app.get("/api/session/{room_id}/my-card")
@@ -552,7 +557,7 @@ async def select_cartela(
     return {
         "message": "Cartela reserved",
         "card": {"id": card.id, "grid": card.grid, "variant": card.variant, "cartela_number": card.cartela_number},
-        "room": _room_summary(room),
+        "room": await _room_summary(room),
     }
 
 
@@ -590,7 +595,7 @@ async def release_cartela(
         raise HTTPException(status_code=400, detail=str(e))
 
     await manager.broadcast(room_id, {"type": "player_left", "player_id": player_id, "taken_cartelas": room.taken_cartelas})
-    return {"room": _room_summary(room)}
+    return {"room": await _room_summary(room)}
 
 
 @app.post("/api/session/{room_id}/claim")
@@ -689,7 +694,7 @@ async def advance_round(room_id: str):
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
     next_room = await get_room_service().advance_round(room_id)
-    return {"room": _room_summary(next_room)}
+    return {"room": await _room_summary(next_room)}
 
 
 # ---------------------------------------------------------------------------

@@ -723,7 +723,6 @@ async function showResultsScreen(room) {
     const payoutEl = document.getElementById("winner-payout");
     payoutEl.textContent = "No winner this round - your stake has been fully refunded.";
     payoutEl.classList.remove("hidden");
-    document.getElementById("winner-breakdown").classList.add("hidden");
     refreshWallet();
     return;
   }
@@ -779,19 +778,6 @@ async function showResultsScreen(room) {
   const payoutEl = document.getElementById("winner-payout");
   payoutEl.textContent = isMe ? `You won ${winner.payout} ETB!` : `${playerName} won ${winner.payout} ETB`;
   payoutEl.classList.remove("hidden");
-
-  // Full transparency: show exactly how the payout was derived from the
-  // round's prize pool.
-  const breakdownEl = document.getElementById("winner-breakdown");
-  const pool = winner.prize_pool ?? room.prize_pool;
-  if (pool > 0) {
-    document.getElementById("winner-breakdown-pool").textContent = `${pool} ETB`;
-    const pct = Math.round((winner.payout / pool) * 100);
-    document.getElementById("winner-breakdown-ratio").textContent = `${winner.payout} ETB (${pct}%)`;
-    breakdownEl.classList.remove("hidden");
-  } else {
-    breakdownEl.classList.add("hidden");
-  }
 
   if (isMe) refreshWallet();
 }

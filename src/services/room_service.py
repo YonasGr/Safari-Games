@@ -79,6 +79,12 @@ class RoomService:
         s = await self.settings_repo.get_or_create()
         return s.payout_ratio
 
+    async def get_payout_ratio(self) -> float:
+        """Public accessor - fraction of the prize pool actually paid to a
+        winner after the platform's cut. Used by the API layer to show
+        players the real payout instead of the raw total pool."""
+        return await self._payout_ratio()
+
     # ------------------------------------------------------------------
     # Global session lookup / creation
     # ------------------------------------------------------------------

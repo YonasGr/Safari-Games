@@ -458,6 +458,19 @@ async function loadGames() {
         });
       }
       card.appendChild(info);
+
+      if (g.state === "running" && !g.terminated && state.isSuperAdmin) {
+        const actions = document.createElement("div");
+        actions.className = "data-actions";
+        actions.style.marginTop = "0.5rem";
+        const btn = document.createElement("button");
+        btn.className = "btn-terminate";
+        btn.textContent = "⛔ Terminate Round";
+        btn.addEventListener("click", () => terminateGame(g.id, btn));
+        actions.appendChild(btn);
+        card.appendChild(actions);
+      }
+
       frag.appendChild(card);
     });
     list.appendChild(frag);
