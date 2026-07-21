@@ -57,6 +57,10 @@ body {
 .hidden { display: none !important; }
 .muted  { color: var(--ink-muted); font-size: 0.875rem; }
 .error-text { color: var(--danger-red); font-size: 0.825rem; margin-top: 0.5rem; min-height: 1.2em; }
+.field-help { color: var(--ink-muted); font-size: 0.78rem; margin-top: 0.35rem; line-height: 1.4; }
+.broadcast-card { max-width: 760px; }
+.broadcast-buttons { margin: 1.25rem 0; padding-top: 1rem; border-top: 1px solid var(--border); }
+.broadcast-buttons h3 { font-size: 0.95rem; margin-bottom: 0.875rem; }
 
 /* =========================================================================
    Login / Auth Panel

@@ -45,6 +45,7 @@ from src.services import (
     WalletService,
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
+from src.services.broadcast_service import BroadcastService, BroadcastValidationError
 from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
 
 logger = logging.getLogger(__name__)
@@ -1075,6 +1076,26 @@ async def admin_me(
     return {"is_admin": is_admin, "is_super_admin": is_super}
 
 
+@app.post("/api/admin/broadcasts")
+async def admin_broadcast(payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
+    """Send an announcement to every Telegram player.
+
+    Supports a text message, an optional Telegram-compatible image URL, and
+    up to three HTTPS buttons. Delivery is rate-limited and individual chat
+    failures never stop the remaining recipients.
+    """
+    try:
+        result = await BroadcastService().send(
+            payload.get("text", ""),
+            photo=payload.get("photo_url"),
+            buttons=payload.get("buttons"),
+        )
+    except BroadcastValidationError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info("Admin %s broadcast: %s delivered, %s failed", admin_id, result.delivered, result.failed)
+    return {"attempted": result.attempted, "delivered": result.delivered, "failed": result.failed}
+
+
 @app.get("/api/admin/admins")
 async def admin_list_admins(admin_id: str = Depends(require_admin_dep)):
     admins = await get_admin_service().list_admins()
@@ -1435,7 +1456,17 @@ async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
         _active_lobby_timers.discard(room_id)
         return
 
-    wait_seconds = room.countdown_seconds if initial_wait is None else initial_wait
+    # The countdown clock starts when the first reservation is persisted, not
+    # when this background task happens to get CPU time. Using the persisted
+    # deadline keeps the server and every reconnecting client in sync.
+    if initial_wait is None and room.countdown_started_at:
+        started_at = room.countdown_started_at
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
+        wait_seconds = max(room.countdown_seconds - elapsed, 0)
+    else:
+        wait_seconds = max(initial_wait or 0, 0)
     await manager.broadcast(room_id, {"type": "countdown_started", "seconds": wait_seconds})
     await asyncio.sleep(wait_seconds)
 

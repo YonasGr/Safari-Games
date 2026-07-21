@@ -9,6 +9,7 @@ from .room_service import (
     TooManyCartelasError,
 )
 from .wallet_service import WalletService
+from .broadcast_service import BroadcastService, BroadcastValidationError
 
 __all__ = [
     "CardGenerator",
@@ -21,4 +22,6 @@ __all__ = [
     "TooManyCartelasError",
     "InsufficientBalanceError",
     "WalletService",
+    "BroadcastService",
+    "BroadcastValidationError",
 ]

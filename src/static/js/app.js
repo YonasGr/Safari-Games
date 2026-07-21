@@ -31,6 +31,7 @@ const state = {
   selectedWithdrawMethod: null,
   depositScreenshotDataUrl: null,
   countdownInterval: null,
+  countdownRefreshTimer: null,
   countdownRemaining: null,
   pollTimer: null,
   claimedCardIds: new Set(),
@@ -864,16 +865,25 @@ function uniquePlayerCount() {
 
 function startCountdownBanner(seconds) {
   clearInterval(state.countdownInterval);
-  let remaining = Math.round(seconds);
+  clearTimeout(state.countdownRefreshTimer);
+  const deadline = Date.now() + Math.max(Number(seconds) || 0, 0) * 1000;
   const banner = document.getElementById("countdown-banner");
   banner.classList.remove("hidden");
-  document.getElementById("countdown-seconds").textContent = remaining;
   document.getElementById("players-joined-count").textContent = uniquePlayerCount();
-  state.countdownInterval = setInterval(() => {
-    remaining -= 1;
-    document.getElementById("countdown-seconds").textContent = Math.max(remaining, 0);
-    if (remaining <= 0) clearInterval(state.countdownInterval);
-  }, 1000);
+  const tick = () => {
+    const remainingMs = Math.max(deadline - Date.now(), 0);
+    // ceil avoids showing 0 before the actual server deadline.
+    document.getElementById("countdown-seconds").textContent = Math.ceil(remainingMs / 1000);
+    if (remainingMs > 0) return;
+    clearInterval(state.countdownInterval);
+    // The server may still be charging several reserved cards. Re-sync now
+    // and again shortly after, instead of leaving a stale 0-second lobby
+    // visible until the normal multi-second polling interval fires.
+    refreshCurrentRoom().catch(() => {});
+    state.countdownRefreshTimer = setTimeout(() => refreshCurrentRoom().catch(() => {}), 500);
+  };
+  tick();
+  state.countdownInterval = setInterval(tick, 250);
 }
 
 // Fallback so the countdown shows even if the WebSocket `countdown_started`
@@ -887,7 +897,7 @@ function showCountdownFromServer() {
   if (Number.isNaN(started)) return;
   const nowMs = room.server_time ? new Date(room.server_time).getTime() : Date.now();
   const elapsed = (nowMs - started) / 1000;
-  const remaining = Math.max(Math.round(room.countdown_seconds - elapsed), 0);
+  const remaining = Math.max(room.countdown_seconds - elapsed, 0);
   startCountdownBanner(remaining);
 }
 

@@ -181,6 +181,8 @@ async def test_stake_spend_dips_into_won_balance_once_deposited_exhausted(wallet
 
 @pytest.mark.asyncio
 async def test_rejected_withdrawal_refunds_won_balance(wallets):
+    deposit = await wallets.request_deposit("player-1", 500, "telebirr")
+    await wallets.approve_topup(deposit.id, "admin-1")
     await wallets.credit_payout("player-1", 300, "room-1", funded_by="real")
     txn = await wallets.request_withdrawal("player-1", 200, "telebirr", "Test Player", "0912345678")
 
@@ -193,6 +195,26 @@ async def test_rejected_withdrawal_refunds_won_balance(wallets):
     wallet = await wallets.get_or_create_wallet("player-1")
     assert wallet.won_balance == 300
     assert wallet.balance == 300
+
+
+@pytest.mark.asyncio
+async def test_no_deposit_cannot_withdraw_legacy_won_balance(wallets):
+    """A historical/misclassified bonus payout cannot be cashed out."""
+    wallet = await wallets.get_or_create_wallet("player-1")
+    await wallets.wallet_repo.update("player-1", {"balance": 300, "won_balance": 300})
+
+    with pytest.raises(InsufficientBalanceError, match="approved real-money deposit"):
+        await wallets.request_withdrawal("player-1", 200, "telebirr", "Test Player", "0912345678")
+
+
+@pytest.mark.asyncio
+async def test_unknown_funding_payout_fails_closed_to_bonus(wallets):
+    await wallets.credit_payout("player-1", 250, "room-1", funded_by="unfunded")
+
+    wallet = await wallets.get_or_create_wallet("player-1")
+    assert wallet.balance == 0
+    assert wallet.won_balance == 0
+    assert wallet.bonus_balance == 250
 
 
 @pytest.mark.asyncio

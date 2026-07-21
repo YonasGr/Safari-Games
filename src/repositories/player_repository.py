@@ -24,6 +24,16 @@ class PlayerRepository(BaseRepository):
         )
         return [Player(**r) for r in rows]
 
+    async def list_telegram_ids(self, limit: int = 100, offset: int = 0) -> List[str]:
+        """Return bot recipients in small pages for rate-limited fan-out."""
+        rows = await self._fetch(
+            "SELECT telegram_id FROM players WHERE telegram_id IS NOT NULL "
+            "ORDER BY telegram_id ASC LIMIT $1 OFFSET $2",
+            limit,
+            offset,
+        )
+        return [str(row["telegram_id"]) for row in rows if row.get("telegram_id")]
+
     async def count(self) -> int:
         return await self._fetchval("SELECT COUNT(*) FROM players")
 

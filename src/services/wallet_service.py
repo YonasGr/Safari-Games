@@ -36,7 +36,11 @@ class InsufficientBalanceError(Exception):
 
 
 def _funding_parts(funded_by: str, amount: int) -> tuple[int, int]:
-    """Decode real/bonus funding stored on a card, including mixed stakes."""
+    """Decode real/bonus funding stored on a charged card.
+
+    Unknown or legacy funding values deliberately fail closed to bonus.  A
+    missing marker must never turn promotional funds into withdrawable money.
+    """
     if funded_by.startswith("mixed:"):
         try:
             _, real, bonus = funded_by.split(":", 2)
@@ -45,7 +49,7 @@ def _funding_parts(funded_by: str, amount: int) -> tuple[int, int]:
                 return real_amount, bonus_amount
         except (TypeError, ValueError):
             pass
-    return (0, amount) if funded_by == "bonus" else (amount, 0)
+    return (amount, 0) if funded_by == "real" else (0, amount)
 
 
 class TransactionNotFoundError(Exception):
@@ -339,6 +343,11 @@ class WalletService:
             raise InvalidAmountError(f"Withdrawal amount must be between {min_wd} and {max_wd} ETB")
 
         wallet = await self.get_or_create_wallet(player_id)
+        if wallet.lifetime_deposited <= 0:
+            raise InsufficientBalanceError(
+                "Withdrawals require at least one approved real-money deposit. "
+                "Bonus credit and winnings generated from it stay in the bonus balance."
+            )
         if wallet.won_balance < amount:
             raise InsufficientBalanceError(
                 f"Player {player_id} has {wallet.won_balance} withdrawable (winnings) ETB, requested {amount}. "
@@ -379,6 +388,17 @@ class WalletService:
             raise TransactionNotFoundError(transaction_id)
         if txn.status != "pending":
             return txn
+        wallet = await self.get_or_create_wallet(txn.player_id)
+        if wallet.lifetime_deposited <= 0:
+            # This can only happen for a request created before the request-
+            # time guard was deployed. Do not let an admin accidentally pay
+            # a legacy bonus-derived request; release its hold instead.
+            return await self.reject_withdrawal(
+                transaction_id,
+                admin_id,
+                note="Rejected automatically: no approved real-money deposit",
+                source=source,
+            )
         await self.transaction_repo.update(
             transaction_id,
             {"type": "withdrawal_approved", "status": "completed", "admin_id": admin_id, "resolved_at": utcnow()},

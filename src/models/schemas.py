@@ -139,10 +139,10 @@ class Card(BaseModel):
     variant: str
     cartela_number: int  # 1-100, chosen by the player; determines the layout
     grid: List[List[Dict[str, Any]]]
-    # "real" if this round's stake was charged from the player's real
-    # (withdrawable) balance, "bonus" if it came from their locked bonus
-    # balance. Determines where a payout from this card gets credited.
-    funded_by: str = "real"
+    # Set to "real", "bonus", or a recorded mixed split only when the
+    # round charges the stake.  Until then it is deliberately unfunded, so a
+    # malformed/legacy card cannot default to a withdrawable payout.
+    funded_by: str = "unfunded"
     created_at: datetime = Field(default_factory=utcnow)
 
 

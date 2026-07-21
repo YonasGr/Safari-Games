@@ -103,6 +103,7 @@ function loadTab(tab) {
     users: loadUsers,
     games: loadGames,
     referrals: loadReferrals,
+    broadcast: () => Promise.resolve(),
     admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
     settings: loadSettings,
   };
@@ -119,6 +120,7 @@ function wireRefreshButtons() {
     games: loadGames,
     users: loadUsers,
     referrals: loadReferrals,
+    broadcast: () => Promise.resolve(),
     admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
     settings: loadSettings,
   };
@@ -787,6 +789,35 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
     toast("Settings saved", "success");
   } catch (err) {
     toast(err.message, "error");
+  }
+});
+
+document.getElementById("broadcast-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submit = document.getElementById("broadcast-submit");
+  const result = document.getElementById("broadcast-result");
+  const buttons = [1, 2, 3].map((n) => ({
+    text: document.getElementById(`broadcast-button-${n}-text`).value.trim(),
+    url: document.getElementById(`broadcast-button-${n}-url`).value.trim(),
+  })).filter((button) => button.text || button.url);
+  submit.disabled = true;
+  result.textContent = "Sending to bot users…";
+  try {
+    const response = await api("/api/admin/broadcasts", {
+      method: "POST",
+      body: JSON.stringify({
+        text: document.getElementById("broadcast-text").value.trim(),
+        photo_url: document.getElementById("broadcast-photo").value.trim(),
+        buttons,
+      }),
+    });
+    result.textContent = `Sent to ${response.delivered} of ${response.attempted} users${response.failed ? `; ${response.failed} chats were unavailable.` : "."}`;
+    toast("Broadcast completed", "success");
+  } catch (err) {
+    result.textContent = "";
+    toast(err.message, "error");
+  } finally {
+    submit.disabled = false;
   }
 });
 

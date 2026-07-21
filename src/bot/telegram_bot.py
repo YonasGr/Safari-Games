@@ -36,6 +36,7 @@ from src.core.telegram_auth import create_web_session_token
 from src.models.schemas import Player
 from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services.admin_service import AdminService
+from src.services.broadcast_service import BroadcastService, BroadcastValidationError
 from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WalletService
 
 logging.basicConfig(
@@ -105,6 +106,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("pending", self.pending_command))
         self.app.add_handler(CommandHandler("report", self.report_command))
         self.app.add_handler(CommandHandler("admin", self.admin_command))
+        self.app.add_handler(CommandHandler("broadcast", self.broadcast_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
 
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
@@ -125,6 +127,35 @@ class EthioBingoBot:
         if user_id in settings.admin_ids:
             return True  # legacy env-based admins
         return await self.admin_service.is_admin(str(user_id))
+
+    async def broadcast_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Admin-only broadcast, with optional reply-photo and URL buttons.
+
+        Usage: /broadcast News text | Button label | https://example.com
+        Reply to an image with the same command to include that image.
+        Repeat the final button pair up to three times.
+        """
+        if not update.effective_user or not await self._is_admin(update.effective_user.id):
+            await update.message.reply_text("⛔ This command is only available to admins.")
+            return
+        raw = " ".join(context.args).strip()
+        parts = [part.strip() for part in raw.split("|")]
+        text = parts[0] if parts else ""
+        button_parts = parts[1:]
+        if len(button_parts) % 2:
+            await update.message.reply_text("Button details must be label + URL pairs. Example:\n/broadcast Update | Open app | https://example.com")
+            return
+        buttons = [{"text": button_parts[i], "url": button_parts[i + 1]} for i in range(0, len(button_parts), 2)]
+        replied = update.message.reply_to_message
+        photo = replied.photo[-1].file_id if replied and replied.photo else None
+        try:
+            result = await BroadcastService(self.players).send(text, photo=photo, buttons=buttons, bot=context.bot)
+        except BroadcastValidationError as e:
+            await update.message.reply_text(f"⚠️ {e}")
+            return
+        await update.message.reply_text(
+            f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
+        )
 
     @staticmethod
     def _user_and_message(update):
@@ -946,6 +977,14 @@ This is a *live global game* - everyone online plays the same round together.
 
 Good luck! 🍀
 """
+        if update.effective_user and await self._is_admin(update.effective_user.id):
+            help_text += (
+                "\n*Admin broadcast:*\n"
+                "• `/broadcast Your update`\n"
+                "• `/broadcast Your update | Open app | https://example.com`\n"
+                "• Reply to a photo with either command to send it with the announcement.\n"
+                "You can add up to three label + URL button pairs.\n"
+            )
         await message.reply_text(help_text, parse_mode="Markdown")
 
     # ------------------------------------------------------------------
