@@ -109,28 +109,43 @@ function loadTab(tab) {
   loaders[tab]?.().catch((err) => toast(err.message || "Failed to load data", "error"));
 }
 
-// ── Refresh buttons for Deposits / Withdrawals ─────────────────────
+// ── Per-tab refresh controls ───────────────────────────────────────
 function wireRefreshButtons() {
-  const spin = (btn) => { btn.classList.add("spinning"); btn.textContent = "↻"; };
-  const unspin = (btn) => { btn.classList.remove("spinning"); btn.textContent = "↻ Refresh"; };
-  
-  const depBtn = document.getElementById("refresh-deposits-btn");
-  if (depBtn) {
-    depBtn.addEventListener("click", async () => {
-      spin(depBtn);
-      await loadDeposits();
-      unspin(depBtn);
-    });
-  }
-  
-  const wdBtn = document.getElementById("refresh-withdrawals-btn");
-  if (wdBtn) {
-    wdBtn.addEventListener("click", async () => {
-      spin(wdBtn);
-      await loadWithdrawals();
-      unspin(wdBtn);
-    });
-  }
+  const loaders = {
+    dashboard: loadOverviewStats,
+    deposits: loadDeposits,
+    withdrawals: loadWithdrawals,
+    payments: loadPaymentMethods,
+    games: loadGames,
+    users: loadUsers,
+    referrals: loadReferrals,
+    admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
+    settings: loadSettings,
+  };
+  const buttons = [
+    ...document.querySelectorAll("[data-refresh-tab]"),
+    document.getElementById("refresh-deposits-btn"),
+    document.getElementById("refresh-withdrawals-btn"),
+  ].filter(Boolean);
+  buttons.forEach((btn) => btn.addEventListener("click", async () => {
+    const tab = btn.dataset.refreshTab || (btn.id === "refresh-deposits-btn" ? "deposits" : "withdrawals");
+    const load = loaders[tab];
+    if (!load || btn.disabled) return;
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.classList.add("spinning");
+    btn.textContent = "↻";
+    try {
+      await load();
+      toast(`${tab === "dashboard" ? "Dashboard" : tab[0].toUpperCase() + tab.slice(1)} refreshed`, "success");
+    } catch (err) {
+      toast(err.message || "Failed to refresh data", "error");
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("spinning");
+      btn.textContent = label;
+    }
+  }));
 }
 
 // ── Super Admin Management ─────────────────────────────────────────

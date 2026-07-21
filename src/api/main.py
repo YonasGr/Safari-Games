@@ -392,13 +392,24 @@ async def _room_summary(room, player_count: int = 0) -> dict:
     # in-game "Prize pool" figure is the pool after that deduction.
     payout_ratio = await get_room_service().get_payout_ratio()
     real_prize = round(room.prize_pool * payout_ratio)
+    winners = _reshape_winners(room.winners)
+    # Results created before winner names began being persisted need the same
+    # clear attribution as new rounds. This is one batch lookup and only runs
+    # for legacy winner records, not on every active-game refresh.
+    missing_name_ids = [w.get("player_id") for w in winners if w.get("player_id") and not w.get("player_name")]
+    if missing_name_ids:
+        players = await PlayerRepository().list_by_ids(missing_name_ids)
+        names = {player.id: player.display_name for player in players}
+        for winner in winners:
+            if not winner.get("player_name"):
+                winner["player_name"] = names.get(winner.get("player_id"), winner.get("player_id", "Player"))
     return {
         "id": room.id,
         "state": room.state,
         "variant": room.variant,
         "pattern": room.pattern.get("id"),
         "called_numbers": room.called_numbers,
-        "winners": _reshape_winners(room.winners),
+        "winners": winners,
         "end_reason": getattr(room, "end_reason", None),
         "advanced": getattr(room, "advanced", False),
         "stake_amount": room.stake_amount,
@@ -626,8 +637,14 @@ async def claim_bingo(
     await _require_player_identity(player_id, x_telegram_init_data)
     await _reject_if_banned(player_id)
 
+    # Store the display name in the immutable winner record. The room
+    # summary deliberately omits every player during normal live polling,
+    # so the result screen cannot reliably recover it from a players list.
+    player = await PlayerRepository().get_by_id(player_id)
+    player_name = player.display_name if player else player_id
+
     try:
-        outcome = await get_room_service().claim_win(room_id, player_id, card_id)
+        outcome = await get_room_service().claim_win(room_id, player_id, card_id, player_name=player_name)
     except RoomNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -642,13 +659,8 @@ async def claim_bingo(
     # pick up the result on their next poll tick or reload, via the exact
     # same authoritative room data), while the winner still gets told
     # what they've already won.
-    player_name = "Player"
     pattern_name = outcome.winner.get("pattern", "a winning pattern") if outcome.winner else "a winning pattern"
     try:
-        player = await PlayerRepository().get_by_id(player_id)
-        if player:
-            player_name = player.display_name
-
         pattern_map = {
             "any_line": "a Line, Diagonal, or 4 Corners",
             "any_line_or_corners": "a Line, Diagonal, or 4 Corners",

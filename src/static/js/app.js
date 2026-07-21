@@ -34,6 +34,8 @@ const state = {
   countdownRemaining: null,
   pollTimer: null,
   claimedCardIds: new Set(),
+  claimingCardIds: new Set(),
+  isLeavingResults: false,
   supportContact: "@safari_support_1",
   // Set once a web-only (outside Telegram) session has been linked to a
   // real Telegram account (see initIdentity() and the Link Telegram
@@ -432,6 +434,8 @@ async function renderRoom(room) {
     // point the live channel at it.
     state.myCards = [];
     state.claimedCardIds = new Set();
+    state.claimingCardIds = new Set();
+    state.isLeavingResults = false;
     document.getElementById("winner-overlay").classList.add("hidden");
     connectWebSocket();
   }
@@ -587,7 +591,11 @@ function maybeAutoClaim(card) {
 }
 
 async function onClaimBingo(card, silent = false) {
-  if (!card || state.claimedCardIds.has(card.id)) return;
+  // A card can be inspected from both the websocket and the polling render
+  // before the first claim response returns.  Track the in-flight request as
+  // well as accepted claims so automatic mode cannot submit duplicates.
+  if (!card || state.claimedCardIds.has(card.id) || state.claimingCardIds.has(card.id)) return;
+  state.claimingCardIds.add(card.id);
   try {
     const result = await api(`/api/session/${state.room.id}/claim`, {
       method: "POST",
@@ -607,6 +615,8 @@ async function onClaimBingo(card, silent = false) {
     }
   } catch (e) {
     if (!silent) toast(e.message, "error");
+  } finally {
+    state.claimingCardIds.delete(card.id);
   }
 }
 
@@ -793,6 +803,8 @@ async function showResultsScreen(room) {
 // the ONLY thing that ever moves the game on to a new round (see the
 // backend's /advance endpoint) - never a timer, never automatic.
 async function goToLobby() {
+  if (state.isLeavingResults || state.room?.state !== "ended") return;
+  state.isLeavingResults = true;
   const closeBtn = document.getElementById("winner-close-btn");
   const closeX = document.getElementById("winner-close-x");
   if (closeBtn) closeBtn.disabled = true;
@@ -803,6 +815,7 @@ async function goToLobby() {
     await renderRoom(res.room);
   } catch (e) {
     toast(e.message || "Couldn't return to the lobby - please try again.", "error");
+    state.isLeavingResults = false;
   } finally {
     if (closeBtn) closeBtn.disabled = false;
     if (closeX) closeX.disabled = false;

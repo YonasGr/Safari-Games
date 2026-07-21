@@ -75,8 +75,10 @@
       <!-- Dashboard / Analytics -->
       <section id="tab-dashboard" class="tab-panel active">
         <header class="view-header">
-          <h2>System Analytics</h2>
-          <p class="muted">Live overview of bingo bot performance and financials.</p>
+          <div class="view-header-row">
+            <div><h2>System Analytics</h2><p class="muted">Live overview of bingo bot performance and financials.</p></div>
+            <button class="refresh-btn" data-refresh-tab="dashboard" aria-label="Refresh dashboard">↻ Refresh</button>
+          </div>
         </header>
         <div id="live-game-banner"></div>
         <div id="overview-stats" class="analytics-grid"></div>
@@ -113,8 +115,7 @@
       <!-- Games -->
       <section id="tab-games" class="tab-panel">
         <header class="view-header">
-          <h2>Games History</h2>
-          <p class="muted">Audit trail of recent bingo rounds and winners.</p>
+          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div><button class="refresh-btn" data-refresh-tab="games" aria-label="Refresh game history">↻ Refresh</button></div>
         </header>
         <div id="games-list" class="admin-list-v2"></div>
       </section>
@@ -122,7 +123,7 @@
       <!-- Users -->
       <section id="tab-users" class="tab-panel">
         <header class="view-header">
-          <h2>User Directory</h2>
+          <div class="view-header-row"><div><h2>User Directory</h2><p class="muted">Search players, balances, and account status.</p></div><button class="refresh-btn" data-refresh-tab="users" aria-label="Refresh user directory">↻ Refresh</button></div>
           <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" />
         </header>
         <div id="users-list" class="admin-list-v2"></div>
@@ -131,8 +132,7 @@
       <!-- Referrals -->
       <section id="tab-referrals" class="tab-panel">
         <header class="view-header">
-          <h2>Referral Programme</h2>
-          <p class="muted">See who invited who and how many referrals each user has made.</p>
+          <div class="view-header-row"><div><h2>Referral Programme</h2><p class="muted">See who invited who and how many referrals each user has made.</p></div><button class="refresh-btn" data-refresh-tab="referrals" aria-label="Refresh referrals">↻ Refresh</button></div>
         </header>
         <div id="referrals-summary" class="analytics-grid" style="margin-bottom:1.5rem;"></div>
         <div id="referrals-list" class="admin-list-v2"></div>
@@ -141,8 +141,7 @@
       <!-- Payment Methods -->
       <section id="tab-payments" class="tab-panel">
         <header class="view-header">
-          <h2>Payment Methods</h2>
-          <p class="muted">Configure Telebirr, CBE, and other provider details.</p>
+          <div class="view-header-row"><div><h2>Payment Methods</h2><p class="muted">Configure Telebirr, CBE, and other provider details.</p></div><button class="refresh-btn" data-refresh-tab="payments" aria-label="Refresh payment methods">↻ Refresh</button></div>
         </header>
         <div id="payment-methods-list" class="admin-list-v2"></div>
         <div class="form-card">
@@ -202,8 +201,7 @@
       <!-- Admins -->
       <section id="tab-admins" class="tab-panel">
         <header class="view-header">
-          <h2>Platform Admins</h2>
-          <p class="muted">Grant or revoke administrative access.</p>
+          <div class="view-header-row"><div><h2>Platform Admins</h2><p class="muted">Grant or revoke administrative access.</p></div><button class="refresh-btn" data-refresh-tab="admins" aria-label="Refresh administrators">↻ Refresh</button></div>
         </header>
         <div id="super-admin-panel" class="super-only"></div>
         <div id="admins-list" class="admin-list-v2"></div>
@@ -222,8 +220,7 @@
       <!-- Settings -->
       <section id="tab-settings" class="tab-panel">
         <header class="view-header">
-          <h2>System Settings</h2>
-          <p class="muted">Tune stake amounts, payout ratios, and game intervals.</p>
+          <div class="view-header-row"><div><h2>System Settings</h2><p class="muted">Tune stake amounts, payout ratios, and game intervals.</p></div><button class="refresh-btn" data-refresh-tab="settings" aria-label="Refresh settings">↻ Refresh</button></div>
         </header>
         <form id="settings-form" class="admin-form">
           <div class="form-grid">

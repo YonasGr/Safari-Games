@@ -156,13 +156,20 @@ class RoomService:
         close their own screens at slightly different times: whoever gets
         here first actually creates the next round; everyone after that
         just gets handed the round that already exists."""
-        latest = await self.rooms.get_latest()
-        if latest and latest.id == room_id and latest.state == "ended" and not latest.advanced:
-            await self.rooms.update(room_id, {"advanced": True})
-            return await self._new_waiting_room()
-        # Someone else already advanced past this round (or it isn't even
-        # the latest round anymore) - just hand back whatever's current.
-        return latest or await self._new_waiting_room()
+        # The check, advance flag, and creation of the next room must be one
+        # critical section. Without it, two players leaving the results
+        # screen together could both observe `advanced=False` and create two
+        # waiting rooms; the later poll then made the winner screen appear to
+        # return or jump unpredictably.
+        lock = self._get_room_lock(room_id)
+        async with lock:
+            latest = await self.rooms.get_latest()
+            if latest and latest.id == room_id and latest.state == "ended" and not latest.advanced:
+                await self.rooms.update(room_id, {"advanced": True})
+                return await self._new_waiting_room()
+            # Someone else already advanced past this round (or it isn't even
+            # the latest round anymore) - hand back the single current room.
+            return latest or await self._new_waiting_room()
 
     async def get_room(self, room_id: str) -> GameRoom:
         room = await self.rooms.get(room_id)
@@ -377,7 +384,7 @@ class RoomService:
 
         return number, len(called_numbers)
 
-    async def claim_win(self, room_id: str, player_id: str, card_id: str) -> "ClaimOutcome":
+    async def claim_win(self, room_id: str, player_id: str, card_id: str, player_name: Optional[str] = None) -> "ClaimOutcome":
         """Verify a bingo claim and, if it's genuinely valid AND wins the
         settlement race against any other simultaneous claim, pay it out
         and end the round - all as a single atomic, synchronous operation.
@@ -446,6 +453,11 @@ class RoomService:
             payout = round(fresh_room.prize_pool * ratio)
             winner_record = {
                 "player_id": player_id,
+                # Persist the visible name with the immutable result. Room
+                # summaries intentionally don't ship all players on every
+                # live refresh, so relying on that list made the results UI
+                # fall back to the generic "Player" label.
+                "player_name": player_name or player_id,
                 "card_id": card_id,
                 "cartela_number": card.cartela_number,
                 # Stored as a normal nested 5x5 array - unlike Firestore,

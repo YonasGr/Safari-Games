@@ -101,6 +101,31 @@ async def test_winning_increases_won_balance(wallets):
 
 
 @pytest.mark.asyncio
+async def test_stake_uses_real_balance_before_bonus(wallets):
+    wallet = await wallets.get_or_create_wallet("player-1")
+    wallet.balance = 30
+    wallet.bonus_balance = 50
+
+    wallet, funded_by = await wallets.debit_for_stake("player-1", 40, "room-1")
+
+    assert funded_by == "mixed:30:10"
+    assert wallet.balance == 0
+    assert wallet.bonus_balance == 40
+
+
+@pytest.mark.asyncio
+async def test_bonus_is_used_when_no_real_balance_exists(wallets):
+    wallet = await wallets.get_or_create_wallet("player-1")
+    wallet.bonus_balance = 50
+
+    wallet, funded_by = await wallets.debit_for_stake("player-1", 40, "room-1")
+
+    assert funded_by == "bonus"
+    assert wallet.balance == 0
+    assert wallet.bonus_balance == 10
+
+
+@pytest.mark.asyncio
 async def test_cannot_withdraw_more_than_winnings(wallets):
     # Deposit 500 (playable, not withdrawable), win 250 (withdrawable).
     txn = await wallets.request_deposit("player-1", 500, "telebirr")
