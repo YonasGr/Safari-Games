@@ -22,6 +22,7 @@ from telegram import (
     Update,
     WebAppInfo,
 )
+from telegram.error import Forbidden
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -95,6 +96,7 @@ class EthioBingoBot:
         # PTB Updater has compatibility issues on Python 3.14, so we build the
         # Application without an Updater and run a small async polling loop.
         self.app = Application.builder().token(settings.telegram_bot_token).updater(None).build()
+        self.app.add_error_handler(self.error_handler)
 
         self.app.add_handler(CommandHandler("start", self.start_command))
         self.app.add_handler(CommandHandler("help", self.help_command))
@@ -113,6 +115,14 @@ class EthioBingoBot:
         self.app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self.text_received))
 
         self.app.add_handler(CallbackQueryHandler(self.button_callback))
+
+    async def error_handler(self, update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Keep one undeliverable chat from interrupting normal bot updates."""
+        if isinstance(context.error, Forbidden):
+            logger.info("Telegram delivery skipped: the bot was blocked or the chat is unavailable.")
+            return
+
+        logger.error("Unhandled Telegram update error", exc_info=context.error)
 
     def _game_url(self) -> str:
         base = (settings.public_base_url or "").rstrip("/")

@@ -955,23 +955,46 @@ async function main() {
   if (state.inTelegram) {
     const loginScreen = document.getElementById("login-screen");
     loginScreen.innerHTML = "";
+    const card = document.createElement("div");
+    card.className = "panel-card";
     const h2 = document.createElement("h2");
     h2.textContent = "🔐 Admin verification";
     const p = document.createElement("p");
     p.className = "muted";
     p.textContent = "Enter the current code from your authenticator app.";
+    const form = document.createElement("form");
+    form.className = "login-form";
+    form.noValidate = true;
+    const field = document.createElement("div");
+    field.className = "field";
+    const label = document.createElement("label");
+    label.htmlFor = "totp-code";
+    label.textContent = "Authenticator code";
     const input = document.createElement("input");
+    input.id = "totp-code";
     input.type = "text"; input.inputMode = "numeric"; input.autocomplete = "one-time-code";
-    input.maxLength = 6; input.placeholder = "123456"; input.className = "admin-search";
+    input.maxLength = 6; input.placeholder = "123456"; input.pattern = "[0-9]{6}"; input.required = true;
+    input.setAttribute("aria-describedby", "totp-error");
     const button = document.createElement("button");
-    button.className = "primary-btn"; button.textContent = "Verify and continue";
-    const error = document.createElement("p"); error.className = "error-text";
-    button.addEventListener("click", async () => {
+    button.type = "submit"; button.className = "primary-btn"; button.textContent = "Verify and continue";
+    const error = document.createElement("p"); error.id = "totp-error"; error.className = "error-text"; error.setAttribute("role", "alert");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const code = input.value.trim();
+      if (!/^\d{6}$/.test(code)) {
+        error.textContent = "Enter the 6-digit code from your authenticator app.";
+        input.focus();
+        return;
+      }
+      error.textContent = "";
       button.disabled = true;
-      try { await login(input.value.trim()); }
+      try { await login(code); }
       catch (err) { error.textContent = err.message; button.disabled = false; }
     });
-    loginScreen.append(h2, p, input, button, error);
+    field.append(label, input);
+    form.append(field, button, error);
+    card.append(h2, p, form);
+    loginScreen.append(card);
     return;
   }
 
