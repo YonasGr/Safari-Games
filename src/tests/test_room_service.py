@@ -680,12 +680,11 @@ async def test_countdown_started_at_clears_on_cancel(service, wallet_service):
 
 
 @pytest.mark.asyncio
-async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
+async def test_real_balance_spent_before_bonus_balance(service, wallet_service):
     # Override for testing
     await service.settings_repo.update({"min_players_to_start": 1})
-    """First-time bonus credit should be used up before real money - and a
-    win on a bonus-funded card pays out to bonus_balance (playable, not
-    withdrawable), never to the real balance."""
+    """Deposited funds take priority; bonus credit remains available until
+    the real balance has been exhausted."""
     await wallet_service.get_or_create_wallet("player-1")
     await wallet_service.wallet_repo.update("player-1", {"balance": 1000, "bonus_balance": 50})
 
@@ -695,11 +694,11 @@ async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
     assert dropped == []
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.bonus_balance == 50 - room.stake_amount
-    assert wallet.balance == 1000  # untouched - bonus balance was spent first
+    assert wallet.bonus_balance == 50
+    assert wallet.balance == 1000 - room.stake_amount
 
     stored_card = await service.cards.get(card.id)
-    assert stored_card.funded_by == "bonus"
+    assert stored_card.funded_by == "real"
 
     while True:
         number, _ = await service.draw_number(room.id)
@@ -710,8 +709,9 @@ async def test_bonus_balance_spent_before_real_balance(service, wallet_service):
     assert is_valid is True
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000  # still untouched
-    assert wallet.bonus_balance == 50 - room.stake_amount + payout  # winnings stayed in bonus pool
+    assert wallet.balance == 1000 - room.stake_amount + payout
+    assert wallet.won_balance == payout
+    assert wallet.bonus_balance == 50
 
 
 @pytest.mark.asyncio
