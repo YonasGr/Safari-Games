@@ -181,8 +181,10 @@ async def test_stake_spend_dips_into_won_balance_once_deposited_exhausted(wallet
 
 @pytest.mark.asyncio
 async def test_rejected_withdrawal_refunds_won_balance(wallets):
-    deposit = await wallets.request_deposit("player-1", 500, "telebirr")
-    await wallets.approve_topup(deposit.id, "admin-1")
+    # Model an already-approved historical deposit without adding principal
+    # to this focused refund scenario.
+    await wallets.get_or_create_wallet("player-1")
+    await wallets.wallet_repo.update("player-1", {"lifetime_deposited": 500})
     await wallets.credit_payout("player-1", 300, "room-1", funded_by="real")
     txn = await wallets.request_withdrawal("player-1", 200, "telebirr", "Test Player", "0912345678")
 
