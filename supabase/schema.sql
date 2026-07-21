@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS cards (
     variant         TEXT NOT NULL,
     cartela_number  INTEGER NOT NULL,
     grid            JSONB NOT NULL,          -- 5x5 nested array of cell objects - no encoding trick needed
-    funded_by       TEXT NOT NULL DEFAULT 'real',   -- "real" | "bonus"
+    funded_by       TEXT NOT NULL DEFAULT 'unfunded', -- set at stake charge; unknown values fail closed to bonus
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 -- CardRepository.list_by_room()
