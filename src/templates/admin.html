@@ -141,9 +141,17 @@
               <p class="field-help">Use plain text for reliable delivery. An image-only announcement is also supported.</p>
             </div>
             <div class="field">
-              <label for="broadcast-photo">Image URL (optional)</label>
-              <input id="broadcast-photo" type="url" placeholder="https://example.com/update.jpg" />
-              <p class="field-help">The image must be reachable by Telegram. Image captions are limited to 1,024 characters.</p>
+              <label for="broadcast-photo">Image (optional)</label>
+              <div class="broadcast-image-picker">
+                <input id="broadcast-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
+                <label class="broadcast-image-select" for="broadcast-photo">Choose image</label>
+                <span id="broadcast-photo-name" class="field-help">JPEG, PNG, or WebP · up to 5 MB</span>
+              </div>
+              <div id="broadcast-image-preview" class="broadcast-image-preview hidden">
+                <img id="broadcast-photo-preview" alt="Selected broadcast image preview" />
+                <button id="broadcast-photo-remove" type="button" class="broadcast-photo-remove">Remove image</button>
+              </div>
+              <p class="field-help">Choose a photo from your phone or take a new one. Image captions are limited to 1,024 characters.</p>
             </div>
             <div class="broadcast-buttons">
               <h3>Action buttons <span class="muted">optional, up to 3</span></h3>

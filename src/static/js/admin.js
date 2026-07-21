@@ -779,6 +779,50 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
   }
 });
 
+const MAX_BROADCAST_IMAGE_BYTES = 5_000_000;
+let broadcastPhotoDataUrl = "";
+
+function clearBroadcastPhoto() {
+  const input = document.getElementById("broadcast-photo");
+  const preview = document.getElementById("broadcast-image-preview");
+  const image = document.getElementById("broadcast-photo-preview");
+  const name = document.getElementById("broadcast-photo-name");
+  broadcastPhotoDataUrl = "";
+  if (input) input.value = "";
+  if (image) image.removeAttribute("src");
+  preview?.classList.add("hidden");
+  if (name) name.textContent = "JPEG, PNG, or WebP · up to 5 MB";
+}
+
+document.getElementById("broadcast-photo")?.addEventListener("change", (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return clearBroadcastPhoto();
+  if (!new Set(["image/jpeg", "image/png", "image/webp"]).has(file.type)) {
+    clearBroadcastPhoto();
+    return toast("Choose a JPEG, PNG, or WebP image", "error");
+  }
+  if (file.size > MAX_BROADCAST_IMAGE_BYTES) {
+    clearBroadcastPhoto();
+    return toast("Choose an image smaller than 5 MB", "error");
+  }
+  const reader = new FileReader();
+  reader.addEventListener("load", () => {
+    if (document.getElementById("broadcast-photo")?.files?.[0] !== file) return;
+    broadcastPhotoDataUrl = String(reader.result || "");
+    document.getElementById("broadcast-photo-preview").src = broadcastPhotoDataUrl;
+    document.getElementById("broadcast-image-preview").classList.remove("hidden");
+    document.getElementById("broadcast-photo-name").textContent = `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB`;
+  });
+  reader.addEventListener("error", () => {
+    if (document.getElementById("broadcast-photo")?.files?.[0] !== file) return;
+    clearBroadcastPhoto();
+    toast("The image could not be read. Please choose another one.", "error");
+  });
+  reader.readAsDataURL(file);
+});
+
+document.getElementById("broadcast-photo-remove")?.addEventListener("click", clearBroadcastPhoto);
+
 document.getElementById("broadcast-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const submit = document.getElementById("broadcast-submit");
@@ -794,11 +838,13 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
       method: "POST",
       body: JSON.stringify({
         text: document.getElementById("broadcast-text").value.trim(),
-        photo_url: document.getElementById("broadcast-photo").value.trim(),
+        photo_base64: broadcastPhotoDataUrl,
         buttons,
       }),
     });
     result.textContent = `Sent to ${response.delivered} of ${response.attempted} users${response.failed ? `; ${response.failed} chats were unavailable.` : "."}`;
+    e.currentTarget.reset();
+    clearBroadcastPhoto();
     toast("Broadcast completed", "success");
   } catch (err) {
     result.textContent = "";

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 from urllib.parse import urlparse
 
-from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
 from telegram.error import TelegramError
 
 from src.core.config import settings
@@ -25,6 +25,14 @@ class BroadcastResult:
     attempted: int
     delivered: int
     failed: int
+
+
+@dataclass(frozen=True)
+class BroadcastPhoto:
+    """A validated local image supplied by an authenticated administrator."""
+
+    content: bytes
+    filename: str
 
 
 def validate_buttons(buttons: Optional[Iterable[dict]]) -> list[dict]:
@@ -51,9 +59,8 @@ class BroadcastService:
     def __init__(self, player_repo: Optional[PlayerRepository] = None):
         self.players = player_repo or PlayerRepository()
 
-    async def send(self, text: str, *, photo: Optional[str] = None, buttons: Optional[Iterable[dict]] = None, bot: Optional[Bot] = None) -> BroadcastResult:
+    async def send(self, text: str, *, photo: Optional[BroadcastPhoto] = None, buttons: Optional[Iterable[dict]] = None, bot: Optional[Bot] = None) -> BroadcastResult:
         text = (text or "").strip()
-        photo = (photo or "").strip() or None
         if not text and not photo:
             raise BroadcastValidationError("Write a message or attach an image")
         if len(text) > (1024 if photo else 4096):
@@ -72,7 +79,12 @@ class BroadcastService:
             async def deliver(chat_id: str) -> bool:
                 try:
                     if photo:
-                        await sender.send_photo(chat_id=chat_id, photo=photo, caption=text or None, reply_markup=markup)
+                        await sender.send_photo(
+                            chat_id=chat_id,
+                            photo=InputFile(photo.content, filename=photo.filename),
+                            caption=text or None,
+                            reply_markup=markup,
+                        )
                     else:
                         await sender.send_message(chat_id=chat_id, text=text, reply_markup=markup)
                     return True

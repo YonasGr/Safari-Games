@@ -18,7 +18,9 @@ import base64
 import logging
 import os
 import random
+import re
 import string
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from collections import defaultdict, deque
@@ -49,7 +51,7 @@ from src.services import (
     WalletService,
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
-from src.services.broadcast_service import BroadcastService, BroadcastValidationError
+from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError
 from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
 
 logger = logging.getLogger(__name__)
@@ -324,6 +326,27 @@ templates = Jinja2Templates(directory="src/templates")
 UPLOADS_DIR = Path("uploads/deposits")
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
+IMAGE_SIGNATURES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
+
+
+def _decode_image_data_url(data_url: str, *, max_bytes: int, field_name: str) -> tuple[str, bytes, str]:
+    """Decode a small, validated JPEG/PNG/WebP data URL without trusting its MIME label."""
+    match = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", data_url or "")
+    if not match:
+        raise ValueError(f"{field_name} must be a JPEG, PNG, or WebP image")
+    mime, encoded = match.groups()
+    if len(encoded) > ((max_bytes + 2) // 3) * 4 + 4:
+        raise ValueError(f"{field_name} is too large")
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except Exception as exc:
+        raise ValueError(f"{field_name} contains invalid image data") from exc
+    if len(raw) > max_bytes:
+        raise ValueError(f"{field_name} is too large")
+    if not raw.startswith(IMAGE_SIGNATURES[mime]) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+        raise ValueError(f"{field_name} content does not match its declared type")
+    return mime, raw, mime.split("/")[-1].replace("jpeg", "jpg")
+
 
 def _save_screenshot(data_url: str) -> str:
     """Decodes a data URL (e.g. "data:image/jpeg;base64,...") uploaded from
@@ -334,24 +357,7 @@ def _save_screenshot(data_url: str) -> str:
     purposes but is NOT persisted across redeploys/restarts unless a
     volume is mounted at src/static/uploads - for long-term storage, point
     this at S3/Cloud Storage instead."""
-    import base64
-    import re
-    import uuid
-
-    match = re.match(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$", data_url)
-    if not match:
-        raise ValueError("screenshot_base64 must be an image data URL")
-    mime, encoded = match.groups()
-    ext = mime.split("/")[-1].replace("jpeg", "jpg")
-    if len(encoded) > 8_000_000:  # ~6MB decoded ceiling, generous for a phone screenshot
-        raise ValueError("Screenshot is too large")
-    try:
-        raw = base64.b64decode(encoded, validate=True)
-    except Exception:
-        raise ValueError("Invalid image data")
-    signatures = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
-    if not raw.startswith(signatures[mime]) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
-        raise ValueError("Screenshot content does not match its declared image type")
+    _, raw, ext = _decode_image_data_url(data_url, max_bytes=6_000_000, field_name="Screenshot")
     filename = f"{uuid.uuid4()}.{ext}"
     with open(UPLOADS_DIR / filename, "wb") as f:
         f.write(raw)
@@ -1132,17 +1138,23 @@ async def admin_deposit_screenshot(filename: str, admin_id: str = Depends(requir
 async def admin_broadcast(payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
     """Send an announcement to every Telegram player.
 
-    Supports a text message, an optional Telegram-compatible image URL, and
-    up to three HTTPS buttons. Delivery is rate-limited and individual chat
-    failures never stop the remaining recipients.
+    Supports a text message, an optional locally uploaded image, and up to
+    three HTTPS buttons. Delivery is rate-limited and individual chat failures
+    never stop the remaining recipients.
     """
     try:
+        photo = None
+        if payload.get("photo_base64"):
+            _, raw, ext = _decode_image_data_url(
+                str(payload["photo_base64"]), max_bytes=5_000_000, field_name="Broadcast image"
+            )
+            photo = BroadcastPhoto(content=raw, filename=f"broadcast.{ext}")
         result = await BroadcastService().send(
             payload.get("text", ""),
-            photo=payload.get("photo_url"),
+            photo=photo,
             buttons=payload.get("buttons"),
         )
-    except BroadcastValidationError as e:
+    except (BroadcastValidationError, ValueError) as e:
         raise HTTPException(status_code=400, detail=str(e))
     logger.info("Admin %s broadcast: %s delivered, %s failed", admin_id, result.delivered, result.failed)
     return {"attempted": result.attempted, "delivered": result.delivered, "failed": result.failed}
