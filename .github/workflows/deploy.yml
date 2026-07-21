@@ -18,6 +18,11 @@ on:
     branches: [main]
   workflow_dispatch: {} # lets you trigger a deploy manually from the Actions tab
 
+# The workflow never needs write access to repository contents. Deployment
+# credentials are supplied exclusively through GitHub Actions Secrets.
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-production
   cancel-in-progress: false # never cancel a deploy that's already redeploying containers
@@ -55,6 +60,7 @@ jobs:
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
+    environment: production
     outputs:
       image_tag: ${{ steps.vars.outputs.image_tag }}
     steps:
@@ -91,6 +97,9 @@ jobs:
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    # Configure this protected GitHub Environment and place production secrets
+    # there. Required reviewers prevent an arbitrary push from deploying.
+    environment: production
     steps:
       - name: Log in to Azure
         uses: azure/login@v2
@@ -123,15 +132,8 @@ jobs:
             --environment-variables \
               PORT="8000" \
               HOST="0.0.0.0" \
-              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
-              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               APP_ENV="production" \
               DEBUG="False" \
-              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
-              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
-              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
-              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
-              ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
               PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
               PAYMENT_METHODS="Telebirr,CBE Birr" \
               MAX_PLAYERS_PER_ROOM="100" \
@@ -146,11 +148,20 @@ jobs:
               MIN_WITHDRAWAL_AMOUNT="200" \
               MAX_WITHDRAWAL_AMOUNT="10000" \
             --secure-environment-variables \
-              DATABASE_URL="${{ secrets.DATABASE_URL }}"
+              DATABASE_URL="${{ secrets.DATABASE_URL }}" \
+              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
+              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
+              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
+              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
+              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
+              ADMIN_TOTP_SECRETS="${{ secrets.ADMIN_TOTP_SECRETS }}"
 
       - name: Deploy bot container (bingo-bot)
         run: |
           IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+          # BOT_CONFIG_SECRET_KEY is a distinct random configuration value;
+          # the bot receives neither the API's TOTP seeds nor its session key.
 
           az container delete \
             --resource-group "${{ env.RESOURCE_GROUP }}" \
@@ -172,16 +183,9 @@ jobs:
             --environment-variables \
               HOST="0.0.0.0" \
               PORT="8000" \
-              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
-              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               TELEGRAM_GAME_SHORT_NAME="bingo" \
               APP_ENV="production" \
               DEBUG="False" \
-              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
-              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
-              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
-              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
-              ADMIN_PANEL_ACCESS_TOKEN="${{ secrets.ADMIN_PANEL_ACCESS_TOKEN }}" \
               PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
               PAYMENT_METHODS="Telebirr,CBE Birr" \
               MAX_PLAYERS_PER_ROOM="100" \
@@ -196,7 +200,12 @@ jobs:
               MIN_WITHDRAWAL_AMOUNT="200" \
               MAX_WITHDRAWAL_AMOUNT="10000" \
             --secure-environment-variables \
-              DATABASE_URL="${{ secrets.DATABASE_URL }}"
+              DATABASE_URL="${{ secrets.DATABASE_URL }}" \
+              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
+              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
+              SECRET_KEY="${{ secrets.BOT_CONFIG_SECRET_KEY }}" \
+              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
+              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}"
 
       - name: Show container state (diagnostics)
         if: always()
@@ -234,8 +243,5 @@ jobs:
             --name "${{ env.API_CONTAINER_NAME }}" \
             --query "containers[0].instanceView.events" -o table || true
           echo ""
-          echo "=== Recent logs (bingo-web-api) ==="
-          az container logs \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" || true
+          echo "Container logs are deliberately not copied to GitHub Actions. Review them in Azure with authorised access."
           exit 1

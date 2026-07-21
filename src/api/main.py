@@ -14,24 +14,28 @@ starts - a single player online is enough, exactly like a physical hall
 with one number-caller and any number of cards in play.
 """
 import asyncio
-import hmac
+import base64
 import logging
 import os
 import random
 import string
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from collections import defaultdict, deque
+from pathlib import Path
 from typing import Dict, Set
+from urllib.parse import urlparse
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from src.core.config import settings
 from src.core.db import close_db, init_db
+from src.core.admin_auth import ADMIN_SESSION_TTL_SECONDS, create_admin_session, verify_admin_session, verify_totp
 from src.core.telegram_auth import extract_telegram_id
 from src.models.schemas import LinkCode
 from src.repositories import LinkCodeRepository, PlayerRepository
@@ -131,47 +135,22 @@ def get_link_codes() -> LinkCodeRepository:
 
 async def _resolve_telegram_id(
     x_telegram_init_data: str | None,
-    x_admin_token: str | None,
-    x_telegram_id: str | None,
 ) -> str | None:
-    """The ONLY function that turns request headers into a trusted
-    Telegram id. Preferred path: verify the signed `initData` Telegram's
-    own WebView provides (cryptographically unspoofable). Fallback path
-    (desktop browser, no Telegram context): a claimed X-Telegram-Id is
-    only honored if it's paired with the correct X-Admin-Token secret -
-    without that secret configured server-side, the fallback is disabled
-    entirely and only real Telegram sessions can authenticate."""
+    """Only Telegram's signed, fresh initData may establish an admin identity."""
     if x_telegram_init_data:
-        verified_id = extract_telegram_id(x_telegram_init_data)
-        # If initData was provided but doesn't verify, it's either
-        # tampered with or stale - explicitly deny rather than silently
-        # falling through to the weaker fallback path.
-        return verified_id
-
-    if settings.admin_panel_access_token and x_admin_token and x_telegram_id:
-        if hmac.compare_digest(x_admin_token, settings.admin_panel_access_token):
-            return x_telegram_id
-
+        return extract_telegram_id(x_telegram_init_data)
     return None
 
 
-async def require_admin_dep(
-    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
-    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
-    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
-) -> str:
-    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
+async def require_admin_dep(request: Request) -> str:
+    telegram_id = verify_admin_session(request.cookies.get("admin_session"))
     if not telegram_id or not await get_admin_service().is_admin(telegram_id):
         raise HTTPException(status_code=403, detail="Admin access required")
     return telegram_id
 
 
-async def require_super_admin_dep(
-    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
-    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
-    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
-) -> str:
-    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
+async def require_super_admin_dep(request: Request) -> str:
+    telegram_id = verify_admin_session(request.cookies.get("admin_session"))
     if not telegram_id or not await get_admin_service().is_super_admin(telegram_id):
         raise HTTPException(status_code=403, detail="Super admin access required")
     return telegram_id
@@ -181,15 +160,14 @@ async def _require_player_identity(
     player_id: str,
     x_telegram_init_data: str | None,
 ) -> None:
-    """Player-scoped endpoints must confirm the caller actually IS the
-    Telegram user behind `player_id`, not just someone who guessed/knows
-    the id (player ids are deterministic - `tg_<telegram_id>` - so they
-    are guessable, not secret). Web-only sessions (`web_<uuid>`, no
-    Telegram identity behind them at all) have no signature to check
-    against and keep the prior trust model; every `tg_`-prefixed id now
-    requires a matching, cryptographically-verified initData."""
+    """Every money or account action needs a verified Telegram identity.
+
+    Anonymous ``web_*`` accounts had no proof-of-possession at all and are
+    deliberately disabled during the incident response. Players must open
+    the Mini App from Telegram.
+    """
     if not player_id.startswith("tg_"):
-        return
+        raise HTTPException(status_code=403, detail="Open the app from Telegram to verify your identity")
     verified_id = extract_telegram_id(x_telegram_init_data)
     if not verified_id or f"tg_{verified_id}" != player_id:
         raise HTTPException(
@@ -263,14 +241,44 @@ async def resume_active_room_if_needed():
 
 app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
 
+cors_origins = [settings.public_base_url.rstrip("/")] if settings.public_base_url else []
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+_request_windows: dict[str, deque[float]] = defaultdict(deque)
+
+@app.middleware("http")
+async def security_headers_and_rate_limit(request: Request, call_next):
+    """Small in-process emergency limiter. Replace with Redis before scaling out."""
+    if request.url.path.startswith(("/api/", "/admin")):
+        client = request.client.host if request.client else "unknown"
+        key = f"{client}:{'admin' if request.url.path.startswith('/api/admin') else 'api'}"
+        now = datetime.now(timezone.utc).timestamp()
+        window = _request_windows[key]
+        while window and window[0] <= now - 60:
+            window.popleft()
+        maximum = 30 if key.endswith(":admin") else 120
+        if len(window) >= maximum:
+            from fastapi.responses import JSONResponse
+            return JSONResponse(status_code=429, content={"detail": "Too many requests; try again shortly"})
+        window.append(now)
+    response = await call_next(request)
+    response.headers.update({
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' wss: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    })
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 @app.exception_handler(Exception)
@@ -313,8 +321,8 @@ class CacheStaticFiles(_StaticFiles):
 app.mount("/static", CacheStaticFiles(directory="src/static"), name="static")
 templates = Jinja2Templates(directory="src/templates")
 
-UPLOADS_DIR = "src/static/uploads/deposits"
-os.makedirs(UPLOADS_DIR, exist_ok=True)
+UPLOADS_DIR = Path("uploads/deposits")
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def _save_screenshot(data_url: str) -> str:
@@ -330,7 +338,7 @@ def _save_screenshot(data_url: str) -> str:
     import re
     import uuid
 
-    match = re.match(r"^data:(image/\w+);base64,(.+)$", data_url)
+    match = re.match(r"^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$", data_url)
     if not match:
         raise ValueError("screenshot_base64 must be an image data URL")
     mime, encoded = match.groups()
@@ -338,13 +346,16 @@ def _save_screenshot(data_url: str) -> str:
     if len(encoded) > 8_000_000:  # ~6MB decoded ceiling, generous for a phone screenshot
         raise ValueError("Screenshot is too large")
     try:
-        raw = base64.b64decode(encoded)
+        raw = base64.b64decode(encoded, validate=True)
     except Exception:
         raise ValueError("Invalid image data")
+    signatures = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
+    if not raw.startswith(signatures[mime]) or (mime == "image/webp" and raw[8:12] != b"WEBP"):
+        raise ValueError("Screenshot content does not match its declared image type")
     filename = f"{uuid.uuid4()}.{ext}"
-    with open(os.path.join(UPLOADS_DIR, filename), "wb") as f:
+    with open(UPLOADS_DIR / filename, "wb") as f:
         f.write(raw)
-    return f"/static/uploads/deposits/{filename}"
+    return f"/api/admin/uploads/{filename}"
 
 
 @app.get("/")
@@ -701,7 +712,11 @@ async def claim_bingo(
 
 
 @app.post("/api/session/{room_id}/advance")
-async def advance_round(room_id: str):
+async def advance_round(
+    room_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Called when a player clicks "Go to Lobby" on the results screen -
     the ONLY way a round that has ended ever gets replaced by a new one.
     There is no timer anywhere in this flow; every player closes their
@@ -709,6 +724,10 @@ async def advance_round(room_id: str):
     calls this endpoint. It's safe to call from multiple players at
     once - the first call creates the next round, everyone else just gets
     handed that same new round."""
+    player_id = payload.get("player_id")
+    if not player_id:
+        raise HTTPException(status_code=400, detail="player_id is required")
+    await _require_player_identity(player_id, x_telegram_init_data)
     try:
         await get_room_service().get_room(room_id)  # 404s cleanly if it never existed
     except RoomNotFoundError as e:
@@ -746,10 +765,11 @@ async def create_link_code(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Step 1 of linking a web-only session to a real Telegram account
+    """Disabled during the security incident response.
     (Profile -> "Link Telegram Account"). Only makes sense for a
     `web_<uuid>` session that has no Telegram identity yet - a `tg_`
     session is already a verified Telegram account, nothing to link."""
+    raise HTTPException(status_code=410, detail="Browser account linking is disabled; open the app from Telegram")
     player_id = payload.get("player_id")
     if not player_id or not player_id.startswith("web_"):
         raise HTTPException(status_code=400, detail="Account linking is only for web sessions")
@@ -781,6 +801,7 @@ async def link_status(code: str):
     `_complete_account_link`), this hands the web page its new identity
     and a long-lived session token to authenticate with from then on -
     the one time this ever happens outside a real initData check."""
+    raise HTTPException(status_code=410, detail="Browser account linking is disabled; open the app from Telegram")
     record = await get_link_codes().get_by_code(code.strip().upper())
     if not record:
         raise HTTPException(status_code=404, detail="Unknown or expired link code")
@@ -1063,17 +1084,48 @@ async def get_referral_link(
 # require_admin_dep / require_super_admin_dep above)
 # ---------------------------------------------------------------------------
 
-@app.get("/api/admin/me")
-async def admin_me(
+@app.post("/api/admin/login")
+async def admin_login(
+    payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
-    x_admin_token: str | None = Header(default=None, alias="X-Admin-Token"),
-    x_telegram_id: str | None = Header(default=None, alias="X-Telegram-Id"),
 ):
-    telegram_id = await _resolve_telegram_id(x_telegram_init_data, x_admin_token, x_telegram_id)
+    """Login exists only inside Telegram and requires a per-admin TOTP factor."""
+    telegram_id = await _resolve_telegram_id(x_telegram_init_data)
     admin_service = get_admin_service()
-    is_admin = bool(telegram_id) and await admin_service.is_admin(telegram_id)
-    is_super = bool(telegram_id) and await admin_service.is_super_admin(telegram_id)
-    return {"is_admin": is_admin, "is_super_admin": is_super}
+    if not telegram_id or not await admin_service.is_admin(telegram_id) or not verify_totp(telegram_id, str(payload.get("totp_code", ""))):
+        raise HTTPException(status_code=403, detail="Telegram verification and a valid authenticator code are required")
+    from fastapi.responses import JSONResponse
+    response = JSONResponse({"is_admin": True, "is_super_admin": await admin_service.is_super_admin(telegram_id)})
+    response.set_cookie(
+        "admin_session", create_admin_session(telegram_id), max_age=ADMIN_SESSION_TTL_SECONDS,
+        httponly=True, secure=True, samesite="strict", path="/api/admin",
+    )
+    return response
+
+
+@app.post("/api/admin/logout")
+async def admin_logout():
+    from fastapi.responses import JSONResponse
+    response = JSONResponse({"message": "Logged out"})
+    response.delete_cookie("admin_session", path="/api/admin")
+    return response
+
+
+@app.get("/api/admin/me")
+async def admin_me(admin_id: str = Depends(require_admin_dep)):
+    admin_service = get_admin_service()
+    return {"is_admin": True, "is_super_admin": await admin_service.is_super_admin(admin_id)}
+
+
+@app.get("/api/admin/uploads/{filename}")
+async def admin_deposit_screenshot(filename: str, admin_id: str = Depends(require_admin_dep)):
+    """Payment evidence must never be available from the public static mount."""
+    if Path(filename).name != filename or not filename.endswith((".jpg", ".png", ".webp")):
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    path = UPLOADS_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    return FileResponse(path)
 
 
 @app.post("/api/admin/broadcasts")
@@ -1428,6 +1480,22 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     """Real-time channel for session events (number drawn, claims, players joining)."""
+    # A room stream reveals player activity and game state. Require a real,
+    # fresh Telegram identity and reject arbitrary room IDs before accepting.
+    protocol = websocket.headers.get("sec-websocket-protocol", "")
+    encoded_init_data = next((item.strip()[3:] for item in protocol.split(",") if item.strip().startswith("tg.")), "")
+    try:
+        init_data = base64.urlsafe_b64decode(encoded_init_data + "=" * (-len(encoded_init_data) % 4)).decode()
+    except (UnicodeDecodeError, ValueError):
+        init_data = ""
+    if not extract_telegram_id(init_data):
+        await websocket.close(code=4003)
+        return
+    try:
+        await get_room_service().get_room(room_id)
+    except RoomNotFoundError:
+        await websocket.close(code=4004)
+        return
     await manager.connect(websocket, room_id)
     try:
         while True:

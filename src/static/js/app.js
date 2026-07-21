@@ -85,25 +85,7 @@ function initIdentity() {
     return;
   }
 
-  // Not inside Telegram's WebView - check whether this browser already
-  // completed the "Link Telegram Account" flow before falling back to a
-  // fresh, anonymous web session. See openLinkTelegramModal() and
-  // pollLinkStatus() below for how these get set.
-  const linkedPlayerId = localStorage.getItem("ethio_bingo_linked_player_id");
-  const linkedToken = localStorage.getItem("ethio_bingo_web_session_token");
-  if (linkedPlayerId && linkedToken) {
-    state.playerId = linkedPlayerId;
-    state.telegramId = linkedPlayerId.replace(/^tg_/, "");
-    state.webSessionToken = linkedToken;
-    return;
-  }
-
-  let id = localStorage.getItem("ethio_bingo_web_id");
-  if (!id) {
-    id = `web_${crypto.randomUUID()}`;
-    localStorage.setItem("ethio_bingo_web_id", id);
-  }
-  state.playerId = id;
+  throw new Error("For your security, this game must be opened from the official Telegram bot.");
 }
 
 // ---------------------------------------------------------------------
@@ -125,15 +107,9 @@ function toast(msg, kind = "info") {
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  // Telegram's own signed initData string - the backend verifies this
-  // cryptographically to confirm the caller really is the Telegram user
-  // behind `state.playerId`, rather than trusting a bare id. A web-only
-  // session that has completed account linking sends its long-lived
-  // session token in this same header instead (the backend recognizes
-  // and verifies both forms - see extract_telegram_id). A brand new,
-  // unlinked web session sends neither, same as before.
+  // Telegram's own signed initData string is the only accepted player
+  // credential; long-lived browser bearer tokens are disabled.
   if (tg?.initData) headers["X-Telegram-Init-Data"] = tg.initData;
-  else if (state.webSessionToken) headers["X-Telegram-Init-Data"] = state.webSessionToken;
   const res = await fetch(`${API}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
@@ -647,7 +623,12 @@ function connectWebSocket() {
   state.ws?.close();
 
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${proto}//${location.host}/ws/${state.room.id}`);
+  // The browser WebSocket API cannot attach arbitrary headers. Send the
+  // short-lived Telegram assertion as a base64url WebSocket subprotocol,
+  // not in a query string where reverse proxies commonly log it.
+  const initData = tg?.initData || "";
+  const encodedInitData = btoa(unescape(encodeURIComponent(initData))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const ws = new WebSocket(`${proto}//${location.host}/ws/${state.room.id}`, [`tg.${encodedInitData}`]);
   ws._roomId = state.room.id;
   state.ws = ws;
 
@@ -811,7 +792,7 @@ async function goToLobby() {
   if (closeBtn) closeBtn.disabled = true;
   if (closeX) closeX.disabled = true;
   try {
-    const res = await api(`/api/session/${state.room.id}/advance`, { method: "POST" });
+    const res = await api(`/api/session/${state.room.id}/advance`, { method: "POST", body: JSON.stringify({ player_id: state.playerId }) });
     document.getElementById("winner-overlay").classList.add("hidden");
     await renderRoom(res.room);
   } catch (e) {

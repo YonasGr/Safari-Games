@@ -32,7 +32,6 @@ from telegram.ext import (
 )
 
 from src.core.config import settings
-from src.core.telegram_auth import create_web_session_token
 from src.models.schemas import Player
 from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services.admin_service import AdminService
@@ -250,6 +249,8 @@ class EthioBingoBot:
         `linked` with a fresh session token so the web page - which has
         been polling `GET /api/link/status/{code}` - picks it up and logs
         the browser in as this account from then on."""
+        await update.message.reply_text("Browser account linking is temporarily disabled for security. Please use the official Telegram Mini App.")
+        return
         record = await self.link_codes.get_by_code(code.strip().upper())
         if not record:
             await update.message.reply_text(
@@ -271,7 +272,7 @@ class EthioBingoBot:
             return
 
         linked_player_id = f"tg_{player.telegram_id}"
-        session_token = create_web_session_token(player.telegram_id)
+        session_token = None
 
         merged_wallet = await self.wallets.merge_wallets(record.web_player_id, linked_player_id)
 

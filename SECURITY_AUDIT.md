@@ -2,7 +2,10 @@
 
 **Date:** 2026-07-16
 **Scope:** Injection, auth bypass, secrets in code, unsafe dependencies
-**Status:** Critical issues fixed
+**Status:** Historical report — superseded by `INCIDENT_RESPONSE.md` on 2026-07-21.
+
+> Warning: this report describes intended fixes, not a guarantee of the
+> currently deployed source. Do not use it as a production-security sign-off.
 
 ---
 

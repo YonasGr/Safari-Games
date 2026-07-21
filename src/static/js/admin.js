@@ -2,7 +2,7 @@ const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 
-const state = { telegramId: null, adminToken: null, isSuperAdmin: false, inTelegram: !!tg?.initData };
+const state = { isSuperAdmin: false, inTelegram: !!tg?.initData };
 
 function toast(msg, kind = "info") {
   const el = document.getElementById("admin-toast");
@@ -15,32 +15,20 @@ function toast(msg, kind = "info") {
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  // Preferred: Telegram's own signed initData - cryptographically proves
-  // who's calling, can't be spoofed by typing a different id. Only used
-  // when this panel was actually opened from within Telegram.
-  if (state.inTelegram && tg?.initData) {
-    headers["X-Telegram-Init-Data"] = tg.initData;
-  } else {
-    // Fallback for a plain desktop browser (no Telegram context to sign
-    // anything): a claimed Telegram ID is only honored server-side if
-    // paired with the correct admin token secret.
-    headers["X-Telegram-Id"] = state.telegramId || "";
-    headers["X-Admin-Token"] = state.adminToken || "";
-  }
-  const res = await fetch(path, { ...options, headers });
+  const res = await fetch(path, { ...options, headers, credentials: "same-origin" });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.detail || "Request failed");
   return data;
 }
 
-async function login() {
-  const me = await api("/api/admin/me");
-  if (!me.is_admin) throw new Error("Access denied - this identity is not registered as an admin.");
+async function login(totpCode) {
+  if (!state.inTelegram || !tg?.initData) throw new Error("The admin panel can only be opened from Telegram.");
+  const me = await api("/api/admin/login", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": tg.initData },
+    body: JSON.stringify({ totp_code: totpCode }),
+  });
   state.isSuperAdmin = me.is_super_admin;
-  if (!state.inTelegram) {
-    localStorage.setItem("ethio_bingo_admin_id", state.telegramId);
-    localStorage.setItem("ethio_bingo_admin_token", state.adminToken);
-  }
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("admin-shell").classList.remove("hidden");
 
@@ -56,9 +44,8 @@ async function login() {
   await loadOverviewStats();
 }
 
-function logout() {
-  localStorage.removeItem("ethio_bingo_admin_id");
-  localStorage.removeItem("ethio_bingo_admin_token");
+async function logout() {
+  await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });
   location.reload();
 }
 
@@ -963,66 +950,32 @@ function makeStatusPill(status, adminName) {
 async function main() {
   wireNav();
   wireRefreshButtons();
+  document.getElementById("logout-btn")?.addEventListener("click", logout);
 
   if (state.inTelegram) {
-    // Inside Telegram: identity is proven by the signed initData itself -
-    // no manual ID entry, nothing to spoof.
     const loginScreen = document.getElementById("login-screen");
     loginScreen.innerHTML = "";
     const h2 = document.createElement("h2");
-    h2.textContent = "🔐 Signing in...";
+    h2.textContent = "🔐 Admin verification";
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "Verifying your Telegram identity.";
-    loginScreen.append(h2, p);
-    try {
-      await login();
-    } catch (err) {
-      loginScreen.innerHTML = "";
-      const h2Err = document.createElement("h2");
-      h2Err.textContent = "🔐 Access Denied";
-      const pErr = document.createElement("p");
-      pErr.className = "error-text";
-      pErr.textContent = err.message;
-      loginScreen.append(h2Err, pErr);
-    }
+    p.textContent = "Enter the current code from your authenticator app.";
+    const input = document.createElement("input");
+    input.type = "text"; input.inputMode = "numeric"; input.autocomplete = "one-time-code";
+    input.maxLength = 6; input.placeholder = "123456"; input.className = "admin-search";
+    const button = document.createElement("button");
+    button.className = "primary-btn"; button.textContent = "Verify and continue";
+    const error = document.createElement("p"); error.className = "error-text";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try { await login(input.value.trim()); }
+      catch (err) { error.textContent = err.message; button.disabled = false; }
+    });
+    loginScreen.append(h2, p, input, button, error);
     return;
   }
 
-  // Plain browser (no Telegram context): requires both a claimed
-  // Telegram ID and the admin token secret - disabled entirely unless
-  // ADMIN_PANEL_ACCESS_TOKEN is configured server-side.
-  const savedId = localStorage.getItem("ethio_bingo_admin_id") || "";
-  const savedToken = localStorage.getItem("ethio_bingo_admin_token") || "";
-  document.getElementById("login-telegram-id").value = savedId;
-  document.getElementById("login-admin-token").value = savedToken;
-
-  document.getElementById("login-btn")?.addEventListener("click", async () => {
-    const id = document.getElementById("login-telegram-id").value.trim();
-    const token = document.getElementById("login-admin-token").value.trim();
-    if (!id || !token) {
-      document.getElementById("login-error").textContent = "Both Telegram ID and admin token are required outside Telegram.";
-      return;
-    }
-    state.telegramId = id;
-    state.adminToken = token;
-    try {
-      await login();
-    } catch (err) {
-      document.getElementById("login-error").textContent = err.message;
-    }
-  });
-  document.getElementById("logout-btn")?.addEventListener("click", logout);
-
-  if (savedId && savedToken) {
-    state.telegramId = savedId;
-    state.adminToken = savedToken;
-    try {
-      await login();
-    } catch (err) {
-      document.getElementById("login-error").textContent = err.message;
-    }
-  }
+  document.getElementById("login-screen").innerHTML = "<div class=\"panel-card\"><h2>🔒 Telegram required</h2><p class=\"muted\">For security, the admin panel is available only from the official Telegram bot.</p></div>";
 }
 
 main();

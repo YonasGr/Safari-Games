@@ -47,45 +47,26 @@ def _init_data_for(user_id: int, bot_token: str) -> str:
 @pytest.mark.asyncio
 async def test_resolve_telegram_id_via_valid_init_data(bot_token):
     init_data = _init_data_for(42, bot_token)
-    result = await _resolve_telegram_id(init_data, None, None)
+    result = await _resolve_telegram_id(init_data)
     assert result == "42"
 
 
 @pytest.mark.asyncio
 async def test_resolve_telegram_id_rejects_invalid_init_data(bot_token):
-    result = await _resolve_telegram_id("garbage-not-signed", None, None)
+    result = await _resolve_telegram_id("garbage-not-signed")
     assert result is None
 
 
 @pytest.mark.asyncio
-async def test_resolve_telegram_id_ignores_admin_token_when_init_data_present(bot_token, monkeypatch):
-    """If initData is provided, it's authoritative - a bogus/absent admin
-    token alongside it must not matter, and a BAD initData must not fall
-    through to the (weaker) token path even if a valid token was also sent."""
-    monkeypatch.setattr(settings, "admin_panel_access_token", "supersecret")
+async def test_resolve_telegram_id_rejects_tampered_data(bot_token):
     tampered = _init_data_for(42, bot_token).replace("42", "999")
-    result = await _resolve_telegram_id(tampered, "supersecret", "42")
+    result = await _resolve_telegram_id(tampered)
     assert result is None
-
-
-@pytest.mark.asyncio
-async def test_resolve_telegram_id_fallback_requires_correct_token(monkeypatch):
-    monkeypatch.setattr(settings, "admin_panel_access_token", "supersecret")
-    assert await _resolve_telegram_id(None, "wrong-token", "42") is None
-    assert await _resolve_telegram_id(None, "supersecret", "42") == "42"
-
-
-@pytest.mark.asyncio
-async def test_resolve_telegram_id_fallback_disabled_when_no_token_configured(monkeypatch):
-    monkeypatch.setattr(settings, "admin_panel_access_token", None)
-    # Even a "correct-looking" claim with no configured secret must fail -
-    # the fallback path is entirely disabled, not just weakly guarded.
-    assert await _resolve_telegram_id(None, "anything", "42") is None
 
 
 @pytest.mark.asyncio
 async def test_resolve_telegram_id_no_credentials_at_all(bot_token):
-    assert await _resolve_telegram_id(None, None, None) is None
+    assert await _resolve_telegram_id(None) is None
 
 
 # ---------------------------------------------------------------------
@@ -117,8 +98,7 @@ async def test_require_player_identity_blocks_missing_init_data(bot_token):
 
 
 @pytest.mark.asyncio
-async def test_require_player_identity_allows_web_only_ids_unverified(bot_token):
-    """Web-only sessions have no Telegram identity to verify against at
-    all - this is a known, documented limitation (see the function's
-    docstring), not a bug: there's nothing to check."""
-    await _require_player_identity("web_some-uuid", None)  # must not raise
+async def test_require_player_identity_blocks_web_only_ids(bot_token):
+    with pytest.raises(HTTPException) as exc_info:
+        await _require_player_identity("web_some-uuid", None)
+    assert exc_info.value.status_code == 403

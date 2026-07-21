@@ -212,22 +212,25 @@ Actions -> New repository secret):
 
 | Secret name | Value |
 |---|---|
-| `AZURE_CREDENTIALS` | The entire JSON block from the command above |
+| `AZURE_CREDENTIALS` | The entire JSON block from the command above; store it as a protected **production environment** secret. |
 | `ACR_USERNAME` | `az acr credential show --name <your-acr> --query username -o tsv` |
 | `ACR_PASSWORD` | `az acr credential show --name <your-acr> --query "passwords[0].value" -o tsv` |
 | `TELEGRAM_BOT_TOKEN` | Your bot token from @BotFather |
 | `TELEGRAM_BOT_USERNAME` | *(optional)* Your bot's `@username`, no `@`. Only used to build the one-tap deep link in the web app's account-linking flow; leave it empty and that flow still works, just with a manual `/link CODE` step instead of a button. |
 | `DATABASE_URL` | Your Supabase Postgres connection string (Transaction pooler variant - see [Section 1](#1-one-time-supabase-setup)) |
 | `SECRET_KEY` | Your app's secret key |
+| `BOT_CONFIG_SECRET_KEY` | A separate random value used only to satisfy the bot's shared configuration; it must not equal `SECRET_KEY`. |
 | `SUPER_ADMIN_TELEGRAM_ID` | Your Telegram numeric ID |
 | `ADMIN_TELEGRAM_IDS` | Comma-separated admin Telegram IDs |
-| `ADMIN_PANEL_ACCESS_TOKEN` | A long random value (`openssl rand -hex 32`) for admin-panel-outside-Telegram access, or leave empty to disable that fallback |
+| `ADMIN_TOTP_SECRETS` | Per-admin Base32 TOTP seed mapping. Supplied only to the API container; desktop admin access is disabled. |
 
-None of these are ever written to the repo or printed to logs - the
-workflow only references them as `${{ secrets.NAME }}`, and
-`DATABASE_URL` specifically is passed via `--secure-environment-variables`
-(Azure's mechanism for env vars that shouldn't be visible via
-`az container show`/logs), since it embeds your database password.
+Create a GitHub Environment named **production**, place these values in its
+Environment secrets, and require one or more trusted reviewers before a
+deployment. The workflow references values only as `${{ secrets.NAME }}` and
+does not echo them. All runtime secrets are passed with
+`--secure-environment-variables`, which prevents them appearing in
+`az container show`; failed-deploy diagnostics also intentionally do not copy
+container logs into GitHub Actions.
 
 Non-secret config (resource group name, ACR login server, container
 names, region, your domain, game/deposit/withdrawal tuning values) is
@@ -267,4 +270,3 @@ redeploy that exact commit again.
   registry, resource group, or DNS records.
 - Rotating secrets - update the GitHub secret; the workflow always reads
   the current value on the next run.
-
