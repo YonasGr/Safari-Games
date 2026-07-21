@@ -50,18 +50,10 @@ async function login() {
   if (mobileBadge) mobileBadge.textContent = badgeText;
 
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
-  await Promise.all([
-    loadOverviewStats(),
-    loadDeposits(),
-    loadWithdrawals(),
-    loadPaymentMethods(),
-    loadUsers(),
-    loadGames(),
-    loadReferrals(),
-    state.isSuperAdmin && loadAdmins(),
-    state.isSuperAdmin && loadSuperAdminPanel(),
-    state.isSuperAdmin && loadSettings(),
-  ]);
+  // Load the visible overview first.  Eagerly fetching every admin tab used
+  // to trigger large directory/history/referral requests on every login and
+  // compete directly with live games for the single API process.
+  await loadOverviewStats();
 }
 
 function logout() {
@@ -86,6 +78,7 @@ function wireNav() {
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      loadTab(btn.dataset.tab);
       if (window.innerWidth <= 992) closeSidebar();
     });
   });
@@ -96,6 +89,24 @@ function wireNav() {
   });
 
   overlay?.addEventListener("click", closeSidebar);
+}
+
+const loadedTabs = new Set(["dashboard"]);
+function loadTab(tab) {
+  if (loadedTabs.has(tab)) return;
+  loadedTabs.add(tab);
+  const loaders = {
+    dashboard: loadOverviewStats,
+    deposits: loadDeposits,
+    withdrawals: loadWithdrawals,
+    payments: loadPaymentMethods,
+    users: loadUsers,
+    games: loadGames,
+    referrals: loadReferrals,
+    admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
+    settings: loadSettings,
+  };
+  loaders[tab]?.().catch((err) => toast(err.message || "Failed to load data", "error"));
 }
 
 // ── Refresh buttons for Deposits / Withdrawals ─────────────────────

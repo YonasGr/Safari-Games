@@ -25,6 +25,7 @@ from typing import Dict, Set
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -69,12 +70,19 @@ class ConnectionManager:
                 del self.active_connections[room_id]
 
     async def broadcast(self, room_id: str, message: dict):
-        dead = set()
-        for connection in self.active_connections.get(room_id, set()):
+        connections = tuple(self.active_connections.get(room_id, set()))
+
+        async def send(connection: WebSocket) -> WebSocket | None:
             try:
                 await connection.send_json(message)
             except Exception:
-                dead.add(connection)
+                return connection
+            return None
+
+        # A slow mobile connection must not make every other player wait for
+        # its socket write.  Send all frames concurrently, then prune failed
+        # sockets after the fan-out completes.
+        dead = [socket for socket in await asyncio.gather(*(send(c) for c in connections)) if socket]
         for connection in dead:
             self.disconnect(connection, room_id)
 
@@ -261,6 +269,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.exception_handler(Exception)
@@ -285,14 +294,22 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 APP_VERSION = "4"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
-class NoCacheStaticFiles(_StaticFiles):
-    """Static files that refuse to be cached, so a new APP_VERSION always wins."""
+class CacheStaticFiles(_StaticFiles):
+    """Cache fingerprinted application assets, but never payment uploads.
+
+    The deploy workflow rewrites every CSS/JS URL with the commit SHA, so
+    these files are safe to cache aggressively.  The previous `no-store`
+    policy made every Telegram launch download the same assets again.
+    """
     async def get_response(self, path, scope):
         resp = await super().get_response(path, scope)
-        resp.headers.update({"Cache-Control": "no-store, must-revalidate"})
+        if path.startswith("uploads/"):
+            resp.headers.update({"Cache-Control": "no-store, must-revalidate"})
+        else:
+            resp.headers.update({"Cache-Control": "public, max-age=31536000, immutable"})
         return resp
 
-app.mount("/static", NoCacheStaticFiles(directory="src/static"), name="static")
+app.mount("/static", CacheStaticFiles(directory="src/static"), name="static")
 templates = Jinja2Templates(directory="src/templates")
 
 UPLOADS_DIR = "src/static/uploads/deposits"
@@ -369,7 +386,7 @@ def _reshape_winners(winners: list) -> list:
     return reshaped
 
 
-async def _room_summary(room, players=None) -> dict:
+async def _room_summary(room, player_count: int = 0) -> dict:
     # Players should see what a winner actually walks away with, not the
     # raw total stakes collected - the platform keeps a cut, so the
     # in-game "Prize pool" figure is the pool after that deduction.
@@ -395,26 +412,16 @@ async def _room_summary(room, players=None) -> dict:
         "cards_per_player": room.cards_per_player,
         "cartela_min": getattr(room, "cartela_min", 1),
         "cartela_max": getattr(room, "cartela_max", 250),
-        "players": players or [],
+        # Kept as an empty legacy field for old clients.  Returning every
+        # player/card on each refresh was the production N+1 query source.
+        "players": [],
+        "player_count": player_count,
     }
 
 
-async def _players_in_room(room_id: str) -> list:
-    cards = await get_room_service().cards.list_by_room(room_id)
-    player_repo = PlayerRepository()
-    out = []
-    for c in cards:
-        try:
-            p = await player_repo.get_by_id(c.owner_id)
-        except Exception:  # noqa: BLE001
-            logger.exception("Failed to load player %s for room %s", c.owner_id, room_id)
-            p = None
-        out.append({
-            "id": c.owner_id,
-            "name": p.display_name if p else "Player",
-            "cartela_number": c.cartela_number,
-        })
-    return out
+async def _player_count_in_room(room_id: str) -> int:
+    """One aggregate query for the hot session route (never card grids/N+1)."""
+    return await get_room_service().cards.count_players_by_room(room_id)
 
 
 # ---------------------------------------------------------------------------
@@ -429,8 +436,8 @@ async def get_session():
     whether to show the cartela picker, the live game, or the results
     screen for a round that just ended."""
     room = await get_room_service().get_or_create_waiting_session()
-    players = await _players_in_room(room.id)
-    return await _room_summary(room, players)
+    player_count = await _player_count_in_room(room.id)
+    return await _room_summary(room, player_count)
 
 
 @app.get("/api/session/{room_id}")
@@ -439,8 +446,8 @@ async def get_session_by_id(room_id: str):
         room = await get_room_service().get_room(room_id)
     except RoomNotFoundError:
         raise HTTPException(status_code=404, detail="Session not found")
-    players = await _players_in_room(room_id)
-    return await _room_summary(room, players)
+    player_count = await _player_count_in_room(room_id)
+    return await _room_summary(room, player_count)
 
 
 @app.get("/api/session/{room_id}/my-card")
@@ -1222,25 +1229,15 @@ async def admin_reject_withdrawal(transaction_id: str, payload: dict = Body(defa
 async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_admin_dep)):
     """Registered users with their wallet breakdown - for the admin
     panel's Users tab. Ordered most-recently-registered first."""
-    players = await PlayerRepository().list_all(limit=limit)
-    wallet_service = get_wallet_service()
-    out = []
-    for p in players:
-        wallet = await wallet_service.get_or_create_wallet(p.id)
-        out.append({
-            "id": p.id,
-            "telegram_id": p.telegram_id,
-            "display_name": p.display_name,
-            "phone_number": p.phone_number,
-            "registration_state": p.registration_state,
-            "balance": wallet.balance,
-            "won_balance": wallet.won_balance,
-            "bonus_balance": wallet.bonus_balance,
-            "lifetime_deposited": wallet.lifetime_deposited,
-            "is_banned": p.is_banned,
-            "ban_reason": p.ban_reason,
-            "created_at": p.created_at.isoformat(),
-        })
+    rows = await PlayerRepository().list_all_with_wallets(limit=limit)
+    out = [{
+        "id": p["id"], "telegram_id": p["telegram_id"],
+        "display_name": p["display_name"], "phone_number": p["phone_number"],
+        "registration_state": p["registration_state"], "balance": p["balance"],
+        "won_balance": p["won_balance"], "bonus_balance": p["bonus_balance"],
+        "lifetime_deposited": p["lifetime_deposited"], "is_banned": p["is_banned"],
+        "ban_reason": p["ban_reason"], "created_at": p["created_at"].isoformat(),
+    } for p in rows]
     return {"users": out, "total_shown": len(out)}
 
 
@@ -1293,12 +1290,13 @@ async def admin_list_games(limit: int = 50, admin_id: str = Depends(require_admi
     """Recent rounds (finished and in-progress) with full winner detail -
     who won, which cartela, how much - for the admin panel's Games tab."""
     rooms = await get_room_service().rooms.list_recent(limit=limit)
-    player_repo = PlayerRepository()
+    winner_ids = [w.get("player_id") for room in rooms for w in room.winners if w.get("player_id")]
+    players_by_id = {p.id: p for p in await PlayerRepository().list_by_ids(winner_ids)}
     out = []
     for room in rooms:
         winners_detail = []
         for w in room.winners:
-            wp = await player_repo.get_by_id(w.get("player_id"))
+            wp = players_by_id.get(w.get("player_id"))
             winners_detail.append({
                 "player_id": w.get("player_id"),
                 "player_name": wp.display_name if wp else w.get("player_id"),

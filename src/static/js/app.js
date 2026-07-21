@@ -453,7 +453,7 @@ async function renderLobby(room, switchedRoom) {
   }
   renderCartelaPreview();
   renderCartelaGrid();
-  const uniquePlayers = new Set(room.players.map((p) => p.id)).size;
+  const uniquePlayers = room.player_count ?? new Set((room.players || []).map((p) => p.id)).size;
   document.getElementById("lobby-status").textContent = uniquePlayers
     ? `${uniquePlayers} player(s) have reserved a cartela.`
     : "Be the first to pick a cartela and the round will begin.";
@@ -490,7 +490,7 @@ function showWaitingScreen(room) {
   showView("waiting-view");
 
   const calledCount = (room.called_numbers || []).length;
-  const playerCount = new Set((room.players || []).map((p) => p.id)).size;
+  const playerCount = room.player_count ?? new Set((room.players || []).map((p) => p.id)).size;
   const prizePool   = room.prize_pool || 0;
 
   const numEl    = document.getElementById("wait-numbers-called");
@@ -619,7 +619,12 @@ async function onClaimBingo(card, silent = false) {
 // ---------------------------------------------------------------------
 function startPolling() {
   clearInterval(state.pollTimer);
-  state.pollTimer = setInterval(refreshCurrentRoom, 3000);
+  // WebSocket delivery is the normal real-time path.  Keep a slower safety
+  // sync for dropped Telegram sockets; a 3s full-session poll per player
+  // overwhelmed the API/database as rooms grew.
+  state.pollTimer = setInterval(() => {
+    if (!document.hidden) refreshCurrentRoom();
+  }, 15000);
 }
 
 // ---------------------------------------------------------------------

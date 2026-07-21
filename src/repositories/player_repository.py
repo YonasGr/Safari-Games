@@ -1,5 +1,5 @@
 """Postgres repository for players."""
-from typing import List, Optional
+from typing import Iterable, List, Optional
 
 from src.models.schemas import Player, utcnow
 from src.repositories.base import BaseRepository
@@ -26,6 +26,30 @@ class PlayerRepository(BaseRepository):
 
     async def count(self) -> int:
         return await self._fetchval("SELECT COUNT(*) FROM players")
+
+    async def list_by_ids(self, player_ids: Iterable[str]) -> List[Player]:
+        """Batch lookup for admin/history views; avoids one query per row."""
+        ids = list(dict.fromkeys(player_ids))
+        if not ids:
+            return []
+        rows = await self._fetch("SELECT * FROM players WHERE id = ANY($1::text[])", ids)
+        return [Player(**r) for r in rows]
+
+    async def list_all_with_wallets(self, limit: int = 100) -> list[dict]:
+        """Admin directory in one query instead of an N+1 wallet lookup."""
+        return await self._fetch(
+            """
+            SELECT p.*, COALESCE(w.balance, 0) AS balance,
+                   COALESCE(w.won_balance, 0) AS won_balance,
+                   COALESCE(w.bonus_balance, 0) AS bonus_balance,
+                   COALESCE(w.lifetime_deposited, 0) AS lifetime_deposited
+            FROM players p
+            LEFT JOIN wallets w ON w.player_id = p.id
+            ORDER BY p.created_at DESC
+            LIMIT $1
+            """,
+            limit,
+        )
 
     async def create(
         self,

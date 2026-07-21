@@ -52,6 +52,14 @@ class CardRepository(BaseRepository):
         )
         return [c for c in (self._parse(r) for r in rows) if c is not None]
 
+    async def count_players_by_room(self, room_id: str) -> int:
+        """Return the number of distinct players in a round without
+        transferring every card grid.  This is used by the hot session
+        endpoint, which every open Mini App periodically refreshes."""
+        return await self._fetchval(
+            "SELECT COUNT(DISTINCT owner_id) FROM cards WHERE room_id = $1", room_id
+        )
+
     async def update_grid(self, card_id: str, grid: list) -> None:
         await self._execute("UPDATE cards SET grid = $2 WHERE id = $1", card_id, grid)
 
