@@ -26,11 +26,15 @@ class Player(BaseModel):
 
     id: str = Field(default_factory=new_id)
     telegram_id: str
-    display_name: str  # Telegram name, used until registration completes
+    display_name: str  # Telegram name - used everywhere, incl. after registration
     avatar_url: Optional[str] = None
     phone_number: Optional[str] = None  # from Telegram's shared-contact button
-    payment_name: Optional[str] = None  # full name used to reconcile payment screenshots
-    registration_state: str = "pending_contact"  # pending_contact | pending_name | complete
+    # Full/real name used to reconcile payment screenshots. NOT collected at
+    # registration (that used to cause drop-off) - it's asked for the first
+    # time the player deposits or withdraws, via the wallet flows.
+    payment_name: Optional[str] = None
+    registration_state: str = "pending_contact"  # pending_contact | complete - sharing
+    # contact via the Telegram button is now the only step needed to finish registering.
     # Saved withdrawal destinations, keyed by payment method id, e.g.
     # {"telebirr": "0912345678", "cbe": "1000123456789"}. Players must set
     # these once before they can request a withdrawal via that method.

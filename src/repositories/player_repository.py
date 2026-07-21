@@ -83,14 +83,19 @@ class PlayerRepository(BaseRepository):
         await self._update_fields("players", "id", player_id, fields)
 
     async def set_contact(self, player_id: str, phone_number: str) -> None:
+        """Sharing contact is now the ONLY step required to finish
+        registration - no more separate "what's your full name?" prompt.
+        We already have their Telegram display name; their real/payment
+        name (used to reconcile payment screenshots) is asked for later,
+        at the moment they actually deposit or withdraw."""
         await self.update(
-            player_id, {"phone_number": phone_number, "registration_state": "pending_name"}
+            player_id, {"phone_number": phone_number, "registration_state": "complete"}
         )
 
     async def set_payment_name(self, player_id: str, payment_name: str) -> None:
-        await self.update(
-            player_id, {"payment_name": payment_name, "registration_state": "complete"}
-        )
+        """Called from the deposit/withdraw flows (not registration) once
+        we need the player's real/payment name to reconcile funds."""
+        await self.update(player_id, {"payment_name": payment_name})
 
     async def set_withdrawal_account(self, player_id: str, method_key: str, address: str) -> None:
         player = await self.get_by_id(player_id)

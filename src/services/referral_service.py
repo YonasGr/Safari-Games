@@ -10,7 +10,7 @@ How it works end-to-end:
    the new player's `referred_by` field AND creates a `Referral` audit
    record (referrer -> referred) - but doesn't pay anything yet.
 3. The bonus is only paid once the REFERRED player finishes registering
-   (shares contact + name) - `award_if_eligible` is called from the same
+   (shares their contact) - `award_if_eligible` is called from the same
    place `Player.registration_state` flips to "complete". Requiring a
    real registration (not just a link tap) is a meaningful anti-abuse bar.
 4. A referrer is only ever PAID for their first

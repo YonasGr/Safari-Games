@@ -1,11 +1,12 @@
 """
 Safric Bingo Telegram Bot.
 
-Handles registration (phone + payment name), the wallet (balance, top-up
-with screenshot -> admin approval, one-time free credit), and launching the
-live global game (the HTML5 Mini App at `/app`). Gameplay itself happens in
-the Mini App, which talks to the same Firestore data via the FastAPI
-backend (`src/api/main.py`).
+Handles registration (just sharing their phone/contact - real/payment name
+is collected later, only when they deposit or withdraw), the wallet
+(balance, top-up with screenshot -> admin approval, one-time free credit),
+and launching the live global game (the HTML5 Mini App at `/app`). Gameplay
+itself happens in the Mini App, which talks to the same Firestore data via
+the FastAPI backend (`src/api/main.py`).
 """
 import asyncio
 import logging
@@ -135,7 +136,8 @@ class EthioBingoBot:
         return update.from_user, update.message
 
     # ------------------------------------------------------------------
-    # Registration: contact -> payment name -> free credit
+    # Registration: contact -> free credit (that's it - real/payment name
+    # is asked for later, at deposit/withdraw time, not during sign-up)
     # ------------------------------------------------------------------
 
     async def start_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -179,7 +181,7 @@ class EthioBingoBot:
                                 f"🔔 *New Referral Link Click!*\n\n"
                                 f"Your friend *{friend_name}* just started the bot using your invite link.\n"
                                 f"• Status: *Pending registration* ⏳\n\n"
-                                f"You will receive your bonus once they share their contact and full name."
+                                f"You will receive your bonus once they share their contact."
                             ),
                             parse_mode="Markdown",
                         )
@@ -313,13 +315,6 @@ class EthioBingoBot:
                     parse_mode="Markdown",
                     reply_markup=inline_keyboard,
                 )
-        elif player.registration_state == "pending_name":
-            await update.message.reply_text(
-                "✅ Got it. Now, what is your *full name*? This is the name we'll "
-                "match against your payment confirmations when you top up.",
-                parse_mode="Markdown",
-                reply_markup=ReplyKeyboardRemove(),
-            )
         else:
             await self._send_main_menu(update, player, context)
 
@@ -359,16 +354,50 @@ class EthioBingoBot:
 
         player = await self.players.get_or_create(telegram_id=str(user.id), display_name=user.full_name or f"Player{user.id}")
         await self.players.set_contact(player.id, contact.phone_number)
-        await update.message.reply_text(
-            "✅ Thanks! Now, what is your *full name*? We'll use this to confirm your "
-            "payment screenshots when you top up.",
-            parse_mode="Markdown",
-            reply_markup=ReplyKeyboardRemove(),
-        )
+        player = await self.players.get_by_id(player.id)
+
+        # Sharing contact is now the only registration step - go straight
+        # to "you're registered" + bonus, instead of also asking for a
+        # full/payment name (that used to trip people up and made many
+        # of them drop off). We'll ask for their real/payment name later,
+        # only when they actually deposit or withdraw money.
+        grant = await self.wallets.grant_free_credit_if_eligible(player.id)
+        msg = f"🎉 All set, *{player.display_name}*! You're registered."
+        if grant:
+            s = await self.admin_service.get_settings()
+            msg += (
+                f"\n\n🎁 We've added a *{grant.amount} ETB* bonus to your wallet so you can try the game - "
+                f"good for {grant.amount // s.stake_amount} round(s). Bonus funds are playable "
+                "but not withdrawable; deposit real funds to unlock withdrawals."
+            )
+        await update.message.reply_text(msg, parse_mode="Markdown", reply_markup=ReplyKeyboardRemove())
+
+        # Credit the referrer (if any) now that registration is complete
+        try:
+            award = await self.referral_service.award_if_eligible(player)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to process referral award for player %s", player.id)
+            award = None
+        if award:
+            referrer = award["referrer"]
+            try:
+                await context.bot.send_message(
+                    chat_id=int(referrer.telegram_id),
+                    text=(
+                        f"🎉 Your referral *{player.display_name}* just registered!\n"
+                        f"You've earned *{award['bonus_amount']} ETB* bonus credit. "
+                        f"Total referrals: {award['new_count']}/{award['cap']}."
+                    ),
+                    parse_mode="Markdown",
+                )
+            except Exception:  # noqa: BLE001
+                logger.exception("Failed to notify referrer %s", referrer.telegram_id)
+
+        await self._send_main_menu(update, player, context)
 
     async def text_received(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
-        """Routes free-text input depending on what we're waiting on: the
-        player's name during registration, or a custom top-up amount."""
+        """Routes free-text input depending on what we're waiting on - e.g.
+        a custom top-up amount, or the legal name during a withdrawal."""
         user = update.effective_user
         player = await self.players.get_by_telegram_id(str(user.id))
         if not player:
@@ -376,48 +405,6 @@ class EthioBingoBot:
             return
 
         text = (update.message.text or "").strip()
-
-        # Step: waiting for full name to finish registration.
-        if player.registration_state == "pending_name":
-            if len(text) < 2:
-                await update.message.reply_text("Please send your full name (at least 2 characters).")
-                return
-            await self.players.set_payment_name(player.id, text)
-            grant = await self.wallets.grant_free_credit_if_eligible(player.id)
-            msg = f"🎉 All set, *{text}*! You're registered."
-            if grant:
-                s = await self.admin_service.get_settings()
-                msg += (
-                    f"\n\n🎁 We've added a *{grant.amount} ETB* bonus to your wallet so you can try the game - "
-                    f"good for {grant.amount // s.stake_amount} round(s). Bonus funds are playable "
-                    "but not withdrawable; deposit real funds to unlock withdrawals."
-                )
-            await update.message.reply_text(msg, parse_mode="Markdown")
-            player = await self.players.get_by_id(player.id)
-
-            # Credit the referrer (if any) now that registration is complete
-            try:
-                award = await self.referral_service.award_if_eligible(player)
-            except Exception:  # noqa: BLE001
-                logger.exception("Failed to process referral award for player %s", player.id)
-                award = None
-            if award:
-                referrer = award["referrer"]
-                try:
-                    await self.app.bot.send_message(
-                        chat_id=int(referrer.telegram_id),
-                        text=(
-                            f"🎉 Your referral *{player.payment_name or player.display_name}* just registered!\n"
-                            f"You've earned *{award['bonus_amount']} ETB* bonus credit. "
-                            f"Total referrals: {award['new_count']}/{award['cap']}."
-                        ),
-                        parse_mode="Markdown",
-                    )
-                except Exception:  # noqa: BLE001
-                    logger.exception("Failed to notify referrer %s", referrer.telegram_id)
-
-            await self._send_main_menu(update, player)
-            return
 
         # Step: waiting for a top-up amount
         if context.user_data.get("topup_state") == "awaiting_amount":
@@ -435,10 +422,36 @@ class EthioBingoBot:
                 )
                 return
             context.user_data["topup_amount"] = amount
+            if player.payment_name:
+                context.user_data["topup_state"] = "awaiting_screenshot"
+                await update.message.reply_text(
+                    f"📸 Got it - {amount} ETB.\n\n"
+                    "Now send a *screenshot* of your payment confirmation.",
+                    parse_mode="Markdown",
+                )
+            else:
+                # First-ever deposit: we don't have their real/payment name
+                # on file yet (we stopped asking for it at registration),
+                # so grab it now - it's used to match this deposit to their
+                # payment confirmation.
+                context.user_data["topup_state"] = "awaiting_payment_name"
+                await update.message.reply_text(
+                    f"👤 Got it - {amount} ETB.\n\n"
+                    "What name did you use to send the payment (as it appears on the "
+                    "transfer/receipt)? We only need this once.",
+                    parse_mode="Markdown",
+                )
+            return
+
+        # Step: waiting for the payment name on a first-ever deposit
+        if context.user_data.get("topup_state") == "awaiting_payment_name":
+            if len(text) < 2:
+                await update.message.reply_text("Please enter the name used for the payment.")
+                return
+            await self.players.set_payment_name(player.id, text)
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                f"📸 Got it - {amount} ETB.\n\n"
-                "Now send a *screenshot* of your payment confirmation.",
+                "📸 Thanks! Now send a *screenshot* of your payment confirmation.",
                 parse_mode="Markdown",
             )
             return
@@ -480,6 +493,10 @@ class EthioBingoBot:
                 return
             context.user_data["withdraw_legal_name"] = text
             context.user_data["withdraw_state"] = "awaiting_address"
+            # Save this as their payment/real name for future reference
+            # (shown on the main menu, used for deposit reconciliation)
+            # now that we no longer collect it during registration.
+            await self.players.set_payment_name(player.id, text)
             method_key = context.user_data.get("withdraw_method")
             methods = await self.admin_service.list_payment_methods(active_only=True)
             method = next((m for m in methods if m.key == method_key), None)
