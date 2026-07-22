@@ -96,7 +96,7 @@ class RoomService:
         stake_amount = s.stake_amount
         countdown_seconds = s.lobby_countdown_seconds
         cards_per_player = s.cards_per_player
-        min_players = max(2, s.min_players_to_start)
+        min_players = s.min_players_to_start
         cartela_min = s.cartela_min
         cartela_max = s.cartela_max
 
@@ -346,7 +346,7 @@ class RoomService:
         cards = await self.cards.list_by_room(room_id)
         unique_players = len(set(c.owner_id for c in cards))
         s = await self.settings_repo.get_or_create()
-        required_players = max(2, s.min_players_to_start)
+        required_players = s.min_players_to_start
         if unique_players < required_players:
             cancelled_reason = (
                 f"Need {required_players} player(s) to start, only {unique_players} joined"

@@ -107,8 +107,8 @@ class GameRoom(BaseModel):
     stake_amount: int = 10  # ETB cost to join, deducted from wallet on cartela selection
     prize_pool: int = 0  # sum of stakes collected so far this round
     taken_cartelas: List[int] = Field(default_factory=list)  # cartela numbers already claimed this round
-    # This remains admin-tunable, but a real multiplayer round never starts
-    # with fewer than two distinct players.
+    # Admin-managed threshold. The admin service rejects values below two;
+    # this model default keeps new deployments safe.
     min_players_to_start: int = 2
     countdown_seconds: int = 30  # time players get to pick cartelas before auto-start
     # Cartela number range players can pick from.
