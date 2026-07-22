@@ -40,7 +40,7 @@ from src.core.db import close_db, init_db
 from src.core.admin_auth import ADMIN_SESSION_TTL_SECONDS, create_admin_session, verify_admin_session, verify_totp
 from src.core.telegram_auth import extract_telegram_id
 from src.models.schemas import LinkCode
-from src.repositories import LinkCodeRepository, PlayerRepository
+from src.repositories import LinkCodeRepository, PaymentMethodRepository, PlayerRepository
 from src.services import (
     CartelaTakenError,
     InsufficientBalanceError,
@@ -197,9 +197,8 @@ async def lifespan(app: FastAPI):
         await init_db()
         try:
             await get_admin_service().ensure_super_admin_bootstrapped()
-            await get_admin_service().ensure_default_payment_methods()
         except Exception:  # noqa: BLE001
-            logger.exception("Startup admin/payment bootstrap failed (database not reachable yet?)")
+            logger.exception("Startup admin bootstrap failed (database not reachable yet?)")
         try:
             await resume_active_room_if_needed()
         except Exception:  # noqa: BLE001
@@ -935,6 +934,9 @@ async def set_withdrawal_account(
     player = await player_repo.get_by_id(player_id)
     if not player:
         raise HTTPException(status_code=404, detail="Player not found - please open the game via Telegram /start first")
+    method = await PaymentMethodRepository().get_by_key(method_key)
+    if not method or not method.active or not method.supports_withdrawal:
+        raise HTTPException(status_code=400, detail="Choose an active withdrawal payment method")
     await player_repo.set_withdrawal_account(player_id, method_key, address)
     return {"message": "Withdrawal address saved"}
 
@@ -961,6 +963,9 @@ async def request_withdrawal(
 
     player = await PlayerRepository().get_by_id(player_id)
     address = (player.withdrawal_accounts or {}).get(payment_method) if player else None
+    method = await PaymentMethodRepository().get_by_key(payment_method)
+    if not method or not method.active or not method.supports_withdrawal:
+        raise HTTPException(status_code=400, detail="Choose an active withdrawal payment method")
     if not address:
         raise HTTPException(status_code=400, detail=f"Set your {payment_method} withdrawal address first")
 
@@ -1175,6 +1180,8 @@ async def admin_add_admin(payload: dict = Body(...), requester: str = Depends(re
         admin = await get_admin_service().add_admin(requester, str(new_id))
     except NotSuperAdminError as e:
         raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return {"telegram_id": admin.telegram_id}
 
 
@@ -1253,6 +1260,8 @@ async def admin_update_settings(payload: dict = Body(...), requester: str = Depe
         s = await get_admin_service().update_settings(requester, payload)
     except NotSuperAdminError as e:
         raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     return s.model_dump()
 
 
@@ -1329,11 +1338,15 @@ async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_adm
     rows = await PlayerRepository().list_all_with_wallets(limit=limit)
     out = [{
         "id": p["id"], "telegram_id": p["telegram_id"],
-        "display_name": p["display_name"], "phone_number": p["phone_number"],
+        "display_name": p["display_name"], "avatar_url": p["avatar_url"], "phone_number": p["phone_number"],
+        "payment_name": p["payment_name"],
         "registration_state": p["registration_state"], "balance": p["balance"],
         "won_balance": p["won_balance"], "bonus_balance": p["bonus_balance"],
         "lifetime_deposited": p["lifetime_deposited"], "is_banned": p["is_banned"],
-        "ban_reason": p["ban_reason"], "created_at": p["created_at"].isoformat(),
+        "ban_reason": p["ban_reason"], "withdrawal_accounts": p["withdrawal_accounts"],
+        "auto_bingo_enabled": p["auto_bingo_enabled"], "referred_by": p["referred_by"],
+        "referral_count": p["referral_count"], "created_at": p["created_at"].isoformat(),
+        "updated_at": p["updated_at"].isoformat(),
     } for p in rows]
     return {"users": out, "total_shown": len(out)}
 
@@ -1403,15 +1416,31 @@ async def admin_list_games(limit: int = 50, admin_id: str = Depends(require_admi
             })
         out.append({
             "id": room.id,
+            "host_id": room.host_id,
+            "variant": room.variant,
             "state": room.state,
             "stake_amount": room.stake_amount,
             "prize_pool": room.prize_pool,
             "players_count": len(room.taken_cartelas),
             "called_numbers_count": len(room.called_numbers),
+            "called_numbers": room.called_numbers,
+            "draw_pool_remaining": len(room.draw_pool),
+            "pattern": room.pattern,
+            "cards_per_player": room.cards_per_player,
+            "min_players_to_start": room.min_players_to_start,
+            "countdown_seconds": room.countdown_seconds,
+            "countdown_started_at": room.countdown_started_at.isoformat() if room.countdown_started_at else None,
+            "draw_interval": room.draw_interval,
+            "auto_draw": room.auto_draw,
+            "cartela_min": room.cartela_min,
+            "cartela_max": room.cartela_max,
+            "taken_cartelas": room.taken_cartelas,
+            "advanced": room.advanced,
             "winners": winners_detail,
             "end_reason": getattr(room, "end_reason", None),
             "terminated": bool(getattr(room, "end_reason", None)) and "admin_terminated" in str(getattr(room, "end_reason", "")),
             "created_at": room.created_at.isoformat(),
+            "updated_at": room.updated_at.isoformat(),
         })
     return {"games": out, "total_shown": len(out)}
 
@@ -1525,8 +1554,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
     """Gives players `countdown_seconds` (default 30s) to reserve a cartela
     after the first one joins, then charges everyone who reserved one and
-    starts the round. A single player is enough - there's always "the
-    house" drawing the balls.
+    starts the round once the configured minimum of at least two players is met.
 
     `initial_wait` overrides the full countdown - used when resuming a
     countdown that was already partway through before a server restart."""

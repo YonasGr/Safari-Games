@@ -460,6 +460,23 @@ async function loadGames() {
       secondary.textContent = `${g.called_numbers_count} numbers drawn · ${new Date(g.created_at).toLocaleString()}${endNote}`;
       info.append(primary, secondary);
 
+      const details = document.createElement("dl");
+      details.className = "record-details";
+      const rows = [
+        ["Room ID", g.id], ["Variant", g.variant], ["Stake", `${g.stake_amount} ETB`],
+        ["Cards/player", g.cards_per_player], ["Minimum players", g.min_players_to_start],
+        ["Countdown", `${g.countdown_seconds}s`], ["Draw interval", `${g.draw_interval}s`],
+        ["Draw pool left", g.draw_pool_remaining], ["Cartela range", `${g.cartela_min}–${g.cartela_max}`],
+        ["Taken cartelas", (g.taken_cartelas || []).join(", ") || "None"],
+        ["Pattern", JSON.stringify(g.pattern || {})], ["Updated", new Date(g.updated_at).toLocaleString()],
+      ];
+      rows.forEach(([label, value]) => {
+        const dt = document.createElement("dt"); dt.textContent = label;
+        const dd = document.createElement("dd"); dd.textContent = value ?? "—";
+        details.append(dt, dd);
+      });
+      info.appendChild(details);
+
       if (g.winners.length) {
         g.winners.forEach((w) => {
           const winRow = document.createElement("div");
@@ -544,6 +561,20 @@ function renderUsers(users) {
     stats.style.marginTop = "4px";
     stats.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Lifetime: ${u.lifetime_deposited} ETB`;
     info.append(primary, secondary, stats);
+    const details = document.createElement("dl");
+    details.className = "record-details";
+    const accountSummary = Object.entries(u.withdrawal_accounts || {}).map(([method, address]) => `${method}: ${address}`).join(" · ");
+    [
+      ["Player ID", u.id], ["Payment name", u.payment_name], ["Bonus balance", `${u.bonus_balance} ETB`],
+      ["Auto bingo", u.auto_bingo_enabled ? "Enabled" : "Off"], ["Referred by", u.referred_by],
+      ["Referral count", u.referral_count], ["Withdrawal details", accountSummary],
+      ["Created", new Date(u.created_at).toLocaleString()], ["Updated", new Date(u.updated_at).toLocaleString()],
+    ].forEach(([label, value]) => {
+      const dt = document.createElement("dt"); dt.textContent = label;
+      const dd = document.createElement("dd"); dd.textContent = value || "—";
+      details.append(dt, dd);
+    });
+    info.appendChild(details);
     if (u.is_banned && u.ban_reason) {
       const reasonRow = document.createElement("div");
       reasonRow.className = "secondary";
@@ -624,7 +655,7 @@ async function loadPaymentMethods() {
     primary.textContent = `${m.name} (${m.key})`;
     const secondary = document.createElement("div");
     secondary.className = "secondary";
-    secondary.textContent = `${m.account_info} / ${m.account_holder || "Yonas Girma"}`;
+    secondary.textContent = `${m.account_info} / ${m.account_holder || "No account holder set"}`;
     const status = document.createElement("div");
     status.className = "secondary";
     status.textContent = `${m.active ? "Active" : "Inactive"} · Dep: ${m.supports_deposit} · Wd: ${m.supports_withdrawal}`;

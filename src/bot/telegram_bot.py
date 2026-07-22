@@ -665,17 +665,14 @@ class EthioBingoBot:
         methods = await self.admin_service.list_payment_methods(active_only=True)
         methods = [m for m in methods if m.supports_withdrawal]
 
-        groups = {}
-        for m in methods:
-            groups.setdefault(m.name, []).append(m)
-
-        if not groups:
+        if not methods:
             await message.reply_text("No withdrawal methods available at the moment.")
             return
 
-        keyboard = []
-        for name in sorted(groups.keys()):
-            keyboard.append([InlineKeyboardButton(name, callback_data=f"withdraw_group_{name}")])
+        # A withdrawal destination belongs to the player, not to an admin's
+        # receiving account. Present each configured payment method directly;
+        # do not expose account holders as a second "provider" choice.
+        keyboard = [[InlineKeyboardButton(m.name, callback_data=f"withdraw_method_{m.key}")] for m in methods]
 
         await message.reply_text(
             f"🏧 *Withdraw Winnings*\n\nAvailable: *{wallet.won_balance} ETB*\n"
@@ -1130,24 +1127,10 @@ Good luck! 🍀
             if method:
                 await self._show_topup_details(query, method, context)
 
-        elif data.startswith("withdraw_group_"):
-            name = data.replace("withdraw_group_", "")
-            methods = await self.admin_service.list_payment_methods(active_only=True)
-            group = [m for m in methods if m.name == name and m.supports_withdrawal]
-
-            if len(group) == 1:
-                await self._start_withdraw_flow(query, group[0], context)
-            else:
-                keyboard = [[InlineKeyboardButton(f"{m.account_holder}", callback_data=f"withdraw_method_{m.key}")] for m in group]
-                await query.message.reply_text(
-                    f"🏧 *{name}* - Select provider:",
-                    parse_mode="Markdown",
-                    reply_markup=InlineKeyboardMarkup(keyboard)
-                )
         elif data.startswith("withdraw_method_"):
             method_key = data.replace("withdraw_method_", "")
             methods = await self.admin_service.list_payment_methods(active_only=True)
-            method = next((m for m in methods if m.key == method_key), None)
+            method = next((m for m in methods if m.key == method_key and m.supports_withdrawal), None)
             if method:
                 await self._start_withdraw_flow(query, method, context)
 

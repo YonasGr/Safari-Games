@@ -105,17 +105,9 @@ class AdminService:
     # ------------------------------------------------------------------
 
     async def list_payment_methods(self, active_only: bool = False) -> List[PaymentMethod]:
+        # Payment methods are entirely database-managed. A redeploy must
+        # never recreate deleted accounts or revive old personal details.
         all_methods = await self.payments.list_all()
-        existing_keys = {m.key for m in all_methods}
-        missing = [d for d in self.DEFAULT_PAYMENT_METHODS if d["key"] not in existing_keys]
-        if missing:
-            # Someone deleted a default (or this is a fresh/partially
-            # seeded deployment) - fill in exactly what's missing rather
-            # than leaving deposits/withdrawals permanently broken until a
-            # redeploy. An admin-deactivated (but not deleted) default is
-            # NOT "missing" and is left alone.
-            await self.ensure_default_payment_methods()
-            all_methods = await self.payments.list_all()
         return [m for m in all_methods if m.active] if active_only else all_methods
 
     async def upsert_payment_method(
@@ -155,31 +147,6 @@ class AdminService:
     async def delete_payment_method(self, method_id: str) -> None:
         await self.payments.delete(method_id)
 
-    # The baseline set of payment methods that must always be available to
-    # players. Each is only ever CREATED if its key is missing - an admin
-    # editing or deactivating one of these later is never overwritten or
-    # silently resurrected by this. (To fully remove one, set it inactive
-    # from the admin panel rather than deleting it, since deleting would
-    # cause it to be re-created on the next restart.)
-    DEFAULT_PAYMENT_METHODS = [
-        dict(key="telebirr_yonas", name="Telebirr", account_info="+251909823587", account_holder="Yonas Girma", display_order=0),
-        dict(key="cbe_yonas", name="CBE Birr", account_info="+251909823587", account_holder="Yonas Girma", display_order=1),
-        dict(key="telebirr_temesgen", name="Telebirr", account_info="0924362627", account_holder="Temesgen Girma", display_order=2),
-        dict(key="cbe_temesgen", name="CBE Birr", account_info="0924362627", account_holder="Temesgen Girma", display_order=3),
-    ]
-
-    async def seed_default_payment_methods_if_empty(self) -> None:
-        """Back-compat alias - ensures every baseline payment method
-        exists, whether the collection was totally empty or just missing
-        one or two entries (e.g. after a new default was added)."""
-        await self.ensure_default_payment_methods()
-
-    async def ensure_default_payment_methods(self) -> None:
-        existing_keys = {m.key for m in await self.payments.list_all()}
-        for defaults in self.DEFAULT_PAYMENT_METHODS:
-            if defaults["key"] not in existing_keys:
-                await self.upsert_payment_method(**defaults)
-
     # ------------------------------------------------------------------
     # Runtime settings
     # ------------------------------------------------------------------
@@ -210,4 +177,6 @@ class AdminService:
             "support_contact",
         }
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        if "min_players_to_start" in clean and int(clean["min_players_to_start"]) < 2:
+            raise ValueError("At least 2 players are required to start a game")
         return await self.settings_repo.update(clean)

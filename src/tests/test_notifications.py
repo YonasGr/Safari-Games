@@ -127,7 +127,7 @@ async def test_get_bot_reuses_same_instance():
 
 @pytest.mark.asyncio
 async def test_notify_admins_of_deposit_sends_and_returns_message_ref():
-    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr_yonas")
+    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr")
     ref = await notifications.notify_admins_of_deposit(txn)
 
     assert ref is not None
@@ -141,7 +141,7 @@ async def test_notify_admins_of_deposit_sends_and_returns_message_ref():
 async def test_notify_admins_of_withdrawal_sends_to_configured_group():
     txn = Transaction(
         player_id="tg_1", type="withdrawal_pending", amount=-300, status="pending",
-        payment_method="telebirr_yonas", legal_name="Test Player", withdrawal_address="0912345678",
+        payment_method="telebirr", legal_name="Test Player", withdrawal_address="0912345678",
     )
     ref = await notifications.notify_admins_of_withdrawal(txn)
     assert ref is not None
@@ -201,7 +201,7 @@ async def test_no_admin_chat_or_ids_configured_returns_none(monkeypatch):
         return []
 
     monkeypatch.setattr(notifications, "_admin_chat_targets", _no_admins)
-    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr_yonas")
+    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr")
     ref = await notifications.notify_admins_of_deposit(txn)
     assert ref is None
 
@@ -209,6 +209,6 @@ async def test_no_admin_chat_or_ids_configured_returns_none(monkeypatch):
 @pytest.mark.asyncio
 async def test_no_bot_token_configured_returns_none(monkeypatch):
     monkeypatch.setattr(settings, "telegram_bot_token", "")
-    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr_yonas")
+    txn = Transaction(player_id="tg_1", type="top_up_pending", amount=200, status="pending", payment_method="telebirr")
     ref = await notifications.notify_admins_of_deposit(txn)
     assert ref is None

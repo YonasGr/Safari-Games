@@ -654,7 +654,9 @@ function handleWsMessage(msg) {
       }
       break;
     case "countdown_started":
-      startCountdownBanner(msg.seconds);
+      // The stored server timestamp is authoritative. A delayed socket frame
+      // must not make a 60s lobby visibly begin at 40s on the client.
+      refreshCurrentRoom();
       break;
     case "player_dropped":
       if (msg.player_id === state.playerId) {
@@ -1069,25 +1071,14 @@ async function openWithdrawModal() {
     p.textContent = "No withdrawal methods are configured yet - please contact support.";
     list.appendChild(p);
   } else {
-    const groups = {};
     methods.forEach(m => {
-      if (!groups[m.name]) groups[m.name] = [];
-      groups[m.name].push(m);
-    });
-
-    Object.keys(groups).sort().forEach(name => {
-      const group = groups[name];
       const btn = document.createElement("button");
       btn.className = "method-btn";
-      btn.textContent = name;
+      btn.textContent = m.name;
       btn.addEventListener("click", () => {
         document.querySelectorAll("#withdraw-methods .method-btn").forEach(b => b.classList.remove("selected"));
         btn.classList.add("selected");
-        if (group.length === 1) {
-          selectWithdrawMethod(group[0].key);
-        } else {
-          showWithdrawAccountSelector(name, group);
-        }
+        selectWithdrawMethod(m.key);
       });
       list.appendChild(btn);
     });
@@ -1131,39 +1122,6 @@ function showDepositAccountSelector(name, accounts) {
     grid.appendChild(btn);
   });
   box.appendChild(grid);
-}
-
-function showWithdrawAccountSelector(name, accounts) {
-  const step = document.getElementById("withdraw-address-step");
-  // Clear any previous selector if it exists
-  const old = step.querySelector(".account-selector");
-  if (old) old.remove();
-
-  const container = document.createElement("div");
-  container.className = "account-selector";
-  container.style.marginTop = "12px";
-
-  const title = document.createElement("p");
-  title.className = "small muted";
-  title.style.marginBottom = "8px";
-  title.textContent = `Select ${name} provider:`;
-  container.appendChild(title);
-
-  const grid = document.createElement("div");
-  grid.style.display = "grid";
-  grid.style.gap = "8px";
-
-  accounts.forEach(m => {
-    const btn = document.createElement("button");
-    btn.className = "secondary-btn";
-    btn.style.fontSize = "0.85rem";
-    btn.style.padding = "10px";
-    btn.textContent = m.account_holder;
-    btn.addEventListener("click", () => selectWithdrawMethod(m.key));
-    grid.appendChild(btn);
-  });
-  container.appendChild(grid);
-  step.appendChild(container);
 }
 
 function selectWithdrawMethod(key) {
@@ -1592,6 +1550,14 @@ function wireEvents() {
   document.getElementById("link-telegram-generate-btn")?.addEventListener("click", generateLinkCode);
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);
+  ["lobby-refresh-btn", "game-refresh-btn"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      await Promise.all([refreshCurrentRoom(), refreshWallet()]).catch((e) => toast(e.message, "error"));
+      button.disabled = false;
+    });
+  });
   document.getElementById("balance-btn")?.addEventListener("click", openHistoryModal);
   document.getElementById("deposit-submit-btn")?.addEventListener("click", submitDeposit);
   document.getElementById("save-address-btn")?.addEventListener("click", saveWithdrawAddress);

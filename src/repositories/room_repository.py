@@ -1,4 +1,5 @@
 """Postgres repository for game rooms."""
+from contextlib import asynccontextmanager
 from typing import Any, Dict, List, Optional
 
 from src.models.schemas import GameRoom, utcnow
@@ -31,6 +32,29 @@ class RoomRepository(BaseRepository):
         )
         return room
 
+    async def create_if_no_active(self, room: GameRoom) -> bool:
+        """Atomically create a waiting room only when no room is live.
+
+        PostgreSQL's advisory lock makes this invariant hold across API
+        workers and deployments, not merely inside one Python process.
+        """
+        pool = await self._pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(784201)")
+                active = await conn.fetchval(
+                    "SELECT 1 FROM game_rooms WHERE state IN ('waiting', 'running') LIMIT 1"
+                )
+                if active:
+                    return False
+                placeholders = ", ".join(f"${i + 1}" for i in range(len(_COLUMNS)))
+                columns = ", ".join(_COLUMNS)
+                await conn.execute(
+                    f"INSERT INTO game_rooms ({columns}) VALUES ({placeholders})",
+                    *(room.model_dump()[c] for c in _COLUMNS),
+                )
+        return True
+
     async def update(self, room_id: str, fields: Dict[str, Any]) -> None:
         fields = {**fields, "updated_at": utcnow()}
         await self._update_fields("game_rooms", "id", room_id, fields)
@@ -43,6 +67,25 @@ class RoomRepository(BaseRepository):
             "SELECT * FROM game_rooms ORDER BY created_at DESC LIMIT 1"
         )
         return GameRoom(**row) if row else None
+
+    async def get_active(self) -> Optional[GameRoom]:
+        """Return the one live global room, preferring a running round."""
+        row = await self._fetchrow(
+            "SELECT * FROM game_rooms WHERE state IN ('waiting', 'running') "
+            "ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, created_at DESC LIMIT 1"
+        )
+        return GameRoom(**row) if row else None
+
+    @asynccontextmanager
+    async def exclusive_room_lock(self, room_id: str):
+        """Cross-worker mutex for state transitions and drawing a ball."""
+        pool = await self._pool()
+        async with pool.acquire() as conn:
+            await conn.execute("SELECT pg_advisory_lock(hashtext($1))", f"bingo-room:{room_id}")
+            try:
+                yield
+            finally:
+                await conn.execute("SELECT pg_advisory_unlock(hashtext($1))", f"bingo-room:{room_id}")
 
     async def list_recent(self, limit: int = 50) -> List[GameRoom]:
         """Most recent rounds (any state) - powers the admin panel's Games

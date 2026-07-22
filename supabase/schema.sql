@@ -271,7 +271,6 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS ban_reason TEXT;
 -- ============================================================================
 -- Done. No seed data here on purpose - SettingsRepository.get_or_create(),
 -- AdminService.ensure_super_admin_bootstrapped(), and
--- AdminService.ensure_default_payment_methods() all seed their own defaults
--- automatically on first application startup, exactly like they did against
--- Firestore.
+-- no payment-method seed data is present. Payment methods are configured by
+-- an admin and read only from this database.
 -- ============================================================================

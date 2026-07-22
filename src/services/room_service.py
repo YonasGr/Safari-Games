@@ -12,6 +12,7 @@ finish; `get_or_create_waiting_session` is how callers always find "the"
 current global game.
 """
 import asyncio
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional, Tuple
@@ -95,7 +96,7 @@ class RoomService:
         stake_amount = s.stake_amount
         countdown_seconds = s.lobby_countdown_seconds
         cards_per_player = s.cards_per_player
-        min_players = s.min_players_to_start
+        min_players = max(2, s.min_players_to_start)
         cartela_min = s.cartela_min
         cartela_max = s.cartela_max
 
@@ -123,9 +124,32 @@ class RoomService:
             cartela_min=cartela_min,
             cartela_max=cartela_max,
         )
+        # The repository takes a database-level advisory lock before checking
+        # and inserting. This closes the multi-worker/redeploy race where two
+        # callers both saw no latest room and each created a lobby.
+        # Unit-test/in-memory repositories keep the original small API; the
+        # production Postgres repository supplies the atomic method.
+        created = (
+            await self.rooms.create_if_no_active(room)
+            if hasattr(self.rooms, "create_if_no_active")
+            else await self._create_room_for_legacy_repository(room)
+        )
+        if created:
+            await self.draw_logs.create_for_room(room.id, seed)
+            return room
+        active = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else await self.rooms.get_latest()
+        if active:
+            return active
+        # The only expected path here is a transient deletion between the
+        # transaction and read; retry through the same guarded operation.
+        return await self._new_waiting_room()
+
+    async def _create_room_for_legacy_repository(self, room: GameRoom) -> bool:
+        existing = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else await self.rooms.get_latest()
+        if existing:
+            return False
         await self.rooms.create(room)
-        await self.draw_logs.create_for_room(room.id, seed)
-        return room
+        return True
 
     async def get_or_create_waiting_session(self) -> GameRoom:
         """Return the current global session players should see: the
@@ -138,6 +162,9 @@ class RoomService:
         app was backgrounded - all of it) until a player actually clicks
         past it. That's what guarantees nobody's winner screen is ever
         silently swapped out for an empty lobby."""
+        active = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else None
+        if active:
+            return active
         latest = await self.rooms.get_latest()
         if latest is None:
             return await self._new_waiting_room()
@@ -176,6 +203,17 @@ class RoomService:
         if not room:
             raise RoomNotFoundError(room_id)
         return room
+
+    @asynccontextmanager
+    async def _exclusive_room(self, room_id: str):
+        """Use PostgreSQL locking in production; retain lightweight fakes."""
+        if hasattr(self.rooms, "exclusive_room_lock"):
+            async with self.rooms.exclusive_room_lock(room_id):
+                yield
+        else:
+            lock = self._get_room_lock(room_id)
+            async with lock:
+                yield
 
     # ------------------------------------------------------------------
     # Joining - picking a cartela number just RESERVES it. No money moves
@@ -297,6 +335,10 @@ class RoomService:
         of blocking everyone else. Returns (room, dropped_player_ids) - room
         is None if literally nobody could be charged (round is cancelled).
         """
+        async with self._exclusive_room(room_id):
+            return await self._charge_and_start_locked(room_id)
+
+    async def _charge_and_start_locked(self, room_id: str) -> Tuple[Optional[GameRoom], list]:
         room = await self.get_room(room_id)
         if room.state != "waiting":
             raise InvalidStateError("Game already started")
@@ -304,22 +346,36 @@ class RoomService:
         cards = await self.cards.list_by_room(room_id)
         unique_players = len(set(c.owner_id for c in cards))
         s = await self.settings_repo.get_or_create()
-        if unique_players < s.min_players_to_start:
+        required_players = max(2, s.min_players_to_start)
+        if unique_players < required_players:
             cancelled_reason = (
-                f"Need {s.min_players_to_start} player(s) to start, only {unique_players} joined"
+                f"Need {required_players} player(s) to start, only {unique_players} joined"
             )
             await self.rooms.update(room_id, {"state": "cancelled", "winners": []})
             return None, [cancelled_reason]
         charged_cartelas: list[int] = []
+        charged_cards: list[tuple[Card, str]] = []
         dropped: list[str] = []
         for card in cards:
             try:
                 _, funded_by = await self.wallets.debit_for_stake(card.owner_id, room.stake_amount, room_id)
                 await self.cards.update(card.id, {"funded_by": funded_by})
                 charged_cartelas.append(card.cartela_number)
+                charged_cards.append((card, funded_by))
             except InsufficientBalanceError:
                 await self.cards.delete(card.id)
                 dropped.append(card.owner_id)
+
+        charged_players = {card.owner_id for card, _ in charged_cards}
+        if len(charged_players) < required_players:
+            # A player can lose balance during the countdown. Do not start a
+            # one-player game after dropping somebody; restore every charged
+            # stake to its original pool and reset the lobby instead.
+            for card, funded_by in charged_cards:
+                await self.wallets.refund_stake(card.owner_id, room.stake_amount, room_id, funded_by)
+            await self.cancel_round(room_id)
+            dropped.append(f"Need {required_players} funded player(s) to start")
+            return None, dropped
 
         if not charged_cartelas:
             await self.cancel_round(room_id)
@@ -337,6 +393,10 @@ class RoomService:
 
     async def draw_number(self, room_id: str) -> Tuple[Optional[int], int]:
         """Draw the next number for a room. Returns (number, sequence)."""
+        async with self._exclusive_room(room_id):
+            return await self._draw_number_locked(room_id)
+
+    async def _draw_number_locked(self, room_id: str) -> Tuple[Optional[int], int]:
         room = await self.get_room(room_id)
         if room.state != "running":
             raise InvalidStateError("Game not running")

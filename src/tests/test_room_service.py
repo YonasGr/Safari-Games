@@ -265,10 +265,8 @@ async def test_cannot_draw_before_start(service):
 
 
 @pytest.mark.asyncio
-async def test_single_player_can_start_and_gets_charged(service, wallet_service):
-    """The core of the fix: one player can start a round when
-    min_players_to_start is set to 1 (testing override). Charging happens
-    at round start, not at cartela selection."""
+async def test_single_player_cannot_start_even_with_legacy_setting(service, wallet_service):
+    """A stale setting of one must never permit a solo multiplayer game."""
     # Override settings for this test
     await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()
@@ -276,13 +274,11 @@ async def test_single_player_can_start_and_gets_charged(service, wallet_service)
 
     started_room, dropped = await service.charge_and_start(room.id)
 
-    assert dropped == []
-    assert started_room.state == "running"
-    assert started_room.taken_cartelas == [1]
-    assert started_room.prize_pool == started_room.stake_amount
+    assert started_room is None
+    assert "Need 2 player(s)" in dropped[0]
 
     wallet = await wallet_service.get_or_create_wallet("player-1")
-    assert wallet.balance == 1000 - started_room.stake_amount
+    assert wallet.balance == 1000
 
 
 @pytest.mark.asyncio

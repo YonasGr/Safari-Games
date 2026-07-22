@@ -1,7 +1,4 @@
-"""Tests for AdminService payment-method management, focused on the
-self-healing default logic: missing defaults get created, but an admin's
-existing edits to a default (or a deliberate deactivation) must never be
-silently overwritten."""
+"""Tests for admin-managed payment methods."""
 import pytest
 
 from src.models.schemas import PaymentMethod
@@ -78,71 +75,45 @@ def admin_service():
 
 
 @pytest.mark.asyncio
-async def test_ensure_default_payment_methods_creates_all_four(admin_service):
-    await admin_service.ensure_default_payment_methods()
-    methods = await admin_service.list_payment_methods()
-    keys = {m.key for m in methods}
-    assert keys == {"telebirr_yonas", "cbe_yonas", "telebirr_temesgen", "cbe_temesgen"}
-    for m in methods:
-        assert m.account_holder  # never blank/None -> never renders as N/A
+async def test_empty_payment_methods_are_not_seeded(admin_service):
+    assert await admin_service.list_payment_methods() == []
 
 
 @pytest.mark.asyncio
-async def test_ensure_default_payment_methods_does_not_overwrite_admin_edits(admin_service):
-    await admin_service.ensure_default_payment_methods()
-    methods = await admin_service.list_payment_methods()
-    telebirr_yonas = next(m for m in methods if m.key == "telebirr_yonas")
-
-    # Admin edits the account number and deactivates it.
-    await admin_service.upsert_payment_method(
-        method_id=telebirr_yonas.id,
-        key="telebirr_yonas",
-        name="Telebirr",
-        account_info="+251900000000",
-        account_holder="Someone Else",
-        active=False,
+async def test_deleted_payment_method_stays_deleted(admin_service):
+    method = await admin_service.upsert_payment_method(
+        key="telebirr", name="Telebirr", account_info="0912345678"
     )
-
-    # Re-running ensure (as happens on every startup) must NOT revert the edit.
-    await admin_service.ensure_default_payment_methods()
-    methods = await admin_service.list_payment_methods()
-    telebirr_yonas = next(m for m in methods if m.key == "telebirr_yonas")
-    assert telebirr_yonas.account_info == "+251900000000"
-    assert telebirr_yonas.account_holder == "Someone Else"
-    assert telebirr_yonas.active is False
+    await admin_service.delete_payment_method(method.id)
+    assert await admin_service.list_payment_methods() == []
 
 
 @pytest.mark.asyncio
-async def test_list_payment_methods_self_heals_only_missing_defaults(admin_service):
-    # Simulate a deployment that only ever had the two legacy methods.
+async def test_list_payment_methods_returns_exact_database_rows(admin_service):
     await admin_service.upsert_payment_method(
-        key="telebirr_yonas", name="Telebirr", account_info="+251909823587", account_holder="Yonas Girma"
+        key="telebirr", name="Telebirr", account_info="0912345678"
     )
     methods = await admin_service.list_payment_methods()
     keys = {m.key for m in methods}
-    # The self-heal in list_payment_methods should have filled in the
-    # other three defaults automatically.
-    assert keys == {"telebirr_yonas", "cbe_yonas", "telebirr_temesgen", "cbe_temesgen"}
+    assert keys == {"telebirr"}
 
 
 @pytest.mark.asyncio
-async def test_deactivated_default_is_not_treated_as_missing(admin_service):
-    await admin_service.ensure_default_payment_methods()
-    methods = await admin_service.list_payment_methods()
-    cbe_temesgen = next(m for m in methods if m.key == "cbe_temesgen")
+async def test_inactive_method_is_hidden_only_from_active_listing(admin_service):
+    method = await admin_service.upsert_payment_method(
+        key="cbe", name="CBE Birr", account_info="1000000000"
+    )
     await admin_service.upsert_payment_method(
-        method_id=cbe_temesgen.id,
-        key="cbe_temesgen",
+        method_id=method.id,
+        key="cbe",
         name="CBE Birr",
-        account_info=cbe_temesgen.account_info,
-        account_holder=cbe_temesgen.account_holder,
+        account_info=method.account_info,
         active=False,
     )
 
     active_methods = await admin_service.list_payment_methods(active_only=True)
-    assert "cbe_temesgen" not in {m.key for m in active_methods}
+    assert "cbe" not in {m.key for m in active_methods}
 
     all_methods = await admin_service.list_payment_methods(active_only=False)
-    assert "cbe_temesgen" in {m.key for m in all_methods}
-    # Only one row for cbe_temesgen - it wasn't duplicated by the self-heal.
-    assert sum(1 for m in all_methods if m.key == "cbe_temesgen") == 1
+    assert "cbe" in {m.key for m in all_methods}
+    assert sum(1 for m in all_methods if m.key == "cbe") == 1
