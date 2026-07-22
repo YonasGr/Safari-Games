@@ -192,7 +192,7 @@ CREATE TABLE IF NOT EXISTS system_settings (
     referral_bonus                  INTEGER NOT NULL DEFAULT 20,
     max_referrals_per_user          INTEGER NOT NULL DEFAULT 3,
     cards_per_player                INTEGER NOT NULL DEFAULT 4,
-    min_players_to_start            INTEGER NOT NULL DEFAULT 5,
+    min_players_to_start            INTEGER NOT NULL DEFAULT 5 CHECK (min_players_to_start >= 2),
     cartela_min                     INTEGER NOT NULL DEFAULT 1,
     cartela_max                     INTEGER NOT NULL DEFAULT 250,
     game_inactivity_timeout_minutes INTEGER NOT NULL DEFAULT 0,
