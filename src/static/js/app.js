@@ -34,9 +34,17 @@ const state = {
   countdownRefreshTimer: null,
   countdownRemaining: null,
   pollTimer: null,
+  wsHeartbeatTimer: null,
   claimedCardIds: new Set(),
   claimingCardIds: new Set(),
   isLeavingResults: false,
+  // True for the last few seconds of the lobby countdown - see
+  // startCountdownBanner() / LOBBY_LOCK_SECONDS. All cartela pick/release
+  // buttons are disabled during this window; the server enforces the same
+  // lock independently (see RoomService.LOBBY_LOCK_SECONDS), this is just
+  // the UI reflecting it instantly instead of waiting for a rejected
+  // request to bounce back.
+  lobbyLocked: false,
   supportContact: "@safari_support_1",
   // Set once a web-only (outside Telegram) session has been linked to a
   // real Telegram account (see initIdentity() and the Link Telegram
@@ -112,8 +120,20 @@ async function api(path, options = {}) {
   if (tg?.initData) headers["X-Telegram-Init-Data"] = tg.initData;
   const res = await fetch(`${API}${path}`, { ...options, headers });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+  if (!res.ok) {
+    const err = new Error(data.detail || `Request failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
+}
+
+// A 403 from an identity-checked endpoint means the server rejected this
+// session's Telegram initData (missing/stale/invalid) - the one case
+// where "please reopen the app" is the actually-correct, actionable
+// message, rather than a generic network-error toast.
+function isIdentityError(e) {
+  return e && e.status === 403;
 }
 
 // ---------------------------------------------------------------------
@@ -206,8 +226,10 @@ function renderCartelaGrid() {
     const isTaken = taken.has(n);
     btn.classList.toggle("mine", mine);
     btn.classList.toggle("taken", !mine && isTaken);
-    btn.disabled = (isTaken && !mine) || (!mine && atLimit);
-    btn.title = mine
+    btn.disabled = state.lobbyLocked || (isTaken && !mine) || (!mine && atLimit);
+    btn.title = state.lobbyLocked
+      ? "Round starting - selection locked"
+      : mine
       ? "Your cartela"
       : isTaken
         ? `Taken by ${takenBy[n]?.name || "another player"}`
@@ -215,6 +237,20 @@ function renderCartelaGrid() {
           ? `You already have ${state.cardsPerPlayer} cartelas this round`
           : "Tap to reserve";
   });
+}
+
+/** Freezes/unfreezes all lobby activity (grid taps + "Remove" buttons) for
+ * the final seconds of the countdown - see RoomService.LOBBY_LOCK_SECONDS.
+ * The server rejects these calls independently either way; this just makes
+ * the UI stop offering an action that's about to be refused. */
+function setLobbyLocked(locked) {
+  if (state.lobbyLocked === locked) return;
+  state.lobbyLocked = locked;
+  document.getElementById("cartela-grid")?.classList.toggle("locked", locked);
+  document.getElementById("my-cartelas-preview")?.classList.toggle("locked", locked);
+  document.getElementById("countdown-banner")?.classList.toggle("locked", locked);
+  renderCartelaGrid();
+  renderCartelaPreview();
 }
 
 function renderCartelaPreview() {
@@ -259,6 +295,8 @@ function buildCardElement(card, { compact = false, showRelease = false, interact
       const btn = document.createElement("button");
       btn.className = "text-btn";
       btn.textContent = "Remove";
+      btn.disabled = state.lobbyLocked;
+      btn.title = state.lobbyLocked ? "Round starting - locked" : "";
       btn.addEventListener("click", () => onReleaseCartela(card.id));
       title.appendChild(btn);
     }
@@ -413,6 +451,7 @@ async function renderRoom(room) {
     state.claimedCardIds = new Set();
     state.claimingCardIds = new Set();
     state.isLeavingResults = false;
+    setLobbyLocked(false);
     document.getElementById("winner-overlay").classList.add("hidden");
     connectWebSocket();
   }
@@ -429,8 +468,15 @@ async function renderRoom(room) {
 async function renderLobby(room, switchedRoom) {
   showView("lobby-view");
   if (switchedRoom) {
-    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
-    state.myCards = cardsRes.cards;
+    try {
+      const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+      state.myCards = cardsRes.cards;
+    } catch (e) {
+      // Not fatal - the picker still works from taken_cartelas alone, and
+      // the next successful poll/WS refresh will pick this back up. What
+      // matters is that a transient failure here doesn't throw out of
+      // renderRoom and leave the screen half-rendered.
+    }
   }
   renderCartelaPreview();
   renderCartelaGrid();
@@ -445,8 +491,15 @@ async function renderLobby(room, switchedRoom) {
 
 async function renderRunning(room, switchedRoom) {
   if (switchedRoom || state.myCards.length === 0) {
-    const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
-    state.myCards = cardsRes.cards;
+    try {
+      const cardsRes = await api(`/api/session/${room.id}/my-cards?player_id=${state.playerId}`);
+      state.myCards = cardsRes.cards;
+    } catch (e) {
+      // Not fatal - worst case this falls through to the spectator view
+      // below and recovers on the next successful refresh, instead of
+      // throwing out of renderRoom and leaving the previous screen frozen
+      // mid-update (the exact shape of "the game glitches mid-play").
+    }
   }
 
   if (!state.myCards.length) {
@@ -605,13 +658,22 @@ async function onClaimBingo(card, silent = false) {
 // logic" that could ever disagree with what a reload shows.
 // ---------------------------------------------------------------------
 function startPolling() {
-  clearInterval(state.pollTimer);
-  // WebSocket delivery is the normal real-time path.  Keep a slower safety
-  // sync for dropped Telegram sockets; a 3s full-session poll per player
-  // overwhelmed the API/database as rooms grew.
-  state.pollTimer = setInterval(() => {
-    if (!document.hidden) refreshCurrentRoom();
-  }, 15000);
+  clearTimeout(state.pollTimer);
+  // WebSocket delivery is the normal real-time path; this is the safety
+  // net for a dropped/zombied Telegram socket (see connectWebSocket's
+  // heartbeat). During "running" the poll interval matters a lot more:
+  // it's the upper bound on how late a player's auto-bingo mark/claim can
+  // be if their socket silently died, so it's worth a tighter tick right
+  // when a round is decisive. Outside "running" (lobby/results) a slower
+  // tick is plenty and keeps the DB load down as rooms grow.
+  const scheduleNext = () => {
+    const intervalMs = state.room?.state === "running" ? 4000 : 15000;
+    state.pollTimer = setTimeout(async () => {
+      if (!document.hidden) await refreshCurrentRoom().catch(() => {});
+      scheduleNext();
+    }, intervalMs);
+  };
+  scheduleNext();
 }
 
 // ---------------------------------------------------------------------
@@ -621,6 +683,7 @@ function connectWebSocket() {
   if (!state.room) return;
   if (state.ws && state.ws._roomId === state.room.id && state.ws.readyState === WebSocket.OPEN) return;
   state.ws?.close();
+  clearInterval(state.wsHeartbeatTimer);
 
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   // The browser WebSocket API cannot attach arbitrary headers. Send the
@@ -630,17 +693,61 @@ function connectWebSocket() {
   const encodedInitData = btoa(unescape(encodeURIComponent(initData))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const ws = new WebSocket(`${proto}//${location.host}/ws/${state.room.id}`, [`tg.${encodedInitData}`]);
   ws._roomId = state.room.id;
+  ws._lastMessageAt = Date.now();
   state.ws = ws;
 
   ws.onmessage = (evt) => {
+    ws._lastMessageAt = Date.now();
     try {
       handleWsMessage(JSON.parse(evt.data));
     } catch (e) { /* ignore malformed frame */ }
   };
   ws.onclose = () => {
+    clearInterval(state.wsHeartbeatTimer);
     if (state.ws === ws) setTimeout(() => connectWebSocket(), 2000);
   };
   ws.onerror = () => ws.close();
+
+  // A dropped connection reliably fires onclose and reconnects within 2s.
+  // What it doesn't catch is a socket the OS/WebView silently stopped
+  // delivering data on without ever closing it - this is common when a
+  // Telegram Mini App gets backgrounded, and it's exactly the failure mode
+  // that made auto-bingo look "slow": the socket still reports OPEN, so
+  // nothing ever reconnects, and every draw only reaches that player via
+  // the much slower polling fallback. Ping every 15s and, if nothing at
+  // all (message or pong) has arrived in the 12s after that, treat the
+  // connection as dead and force a reconnect - catching the problem in
+  // well under half the old worst-case delay.
+  state.wsHeartbeatTimer = setInterval(() => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    if (Date.now() - ws._lastMessageAt > 27000) {
+      ws.close(); // triggers onclose -> reconnect above
+      return;
+    }
+    try { ws.send(JSON.stringify({ type: "ping" })); } catch (e) { /* socket already dying, onclose will handle it */ }
+  }, 15000);
+}
+
+// Telegram Mini Apps commonly suspend timers/sockets while backgrounded and
+// resume without any clean disconnect event. Rather than wait out the
+// heartbeat watchdog above, force an immediate resync + connection check
+// the instant the app is visible again - this is the single biggest lever
+// on "my auto-bingo claim was late" for anyone who had briefly switched
+// away and back during a round.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden || !state.room) return;
+  refreshCurrentRoom().catch(() => {});
+  connectWebSocket();
+});
+
+// A transient failure here (a dropped connection mid-request, a slow
+// response under load, momentarily-stale identity) must never surface as
+// a silent unhandled rejection that can leave a render half-applied -
+// that's indistinguishable from "the game glitched" to a player. Swallow
+// it and let the next poll tick (now as fast as 4s during "running", see
+// startPolling) or the next WebSocket push pick the state back up.
+function safeRefreshRoom() {
+  refreshCurrentRoom().catch(() => {});
 }
 
 function handleWsMessage(msg) {
@@ -656,7 +763,7 @@ function handleWsMessage(msg) {
     case "countdown_started":
       // The stored server timestamp is authoritative. A delayed socket frame
       // must not make a 60s lobby visibly begin at 40s on the client.
-      refreshCurrentRoom();
+      safeRefreshRoom();
       break;
     case "player_dropped":
       if (msg.player_id === state.playerId) {
@@ -681,19 +788,19 @@ function handleWsMessage(msg) {
     // could ever show something different from what a reload would.
     case "round_cancelled":
       toast(msg.message, "error");
-      refreshCurrentRoom();
+      safeRefreshRoom();
       break;
     case "round_terminated":
       toast(msg.message || "This round was ended by an admin.", "error");
-      refreshCurrentRoom();
+      safeRefreshRoom();
       break;
     case "game_started":
       document.getElementById("countdown-banner").classList.add("hidden");
-      refreshCurrentRoom();
+      safeRefreshRoom();
       break;
     case "winner_announced":
     case "round_ended":
-      refreshCurrentRoom();
+      safeRefreshRoom();
       break;
   }
 }
@@ -849,6 +956,8 @@ function uniquePlayerCount() {
 function startCountdownBanner(seconds) {
   clearInterval(state.countdownInterval);
   clearTimeout(state.countdownRefreshTimer);
+  setLobbyLocked(false);
+  const lockThresholdMs = (state.room?.lobby_lock_seconds ?? 5) * 1000;
   const deadline = Date.now() + Math.max(Number(seconds) || 0, 0) * 1000;
   const banner = document.getElementById("countdown-banner");
   banner.classList.remove("hidden");
@@ -857,6 +966,7 @@ function startCountdownBanner(seconds) {
     const remainingMs = Math.max(deadline - Date.now(), 0);
     // ceil avoids showing 0 before the actual server deadline.
     document.getElementById("countdown-seconds").textContent = Math.ceil(remainingMs / 1000);
+    setLobbyLocked(remainingMs <= lockThresholdMs);
     if (remainingMs > 0) return;
     clearInterval(state.countdownInterval);
     // The server may still be charging several reserved cards. Re-sync now
@@ -1364,8 +1474,16 @@ async function populateProfileDrawer() {
     fields.innerHTML = "";
     const errorMsg = document.createElement("p");
     errorMsg.className = "muted small";
-    errorMsg.textContent = "Couldn't load profile info.";
+    errorMsg.textContent = isIdentityError(e)
+      ? "Your session needs a refresh - close and reopen the app from Telegram, then try again."
+      : "Couldn't load profile info - check your connection and try again.";
     fields.appendChild(errorMsg);
+    const retryBtn = document.createElement("button");
+    retryBtn.className = "secondary-btn";
+    retryBtn.style.marginTop = "0.75rem";
+    retryBtn.textContent = "Retry";
+    retryBtn.addEventListener("click", () => populateProfileDrawer());
+    fields.appendChild(retryBtn);
     return;
   }
 

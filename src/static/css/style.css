@@ -376,6 +376,14 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   border-radius: var(--radius-lg);
   padding: 0.75rem;
   box-shadow: 0 4px 12px oklch(72% 0.15 85 / 0.3);
+  transition: background 0.2s ease;
+}
+/* Final lockout window (see LOBBY_LOCK_SECONDS) - a visibly different
+   color makes it obvious selection is about to freeze, not just a number
+   counting down like normal. */
+.countdown-banner.locked {
+  background: oklch(58% 0.19 25);
+  color: white;
 }
 .live-refresh-btn {
   min-height: 36px;
@@ -398,6 +406,12 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   margin: 0 auto;
   max-width: 620px;
   width: 100%;
+  transition: opacity 0.2s ease;
+}
+.cartela-grid.locked,
+.my-cartelas-preview.locked {
+  opacity: 0.5;
+  pointer-events: none;
 }
 
 /* Responsive: fewer columns on small screens so each cartela button stays

@@ -6,6 +6,7 @@ so the full flow (reserve cartela -> charge & start -> draw -> claim ->
 payout) can be tested offline without any cloud credentials.
 """
 import pytest
+from datetime import datetime, timedelta, timezone
 
 from src.models.schemas import Card, DrawLog, GameRoom, SystemSettings, Wallet
 from src.services.room_service import (
@@ -43,6 +44,7 @@ class FakeRoomRepository:
 class FakeCardRepository:
     def __init__(self):
         self.cards = {}
+        self.list_by_room_calls = 0
 
     async def get(self, card_id):
         return self.cards.get(card_id)
@@ -52,6 +54,7 @@ class FakeCardRepository:
         return card
 
     async def list_by_room(self, room_id):
+        self.list_by_room_calls += 1
         return [c for c in self.cards.values() if c.room_id == room_id]
 
     async def list_by_room_and_owner(self, room_id, owner_id):
@@ -227,6 +230,35 @@ async def test_cannot_pick_same_cartela_twice(service):
 
 
 @pytest.mark.asyncio
+async def test_draw_number_does_not_refetch_cards_every_tick(service, wallet_service):
+    """The bonus/real card split used by the draw-fairness nudge is fixed
+    the instant a round starts (no cards join after "running"), so it
+    should be computed once in charge_and_start and reused for every draw
+    of the round - not re-queried from the database on every single tick,
+    which was direct, avoidable latency sitting in front of every
+    number_drawn broadcast (and therefore every auto-bingo mark/claim)."""
+    await service.settings_repo.update({"min_players_to_start": 2})
+    room = await service.get_or_create_waiting_session()
+    await service.select_cartela(room.id, "player-1", 1)
+    await service.select_cartela(room.id, "player-2", 2)
+    room, dropped = await service.charge_and_start(room.id)
+    assert dropped == []
+
+    calls_after_start = service.cards.list_by_room_calls
+    for _ in range(10):
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+
+    # Ten more draws, zero additional full-room card fetches.
+    assert service.cards.list_by_room_calls == calls_after_start
+
+    # Cache is cleared once the round actually ends.
+    await service.end_round_without_winner(room.id, "test cleanup")
+    assert room.id not in service._room_bonus_split_cache
+
+
+@pytest.mark.asyncio
 async def test_release_cartela_frees_it_up(service):
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 5)
@@ -235,6 +267,56 @@ async def test_release_cartela_frees_it_up(service):
     # Someone else can now take it.
     room, _ = await service.select_cartela(room.id, "player-2", 5)
     assert room.taken_cartelas == [5]
+
+
+@pytest.mark.asyncio
+async def test_select_cartela_locked_in_final_seconds_of_countdown(service):
+    """Once the lobby countdown has LOBBY_LOCK_SECONDS or fewer remaining,
+    no new cartela may be picked - the round is about to charge everyone
+    and start, and a pick landing in that instant could otherwise race
+    charge_and_start()."""
+    room = await service.get_or_create_waiting_session()
+    room, _ = await service.select_cartela(room.id, "player-1", 1)
+
+    # Simulate the countdown being almost over.
+    stored = await service.rooms.get(room.id)
+    stored.countdown_started_at = datetime.now(timezone.utc) - timedelta(
+        seconds=stored.countdown_seconds - service.LOBBY_LOCK_SECONDS + 1
+    )
+
+    with pytest.raises(InvalidStateError):
+        await service.select_cartela(room.id, "player-2", 2)
+
+
+@pytest.mark.asyncio
+async def test_release_cartela_locked_in_final_seconds_of_countdown(service):
+    room = await service.get_or_create_waiting_session()
+    room, _ = await service.select_cartela(room.id, "player-1", 1)
+
+    stored = await service.rooms.get(room.id)
+    stored.countdown_started_at = datetime.now(timezone.utc) - timedelta(
+        seconds=stored.countdown_seconds - service.LOBBY_LOCK_SECONDS + 1
+    )
+
+    with pytest.raises(InvalidStateError):
+        await service.release_cartela(room.id, "player-1")
+
+
+@pytest.mark.asyncio
+async def test_select_cartela_allowed_just_before_lock_window(service):
+    """Sanity check the boundary isn't off-by-one in the overly strict
+    direction - picking should still work with more than LOBBY_LOCK_SECONDS
+    left on the clock."""
+    room = await service.get_or_create_waiting_session()
+    room, _ = await service.select_cartela(room.id, "player-1", 1)
+
+    stored = await service.rooms.get(room.id)
+    stored.countdown_started_at = datetime.now(timezone.utc) - timedelta(
+        seconds=stored.countdown_seconds - service.LOBBY_LOCK_SECONDS - 3
+    )
+
+    room, _ = await service.select_cartela(room.id, "player-2", 2)
+    assert 2 in room.taken_cartelas
 
 
 @pytest.mark.asyncio

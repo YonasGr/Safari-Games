@@ -1,25 +1,23 @@
 """
-Supabase / Postgres connection pool.
+Postgres connection pool (any standard provider - Supabase, Azure
+Database for PostgreSQL, self-hosted, etc.).
 
 This module is the single place that knows how to connect to the
 database. Every repository in `src/repositories` gets its connection pool
 from here - mirrors the role `src/core/firebase.py` used to play.
 
-We use `asyncpg` directly against the Postgres connection string Supabase
-provides (Project Settings -> Database -> Connection string), rather than
-Supabase's REST client, so that:
+We use `asyncpg` directly against a plain Postgres connection string
+rather than any provider-specific REST client, so that:
   - queries don't add an extra HTTP hop on top of the DB round trip
     (this app is latency-sensitive - see the cartela-picking speed work
     in the history of this codebase), and
   - the async driver integrates directly with FastAPI's event loop the
     same way the old Firestore AsyncClient did.
 
-Supabase's connection pooler (PgBouncer, transaction mode) is what
-DATABASE_URL should normally point at - see MIGRATING_TO_SUPABASE.md.
-Transaction-mode pooling doesn't support asyncpg's server-side prepared
-statement cache, so it's disabled unconditionally below; harmless for our
-query patterns and keeps this working the same whether DATABASE_URL points
-at the pooler or a direct connection.
+If DATABASE_URL points at a transaction-mode PgBouncer pooler (Supabase's
+recommended pooler is the common case), asyncpg's server-side prepared
+statement cache must stay disabled - see `db_use_prepared_statements` in
+src/core/config.py for when it's safe to turn back on.
 """
 import json
 import logging
@@ -64,14 +62,22 @@ async def get_pool() -> asyncpg.Pool:
     if _pool is None:
         if not settings.database_url:
             raise RuntimeError(
-                "DATABASE_URL is not set - see MIGRATING_TO_SUPABASE.md for how to "
-                "get your Supabase connection string."
+                "DATABASE_URL is not set - point it at your Postgres instance "
+                "(Supabase, Azure Database for PostgreSQL, self-hosted, etc). "
+                "See MIGRATING_TO_SUPABASE.md if you're using Supabase."
             )
         _pool = await asyncpg.create_pool(
             dsn=settings.database_url,
-            min_size=1,
-            max_size=10,
-            statement_cache_size=0,  # required for Supabase's transaction-mode pooler
+            min_size=settings.db_pool_min_size,
+            max_size=settings.db_pool_max_size,
+            # 0 disables asyncpg's server-side prepared statement cache -
+            # required if DATABASE_URL points at a transaction-mode
+            # PgBouncer pooler (e.g. Supabase's pooler). Safe to enable via
+            # DB_USE_PREPARED_STATEMENTS=true when connecting directly to
+            # Postgres (Azure Database for PostgreSQL, self-hosted, etc.) -
+            # see the setting's docstring in src/core/config.py.
+            statement_cache_size=100 if settings.db_use_prepared_statements else 0,
+            command_timeout=settings.db_command_timeout_seconds,
             init=_init_connection,
         )
     return _pool

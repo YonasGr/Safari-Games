@@ -31,7 +31,13 @@ logger = logging.getLogger(__name__)
 
 # initData older than this is rejected, even if the signature is valid -
 # limits how long a captured/replayed initData string stays useful.
-MAX_INIT_DATA_AGE_SECONDS = 5 * 60
+# NOTE: this used to be hardcoded to 5 minutes, which is shorter than a
+# normal bingo lobby-wait + round. Telegram issues initData once when the
+# Mini App launches and does not refresh it while the app stays open, so a
+# too-short window here silently breaks profile/wallet/claim/WebSocket
+# calls partway through a game with no clear error for the player - see
+# `telegram_init_data_max_age_seconds` in src/core/config.py.
+MAX_INIT_DATA_AGE_SECONDS = settings.telegram_init_data_max_age_seconds
 
 def verify_init_data(init_data: str, max_age_seconds: int = MAX_INIT_DATA_AGE_SECONDS) -> Optional[dict]:
     """Validates a Telegram WebApp `initData` string against the bot

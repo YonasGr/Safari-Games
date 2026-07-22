@@ -42,11 +42,34 @@ async function login(totpCode) {
   // to trigger large directory/history/referral requests on every login and
   // compete directly with live games for the single API process.
   await loadOverviewStats();
+  startLiveTabPolling();
 }
 
 async function logout() {
   await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" });
   location.reload();
+}
+
+// Tabs like "games" and "dashboard" reflect state that changes constantly
+// while players are actually playing (a round ending, a new one starting).
+// The old load-once-per-session behavior below meant an admin who opened
+// the Games tab early in the day would keep looking at that same stale
+// snapshot indefinitely - "recent games" silently stopped being recent.
+// These two always refetch on tab switch, and poll quietly while they're
+// the active tab.
+const LIVE_TABS = new Set(["dashboard", "games"]);
+const LIVE_TAB_POLL_MS = 10000;
+let liveTabPollTimer = null;
+
+function startLiveTabPolling() {
+  clearInterval(liveTabPollTimer);
+  liveTabPollTimer = setInterval(() => {
+    if (document.hidden) return;
+    const activeTab = document.querySelector(".nav-item.active")?.dataset.tab;
+    if (!LIVE_TABS.has(activeTab)) return;
+    const loader = activeTab === "dashboard" ? loadOverviewStats : loadGames;
+    loader().catch(() => {}); // background refresh - a failed tick just tries again next interval
+  }, LIVE_TAB_POLL_MS);
 }
 
 // --- Navigation ---
@@ -65,7 +88,12 @@ function wireNav() {
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-      loadTab(btn.dataset.tab);
+      if (LIVE_TABS.has(btn.dataset.tab)) {
+        const loader = btn.dataset.tab === "dashboard" ? loadOverviewStats : loadGames;
+        loader().catch((err) => toast(err.message || "Failed to load data", "error"));
+      } else {
+        loadTab(btn.dataset.tab);
+      }
       if (window.innerWidth <= 992) closeSidebar();
     });
   });

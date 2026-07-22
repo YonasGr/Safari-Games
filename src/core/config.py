@@ -28,14 +28,49 @@ class Settings(BaseSettings):
     # If set, the bot runs with a webhook instead of long-polling.
     telegram_webhook_secret: Optional[str] = None
     telegram_game_short_name: Optional[str] = "bingo"
+    # How long a Telegram Mini App's signed `initData` stays accepted after
+    # it was issued. Telegram generates this string once when the Mini App
+    # launches and does NOT refresh it while the app stays open in the
+    # background - a bingo lobby wait + a full round easily runs well past
+    # any short window, so this must comfortably outlast a normal play
+    # session or every identity-checked call (profile, wallet, claim, the
+    # WebSocket handshake) starts failing partway through a game with no
+    # user-visible cause other than "reopen the app". Default: 6 hours.
+    telegram_init_data_max_age_seconds: int = 6 * 60 * 60
 
-    # --- Database (Supabase / Postgres) --------------------------------
-    # Full Postgres connection string from Supabase - Project Settings ->
-    # Database -> Connection string -> "URI" (Transaction pooler
-    # recommended: host contains "pooler.supabase.com", port 6543). See
-    # MIGRATING_TO_SUPABASE.md for the full setup walkthrough.
-    # Example: postgresql://postgres.xxxxx:PASSWORD@aws-0-region.pooler.supabase.com:6543/postgres
+    # --- Database (any standard Postgres) -------------------------------
+    # Any standard Postgres connection string works here - Supabase,
+    # Azure Database for PostgreSQL, self-hosted, etc. See
+    # MIGRATING_TO_SUPABASE.md for the Supabase-specific walkthrough.
+    # If connecting through a transaction-mode PgBouncer pooler (e.g.
+    # Supabase's pooler, host contains "pooler.supabase.com", port 6543),
+    # leave db_use_prepared_statements=False (the default) - see the note
+    # on that setting below.
+    # Example: postgresql://user:PASSWORD@your-db-host:5432/dbname
     database_url: str
+    # Connection pool sizing - tune these up as concurrent players grow.
+    # 10 max connections is fine for local dev/testing but saturates fast
+    # once many players are polling /api/session + taking actions at once,
+    # which shows up as slow/failed requests across the whole app. Check
+    # your Postgres provider's own max_connections limit (varies by plan/
+    # tier) before raising this much further, especially if anything else
+    # (the bot process, an admin session, migrations) also connects.
+    db_pool_min_size: int = 2
+    db_pool_max_size: int = 30
+    # Seconds a query may run before asyncpg gives up and raises - without
+    # this, one hung query can tie up a pool connection indefinitely.
+    db_command_timeout_seconds: float = 15.0
+    # asyncpg's server-side prepared statement cache. Left off by default
+    # because Supabase's recommended connection pooler runs PgBouncer in
+    # transaction mode, which doesn't support server-side prepared
+    # statements at all - if left on, every query would fail against that
+    # pooler. If you're connecting directly to Postgres (no PgBouncer in
+    # front) - which is the normal setup for Azure Database for
+    # PostgreSQL, most self-hosted setups, and Supabase's non-pooled
+    # "direct connection" string - turning this on is safe and saves a
+    # small amount of repeat-query overhead. When in doubt, leave it off;
+    # it costs very little either way.
+    db_use_prepared_statements: bool = False
 
     # --- Application -----------------------------------------------------
     secret_key: str

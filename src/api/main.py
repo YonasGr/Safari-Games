@@ -301,7 +301,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # in index.html so clients always fetch fresh CSS/JS after a deploy. Without
 # it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
 # (broken grid, missing winner screen) appear to "never get fixed".
-APP_VERSION = "4"
+APP_VERSION = "6"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
 class CacheStaticFiles(_StaticFiles):
@@ -383,7 +383,7 @@ async def mini_app(request: Request):
 async def admin_app(request: Request):
     """Serve the admin panel (client-side gated by Telegram id check against
     the /api/admin/* endpoints - see AdminService)."""
-    return templates.TemplateResponse("admin.html", {"request": request})
+    return templates.TemplateResponse("admin.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 def _reshape_winners(winners: list) -> list:
@@ -434,6 +434,7 @@ async def _room_summary(room, player_count: int = 0) -> dict:
         "taken_cartelas": room.taken_cartelas,
         "min_players_to_start": room.min_players_to_start,
         "countdown_seconds": room.countdown_seconds,
+        "lobby_lock_seconds": RoomService.LOBBY_LOCK_SECONDS,
         "countdown_started_at": room.countdown_started_at.isoformat() if getattr(room, "countdown_started_at", None) else None,
         "server_time": datetime.now(timezone.utc).isoformat(),
         "draw_interval": room.draw_interval,

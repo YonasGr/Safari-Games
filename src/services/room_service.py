@@ -52,6 +52,34 @@ class TooManyCartelasError(Exception):
 
 
 class RoomService:
+    # Once the lobby countdown reaches this many seconds remaining, all
+    # cartela activity (picking or releasing) is locked - the round is
+    # about to charge everyone and start, so a pick/release landing in
+    # that last instant could otherwise race charge_and_start() and leave
+    # a player charged for a cartela they never actually got to keep, or
+    # vice versa. Enforced here (not just in the UI) since a client can
+    # always bypass a disabled button and call the API directly.
+    LOBBY_LOCK_SECONDS = 5
+
+    def _countdown_remaining_seconds(self, room: GameRoom) -> Optional[float]:
+        """Seconds left in the lobby countdown, or None if no countdown is
+        running yet (nobody has reserved a cartela this round)."""
+        if not room.countdown_started_at:
+            return None
+        started_at = room.countdown_started_at
+        if started_at.tzinfo is None:
+            started_at = started_at.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
+        return max(room.countdown_seconds - elapsed, 0)
+
+    def _assert_lobby_not_locked(self, room: GameRoom) -> None:
+        remaining = self._countdown_remaining_seconds(room)
+        if remaining is not None and remaining <= self.LOBBY_LOCK_SECONDS:
+            raise InvalidStateError(
+                "The round is about to start - cartela selection is locked for the final "
+                f"{self.LOBBY_LOCK_SECONDS} seconds."
+            )
+
     def __init__(
         self,
         room_repo: Optional[RoomRepository] = None,
@@ -75,6 +103,17 @@ class RoomService:
         # Per-player locks preventing the double-select race when someone
         # taps a cartela button faster than the DB round-trip.
         self._player_locks: dict = {}
+        # Which cards are bonus-funded vs real-money, per running room -
+        # used only by the draw-fairness nudge in _draw_number_locked. This
+        # split is fixed the instant the round starts (no cards join after
+        # "running"), so it's computed once in charge_and_start and reused
+        # here rather than re-querying every single card in the room on
+        # every draw tick (every ~2s, inside the exclusive room lock) for
+        # the entire round - that repeated full-room card fetch was
+        # measurable, avoidable latency on every number drawn, worse the
+        # more players/cards a room has, and it's exactly what auto-bingo
+        # marking/claiming is waiting on to see a new number at all.
+        self._room_bonus_split_cache: dict = {}
 
     async def _payout_ratio(self) -> float:
         s = await self.settings_repo.get_or_create()
@@ -252,6 +291,8 @@ class RoomService:
             if room.state != "waiting":
                 raise InvalidStateError("Round has already started")
 
+            self._assert_lobby_not_locked(room)
+
             if cartela_number in room.taken_cartelas:
                 raise CartelaTakenError(f"Cartela {cartela_number} is already taken")
 
@@ -305,6 +346,7 @@ class RoomService:
         room = await self.get_room(room_id)
         if room.state != "waiting":
             raise InvalidStateError("Round already started")
+        self._assert_lobby_not_locked(room)
         cards = await self.cards.list_by_room_and_owner(room_id, player_id)
         if card_id:
             cards = [c for c in cards if c.id == card_id]
@@ -396,6 +438,10 @@ class RoomService:
         room.taken_cartelas = charged_cartelas
         room.prize_pool = prize_pool
         room.state = "running"
+        self._room_bonus_split_cache[room_id] = (
+            [card for card, funded_by in charged_cards if funded_by == "bonus"],
+            [card for card, funded_by in charged_cards if funded_by != "bonus"],
+        )
         return room, dropped
 
     async def draw_number(self, room_id: str) -> Tuple[Optional[int], int]:
@@ -411,9 +457,17 @@ class RoomService:
         pool = room.draw_pool
 
         # --- Gameplay win-chance adjustment algorithm for bonus cards ---
-        cards = await self.cards.list_by_room(room_id)
-        bonus_cards = [c for c in cards if getattr(c, "funded_by", "real") == "bonus"]
-        real_cards = [c for c in cards if getattr(c, "funded_by", "real") != "bonus"]
+        bonus_cards, real_cards = self._room_bonus_split_cache.get(room_id, (None, None))
+        if bonus_cards is None:
+            # Cache miss - most likely this process restarted mid-round (the
+            # cache is in-memory only) or a very old room predates it.
+            # Rebuild it once from the database and cache it for every
+            # remaining draw this round, rather than falling back to a full
+            # card fetch every single tick.
+            cards = await self.cards.list_by_room(room_id)
+            bonus_cards = [c for c in cards if getattr(c, "funded_by", "real") == "bonus"]
+            real_cards = [c for c in cards if getattr(c, "funded_by", "real") != "bonus"]
+            self._room_bonus_split_cache[room_id] = (bonus_cards, real_cards)
 
         if bonus_cards and real_cards and len(pool) > 1:
             pattern_name = room.pattern.get("id", "any_line")
@@ -550,6 +604,7 @@ class RoomService:
                 "state": "ended",
                 "end_reason": "winner",
             })
+        self._room_bonus_split_cache.pop(room_id, None)
 
         claim = Claim(
             room_id=room_id,
@@ -587,6 +642,7 @@ class RoomService:
             await self.rooms.update(room_id, {"state": "ended", "end_reason": reason})
             room.state = "ended"
             room.end_reason = reason
+            self._room_bonus_split_cache.pop(room_id, None)
         return room
 
     def _get_player_lock(self, player_id: str) -> "asyncio.Lock":
