@@ -386,18 +386,26 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   color: white;
 }
 .live-refresh-btn {
-  min-height: 36px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--ink);
-  padding: 0.35rem 0.6rem;
-  font: inherit;
-  font-size: 0.76rem;
-  font-weight: 700;
-  cursor: pointer;
+  display: none !important;
 }
-.live-refresh-btn:active { transform: scale(0.97); background: var(--board-bg-2); }
+.live-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #10b981;
+  background: rgba(16, 185, 129, 0.1);
+  padding: 0.25rem 0.6rem;
+  border-radius: var(--radius-sm, 6px);
+  letter-spacing: 0.05em;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  animation: pulse-badge 2s infinite;
+}
+@keyframes pulse-badge {
+  0% { opacity: 0.75; }
+  50% { opacity: 1; }
+  100% { opacity: 0.75; }
+}
 
 .cartela-grid {
   display: grid;

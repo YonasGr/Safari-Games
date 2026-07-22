@@ -49,6 +49,7 @@
         <button class="nav-item" data-tab="games">🎲 Games History</button>
         <button class="nav-item" data-tab="users">👥 User Directory</button>
         <button class="nav-item" data-tab="referrals">🤝 Referrals</button>
+        <button class="nav-item" data-tab="economy">💰 Economy</button>
         <button class="nav-item" data-tab="broadcast">📣 Broadcast</button>
         <div class="nav-section super-only">System</div>
         <button class="nav-item super-only" data-tab="admins">🛡️ Admins</button>
@@ -72,6 +73,7 @@
         </header>
         <div id="live-game-banner"></div>
         <div id="overview-stats" class="analytics-grid"></div>
+        <div id="recent-games-dashboard" style="margin-top:1.5rem;"></div>
       </section>
 
       <!-- Deposits -->
@@ -100,6 +102,39 @@
           </div>
         </header>
         <div id="withdrawals-list" class="admin-list-v2"></div>
+      </section>
+
+      <!-- Economy -->
+      <section id="tab-economy" class="tab-panel">
+        <header class="view-header">
+          <div class="view-header-row">
+            <div><h2>Economy Overview</h2><p class="muted">Financial health, revenue trends, and player-level transaction history.</p></div>
+            <button class="refresh-btn" data-refresh-tab="economy" aria-label="Refresh economy">↻ Refresh</button>
+          </div>
+        </header>
+        <div id="economy-summary" class="analytics-grid" style="margin-bottom:1.5rem;"></div>
+        <div id="economy-chart-section" style="margin-bottom:2rem;">
+          <h3 style="margin-bottom:0.75rem;font-size:1rem;">Last 30 Days — Daily Revenue</h3>
+          <div id="economy-chart" class="economy-chart"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:2rem;">
+          <div>
+            <h3 style="margin-bottom:0.75rem;font-size:1rem;">🏆 Top Depositors</h3>
+            <div id="economy-top-depositors" class="admin-list-v2"></div>
+          </div>
+          <div>
+            <h3 style="margin-bottom:0.75rem;font-size:1rem;">🎯 Top Winners</h3>
+            <div id="economy-top-winners" class="admin-list-v2"></div>
+          </div>
+        </div>
+        <div>
+          <h3 style="margin-bottom:0.75rem;font-size:1rem;">🔍 Player Transaction History</h3>
+          <div style="display:flex;gap:0.5rem;margin-bottom:1rem;">
+            <input id="economy-user-search" class="admin-search" type="text" placeholder="Search player by name or Telegram ID…" style="flex:1;" />
+            <button id="economy-user-load-btn" class="refresh-btn">Load History</button>
+          </div>
+          <div id="economy-user-history"></div>
+        </div>
       </section>
 
       <!-- Games -->

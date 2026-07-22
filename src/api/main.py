@@ -23,7 +23,6 @@ import string
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from collections import defaultdict, deque
 from pathlib import Path
 from typing import Dict, Set
 from urllib.parse import urlparse
@@ -252,23 +251,12 @@ app.add_middleware(
 )
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
-_request_windows: dict[str, deque[float]] = defaultdict(deque)
-
 @app.middleware("http")
-async def security_headers_and_rate_limit(request: Request, call_next):
-    """Small in-process emergency limiter. Replace with Redis before scaling out."""
-    if request.url.path.startswith(("/api/", "/admin")):
-        client = request.client.host if request.client else "unknown"
-        key = f"{client}:{'admin' if request.url.path.startswith('/api/admin') else 'api'}"
-        now = datetime.now(timezone.utc).timestamp()
-        window = _request_windows[key]
-        while window and window[0] <= now - 60:
-            window.popleft()
-        maximum = 30 if key.endswith(":admin") else 120
-        if len(window) >= maximum:
-            from fastapi.responses import JSONResponse
-            return JSONResponse(status_code=429, content={"detail": "Too many requests; try again shortly"})
-        window.append(now)
+async def security_headers(request: Request, call_next):
+    """Security response headers. Rate limiting is handled at the Azure API
+    Management / reverse-proxy layer – the old in-process sliding-window
+    limiter was a Supabase-era safety valve that caused 429 errors during
+    normal gameplay now that the DB and API are co-located in Azure UAE North."""
     response = await call_next(request)
     response.headers.update({
         "X-Content-Type-Options": "nosniff",
@@ -301,7 +289,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # in index.html so clients always fetch fresh CSS/JS after a deploy. Without
 # it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
 # (broken grid, missing winner screen) appear to "never get fixed".
-APP_VERSION = "6"
+APP_VERSION = "8"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
 class CacheStaticFiles(_StaticFiles):
@@ -1501,6 +1489,19 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
     recent_games = await get_room_service().rooms.list_recent(limit=200)
     finished_games = [r for r in recent_games if r.state == "ended"]
     total_paid_out = sum(w.get("payout", 0) for r in finished_games for w in r.winners)
+    # Build a mini recent-games list for the dashboard card (last 10 rooms, all states)
+    recent_list = []
+    for r in recent_games[:10]:
+        recent_list.append({
+            "id": r.id,
+            "state": r.state,
+            "prize_pool": r.prize_pool or 0,
+            "players_count": len(r.taken_cartelas),
+            "called_numbers_count": len(r.called_numbers),
+            "stake_amount": r.stake_amount or 0,
+            "winners_count": len(r.winners),
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        })
     return {
         "room_id": room.id,
         "room_state": room.state,
@@ -1512,6 +1513,124 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
         "registered_users": await PlayerRepository().count(),
         "games_played_recent": len(finished_games),
         "total_paid_out_recent": total_paid_out,
+        "recent_games_list": recent_list,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Economy endpoints
+# ---------------------------------------------------------------------------
+
+@app.get("/api/admin/economy")
+async def admin_economy_summary(admin_id: str = Depends(require_admin_dep)):
+    """Aggregated economy overview: totals, daily time series, top depositors/winners.
+    Powers the admin panel's Economy tab."""
+    from src.repositories.transaction_repository import TransactionRepository as TR
+    from src.repositories.player_repository import PlayerRepository as PR
+    txn_repo = TR()
+    summary, time_series, top_depositors, top_winners = await asyncio.gather(
+        txn_repo.get_economy_summary(),
+        txn_repo.get_economy_time_series(days=30),
+        txn_repo.get_top_depositors(limit=10),
+        txn_repo.get_top_winners(limit=10),
+    )
+    # Enrich top depositors/winners with display names
+    all_ids = list({r["player_id"] for r in top_depositors + top_winners})
+    players_by_id = {p.id: p for p in await PR().list_by_ids(all_ids)} if all_ids else {}
+    def _name(player_id):
+        p = players_by_id.get(player_id)
+        return p.display_name if p else player_id
+
+    depositors_out = [
+        {
+            "player_id": r["player_id"],
+            "display_name": _name(r["player_id"]),
+            "total_deposited": r["total_deposited"],
+            "deposit_count": r["deposit_count"],
+            "last_deposit_at": r["last_deposit_at"].isoformat() if r.get("last_deposit_at") else None,
+        }
+        for r in top_depositors
+    ]
+    winners_out = [
+        {
+            "player_id": r["player_id"],
+            "display_name": _name(r["player_id"]),
+            "total_won": r["total_won"],
+            "win_count": r["win_count"],
+            "last_win_at": r["last_win_at"].isoformat() if r.get("last_win_at") else None,
+        }
+        for r in top_winners
+    ]
+    # Calculate net house margin
+    stakes = int(summary.get("total_stakes_collected", 0))
+    payouts = int(summary.get("total_payouts", 0))
+    refunds = int(summary.get("total_refunds", 0))
+    net_margin = stakes - payouts - refunds
+    time_series_out = [
+        {
+            "day": str(r["day"]),
+            "deposited": int(r["deposited"]),
+            "withdrawn": int(r["withdrawn"]),
+            "stakes": int(r["stakes"]),
+            "payouts": int(r["payouts"]),
+            "refunds": int(r["refunds"]),
+            "net": int(r["stakes"]) - int(r["payouts"]) - int(r["refunds"]),
+        }
+        for r in time_series
+    ]
+    return {
+        "summary": {
+            "total_deposited": int(summary.get("total_deposited", 0)),
+            "total_withdrawn": int(summary.get("total_withdrawn", 0)),
+            "total_stakes_collected": stakes,
+            "total_payouts": payouts,
+            "total_refunds": refunds,
+            "net_house_margin": net_margin,
+            "total_free_credit_issued": int(summary.get("total_free_credit_issued", 0)),
+            "total_referral_bonuses": int(summary.get("total_referral_bonuses", 0)),
+            "total_admin_adjustments": int(summary.get("total_admin_adjustments", 0)),
+            "active_wallets": int(summary.get("active_wallets", 0)),
+            "deposit_count": int(summary.get("deposit_count", 0)),
+            "withdrawal_count": int(summary.get("withdrawal_count", 0)),
+            "stake_count": int(summary.get("stake_count", 0)),
+            "payout_count": int(summary.get("payout_count", 0)),
+        },
+        "time_series": time_series_out,
+        "top_depositors": depositors_out,
+        "top_winners": winners_out,
+    }
+
+
+@app.get("/api/admin/economy/user/{player_id}")
+async def admin_economy_user(player_id: str, admin_id: str = Depends(require_admin_dep)):
+    """Full transaction history for a single player. Powers the per-user
+    drilldown in the admin panel Economy tab."""
+    from src.repositories.transaction_repository import TransactionRepository as TR
+    txn_repo = TR()
+    player = await PlayerRepository().get_by_id(player_id)
+    if not player:
+        # Try lookup by telegram_id prefix
+        player = await PlayerRepository().get_by_telegram_id(player_id.removeprefix("tg_"))
+    transactions = await txn_repo.list_by_player_full(player.id if player else player_id)
+    return {
+        "player_id": player.id if player else player_id,
+        "display_name": player.display_name if player else player_id,
+        "telegram_id": player.telegram_id if player else None,
+        "transactions": [
+            {
+                "id": str(t["id"]),
+                "type": t["type"],
+                "amount": t["amount"],
+                "balance_after": t.get("balance_after"),
+                "status": t.get("status"),
+                "payment_method": t.get("payment_method"),
+                "room_id": t.get("room_id"),
+                "note": t.get("note"),
+                "created_at": t["created_at"].isoformat() if t.get("created_at") else None,
+                "resolved_at": t["resolved_at"].isoformat() if t.get("resolved_at") else None,
+            }
+            for t in transactions
+        ],
     }
 
 
@@ -1629,7 +1748,15 @@ async def auto_draw_task(room_id: str):
     from the same 1-75 range every card is built from), so any card is
     already a guaranteed full-house winner - the round simply keeps
     waiting, with nothing left to draw, for a claim to actually be made
-    (manually or via auto-bingo)."""
+    (manually or via auto-bingo).
+
+    Server-side auto-claim: if a player has auto_bingo_enabled=True, the
+    server evaluates their winning pattern immediately after each draw and
+    claims on their behalf in the same server-side pass.  This removes the
+    entire client round-trip (broadcast → client receives → client POSTs
+    back → server verifies) and makes auto-bingo wins instantaneous.
+    """
+    from src.repositories.player_repository import PlayerRepository as _PR
     try:
         while True:
             try:
@@ -1651,7 +1778,80 @@ async def auto_draw_task(room_id: str):
                 # this loop; there's simply nothing more for it to do.
                 break
 
+            # Broadcast the drawn number to all connected clients.
             await manager.broadcast(room_id, {"type": "number_drawn", "number": number, "sequence": sequence})
+
+            # ── Server-side auto-claim ────────────────────────────────────
+            # Immediately after drawing, check if any player with auto_bingo
+            # enabled now has a complete winning pattern.  This happens before
+            # the draw-interval sleep so there is zero extra delay.
+            try:
+                room_after = await get_room_service().get_room(room_id)
+                if room_after.state == "running":
+                    cards = await get_room_service().cards.list_by_room(room_id)
+                    if cards:
+                        owner_ids = list({c.owner_id for c in cards})
+                        players = await _PR().list_by_ids(owner_ids)
+                        auto_players = {p.id for p in players if p.auto_bingo_enabled}
+                        if auto_players:
+                            pattern_name = room_after.pattern.get("id", "any_line")
+                            for card in cards:
+                                if card.owner_id not in auto_players:
+                                    continue
+                                from src.services.game_service import PatternVerifier
+                                eff = PatternVerifier.compute_effective_grid(
+                                    card.grid, room_after.called_numbers
+                                )
+                                if PatternVerifier.verify_pattern(eff, pattern_name, room_after.variant):
+                                    # This player has bingo — claim the win server-side now.
+                                    owner = next((p for p in players if p.id == card.owner_id), None)
+                                    player_name = owner.display_name if owner else card.owner_id
+                                    outcome = await get_room_service().claim_win(
+                                        room_id, card.owner_id, card.id, player_name=player_name
+                                    )
+                                    if outcome.won:
+                                        # Broadcast the win and stop the draw loop.
+                                        pattern_map = {
+                                            "any_line": "a Line, Diagonal, or 4 Corners",
+                                            "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
+                                            "horizontal_line": "a Horizontal Line",
+                                            "vertical_line": "a Vertical Line",
+                                            "diagonal": "a Diagonal Line",
+                                            "four_corners": "4 Corners",
+                                            "full_house": "a Full House",
+                                        }
+                                        nice_pattern = pattern_map.get(pattern_name, pattern_name.replace("_", " ").title())
+                                        await manager.broadcast(room_id, {
+                                            "type": "winner_announced",
+                                            "player_id": card.owner_id,
+                                            "player_name": player_name,
+                                            "card": {"cartela_number": card.cartela_number, "grid": outcome.card.grid if outcome.card else card.grid},
+                                            "pattern_name": nice_pattern,
+                                            "payout": outcome.payout,
+                                            "prize_pool": outcome.winner.get("prize_pool", 0) if outcome.winner else 0,
+                                            "auto_claimed": True,
+                                        })
+                                        logger.info(
+                                            "Auto-claim: server claimed win for player %s on card %s in room %s",
+                                            card.owner_id, card.id, room_id
+                                        )
+                                        break  # first winner ends the round — stop checking cards
+                                    elif outcome.is_valid and not outcome.won:
+                                        # Another claim beat us to it — round is over.
+                                        break
+            except Exception:
+                # Auto-claim errors must never crash the draw loop.
+                # The round continues; the player can still claim manually.
+                logger.exception("Server-side auto-claim check failed for room %s", room_id)
+
+            # Re-read the room state in case a win was just committed.
+            try:
+                post_room = await get_room_service().get_room(room_id)
+            except RoomNotFoundError:
+                break
+            if post_room.state != "running":
+                break
+
             await asyncio.sleep(room.draw_interval)
     finally:
         _active_draw_loops.discard(room_id)

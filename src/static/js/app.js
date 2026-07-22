@@ -25,6 +25,8 @@ const state = {
   cardsPerPlayer: null, // populated from room data
   ws: null,
   autoBingo: false,
+  lastCalledCount: -1, // tracks how many called numbers were last rendered — avoids
+                       // redundant DOM rebuilds when poll and WS both fire close together
   paymentMethods: [],
   withdrawAccounts: {},
   selectedDepositMethod: null,
@@ -451,6 +453,7 @@ async function renderRoom(room) {
     state.claimedCardIds = new Set();
     state.claimingCardIds = new Set();
     state.isLeavingResults = false;
+    state.lastCalledCount = -1; // force a full called-numbers repaint on the new round
     setLobbyLocked(false);
     document.getElementById("winner-overlay").classList.add("hidden");
     connectWebSocket();
@@ -511,7 +514,13 @@ async function renderRunning(room, switchedRoom) {
 
   showView("game-view");
   document.getElementById("prize-pool").textContent = room.prize_pool;
-  renderCalledNumbers(room.called_numbers || []);
+  // Only re-render called numbers if new ones arrived — prevents the WS path
+  // and the 2s poll path from fighting each other and causing double renders
+  // or the "stuck / two numbers at once" glitch.
+  const calledNow = (room.called_numbers || []).length;
+  if (calledNow !== state.lastCalledCount) {
+    renderCalledNumbers(room.called_numbers || []);
+  }
   renderMyCards();
   // maybeAutoMark only ever marks a still-unmarked cell, so replaying the
   // full called-numbers list on every render is safe and idempotent -
@@ -569,6 +578,10 @@ function renderCalledNumbers(numbers) {
     current.classList.add("pulse");
     setTimeout(() => current.classList.remove("pulse"), 200);
   }
+  // Only rebuild the history chips if the count actually changed — avoids
+  // unnecessary DOM churn on concurrent poll + WS renders of the same numbers.
+  if (valid.length === state.lastCalledCount) return;
+  state.lastCalledCount = valid.length;
   const history = document.getElementById("called-history");
   history.innerHTML = "";
   const frag = document.createDocumentFragment();
@@ -661,13 +674,12 @@ function startPolling() {
   clearTimeout(state.pollTimer);
   // WebSocket delivery is the normal real-time path; this is the safety
   // net for a dropped/zombied Telegram socket (see connectWebSocket's
-  // heartbeat). During "running" the poll interval matters a lot more:
-  // it's the upper bound on how late a player's auto-bingo mark/claim can
-  // be if their socket silently died, so it's worth a tighter tick right
-  // when a round is decisive. Outside "running" (lobby/results) a slower
-  // tick is plenty and keeps the DB load down as rooms grow.
+  // heartbeat). Now that the API and DB are co-located on Azure UAE North,
+  // each poll is fast and cheap - we can run a tighter cadence without
+  // straining the DB. During "running" every 2s is the upper bound on
+  // auto-bingo latency for players with a dead socket; lobby/idle uses 5s.
   const scheduleNext = () => {
-    const intervalMs = state.room?.state === "running" ? 4000 : 15000;
+    const intervalMs = state.room?.state === "running" ? 2000 : 5000;
     state.pollTimer = setTimeout(async () => {
       if (!document.hidden) await refreshCurrentRoom().catch(() => {});
       scheduleNext();
@@ -1475,15 +1487,11 @@ async function populateProfileDrawer() {
     const errorMsg = document.createElement("p");
     errorMsg.className = "muted small";
     errorMsg.textContent = isIdentityError(e)
-      ? "Your session needs a refresh - close and reopen the app from Telegram, then try again."
-      : "Couldn't load profile info - check your connection and try again.";
+      ? "Session needs refresh — close and reopen the app from Telegram."
+      : "Profile info unavailable — it will update automatically.";
     fields.appendChild(errorMsg);
-    const retryBtn = document.createElement("button");
-    retryBtn.className = "secondary-btn";
-    retryBtn.style.marginTop = "0.75rem";
-    retryBtn.textContent = "Retry";
-    retryBtn.addEventListener("click", () => populateProfileDrawer());
-    fields.appendChild(retryBtn);
+    // Silently retry in the background — no button, no friction.
+    setTimeout(() => populateProfileDrawer(), 8000);
     return;
   }
 
@@ -1668,14 +1676,8 @@ function wireEvents() {
   document.getElementById("link-telegram-generate-btn")?.addEventListener("click", generateLinkCode);
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);
-  ["lobby-refresh-btn", "game-refresh-btn"].forEach((id) => {
-    document.getElementById(id)?.addEventListener("click", async (event) => {
-      const button = event.currentTarget;
-      button.disabled = true;
-      await Promise.all([refreshCurrentRoom(), refreshWallet()]).catch((e) => toast(e.message, "error"));
-      button.disabled = false;
-    });
-  });
+  // Refresh buttons are removed — the game is fully real-time via WebSocket
+  // and the fast polling fallback. No manual refresh needed.
   document.getElementById("balance-btn")?.addEventListener("click", openHistoryModal);
   document.getElementById("deposit-submit-btn")?.addEventListener("click", submitDeposit);
   document.getElementById("save-address-btn")?.addEventListener("click", saveWithdrawAddress);
@@ -1718,7 +1720,7 @@ async function main() {
     }
     await bootstrapSession();
     startPolling();
-    setInterval(refreshWallet, 15000);
+    setInterval(refreshWallet, 8000);
   } catch (e) {
     console.error(e);
     showLoadError(e);

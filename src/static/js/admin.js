@@ -57,8 +57,8 @@ async function logout() {
 // snapshot indefinitely - "recent games" silently stopped being recent.
 // These two always refetch on tab switch, and poll quietly while they're
 // the active tab.
-const LIVE_TABS = new Set(["dashboard", "games"]);
-const LIVE_TAB_POLL_MS = 10000;
+const LIVE_TABS = new Set(["dashboard", "games", "economy"]);
+const LIVE_TAB_POLL_MS = 8000;
 let liveTabPollTimer = null;
 
 function startLiveTabPolling() {
@@ -67,7 +67,9 @@ function startLiveTabPolling() {
     if (document.hidden) return;
     const activeTab = document.querySelector(".nav-item.active")?.dataset.tab;
     if (!LIVE_TABS.has(activeTab)) return;
-    const loader = activeTab === "dashboard" ? loadOverviewStats : loadGames;
+    const loader = activeTab === "dashboard" ? loadOverviewStats
+                 : activeTab === "economy"   ? loadEconomy
+                 : loadGames;
     loader().catch(() => {}); // background refresh - a failed tick just tries again next interval
   }, LIVE_TAB_POLL_MS);
 }
@@ -89,7 +91,9 @@ function wireNav() {
       btn.classList.add("active");
       document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
       if (LIVE_TABS.has(btn.dataset.tab)) {
-        const loader = btn.dataset.tab === "dashboard" ? loadOverviewStats : loadGames;
+        const loader = btn.dataset.tab === "dashboard" ? loadOverviewStats
+                     : btn.dataset.tab === "economy"   ? loadEconomy
+                     : loadGames;
         loader().catch((err) => toast(err.message || "Failed to load data", "error"));
       } else {
         loadTab(btn.dataset.tab);
@@ -117,6 +121,7 @@ function loadTab(tab) {
     payments: loadPaymentMethods,
     users: loadUsers,
     games: loadGames,
+    economy: loadEconomy,
     referrals: loadReferrals,
     broadcast: () => Promise.resolve(),
     admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
@@ -134,6 +139,7 @@ function wireRefreshButtons() {
     payments: loadPaymentMethods,
     games: loadGames,
     users: loadUsers,
+    economy: loadEconomy,
     referrals: loadReferrals,
     broadcast: () => Promise.resolve(),
     admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
@@ -376,8 +382,8 @@ async function loadOverviewStats() {
       ["Pending Deposits", s.pending_deposits],
       ["Pending Withdrawals", s.pending_withdrawals],
       ["Registered Users", s.registered_users],
-      ["Recent Games", s.games_played_recent],
-      ["Recent Payouts", `${s.total_paid_out_recent} ETB`],
+      ["Games (last 200)", s.games_played_recent],
+      ["Total Payouts", `${s.total_paid_out_recent} ETB`],
     ];
     box.innerHTML = "";
     const frag = document.createDocumentFragment();
@@ -394,9 +400,47 @@ async function loadOverviewStats() {
       frag.appendChild(card);
     });
     box.appendChild(frag);
+
+    // Render recent games mini-list on dashboard
+    renderDashboardRecentGames(s.recent_games_list || []);
   } catch (e) {
     toast("Failed to load overview stats", "error");
   }
+}
+
+function renderDashboardRecentGames(games) {
+  const el = document.getElementById("recent-games-dashboard");
+  if (!el) return;
+  if (!games.length) {
+    el.innerHTML = "";
+    return;
+  }
+  const STATE_ICONS = { running: "🟢", waiting: "🟡", ended: "⚪" };
+  el.innerHTML = `
+    <h3 style="font-size:0.95rem;font-weight:600;margin-bottom:0.75rem;color:var(--text-secondary,#aaa);">RECENT ROUNDS</h3>
+    <div class="recent-games-list">
+      ${games.map(g => {
+        const icon = STATE_ICONS[g.state] || "⚫";
+        const timeAgo = g.created_at ? _timeAgo(g.created_at) : "";
+        const winBadge = g.winners_count > 0 ? `<span style="color:#f0c040;font-size:0.78rem;">🏆 ${g.winners_count} winner${g.winners_count > 1 ? "s" : ""}</span>` : "";
+        return `<div class="recent-game-row">
+          <span class="state-pill ${g.state}" style="font-size:0.7rem;padding:2px 8px;">${icon} ${g.state}</span>
+          <span style="flex:1;min-width:0;">${g.players_count} player${g.players_count !== 1 ? "s" : ""} · ${g.prize_pool} ETB pool</span>
+          ${winBadge}
+          <span class="muted small" style="white-space:nowrap;">${timeAgo}</span>
+        </div>`;
+      }).join("")}
+    </div>
+  `;
+}
+
+function _timeAgo(isoString) {
+  if (!isoString) return "";
+  const diff = Math.floor((Date.now() - new Date(isoString).getTime()) / 1000);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  return `${Math.floor(diff / 86400)}d ago`;
 }
 
 // Dashboard banner showing the single live global room. Every admin sees
@@ -912,6 +956,188 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
     submit.disabled = false;
   }
 });
+
+// --- Economy ---
+const TRANSACTION_TYPE_LABELS = {
+  top_up_pending: { label: "Deposit (Pending)", color: "#f59e0b" },
+  top_up_approved: { label: "Deposit ✅", color: "#10b981" },
+  top_up_rejected: { label: "Deposit ❌", color: "#ef4444" },
+  withdrawal_pending: { label: "Withdrawal (Pending)", color: "#f59e0b" },
+  withdrawal_approved: { label: "Withdrawal ✅", color: "#10b981" },
+  withdrawal_rejected: { label: "Withdrawal ❌", color: "#ef4444" },
+  game_stake: { label: "Game Stake", color: "#6366f1" },
+  stake_refund: { label: "Stake Refund", color: "#06b6d4" },
+  win_payout: { label: "🏆 Win Payout", color: "#f0c040" },
+  free_credit: { label: "Free Credit", color: "#a78bfa" },
+  referral_bonus: { label: "Referral Bonus", color: "#34d399" },
+  admin_adjustment: { label: "Admin Adjustment", color: "#94a3b8" },
+  account_link_merge: { label: "Account Merge", color: "#64748b" },
+};
+
+async function loadEconomy() {
+  try {
+    const data = await api("/api/admin/economy");
+    const s = data.summary;
+
+    // ── Summary KPI grid ──────────────────────────────────────────────
+    const summaryEl = document.getElementById("economy-summary");
+    if (summaryEl) {
+      const kpis = [
+        { label: "Total Deposited", value: `${s.total_deposited.toLocaleString()} ETB`, accent: "#10b981" },
+        { label: "Total Withdrawn", value: `${s.total_withdrawn.toLocaleString()} ETB`, accent: "#f59e0b" },
+        { label: "Gross Stake Revenue", value: `${s.total_stakes_collected.toLocaleString()} ETB`, accent: "#6366f1" },
+        { label: "Total Payouts", value: `${s.total_payouts.toLocaleString()} ETB`, accent: "#f0c040" },
+        { label: "Net House Margin", value: `${s.net_house_margin.toLocaleString()} ETB`, accent: s.net_house_margin >= 0 ? "#10b981" : "#ef4444" },
+        { label: "Total Refunds", value: `${s.total_refunds.toLocaleString()} ETB`, accent: "#06b6d4" },
+        { label: "Free Credit Issued", value: `${s.total_free_credit_issued.toLocaleString()} ETB`, accent: "#a78bfa" },
+        { label: "Referral Bonuses", value: `${s.total_referral_bonuses.toLocaleString()} ETB`, accent: "#34d399" },
+        { label: "Active Wallets", value: s.active_wallets.toLocaleString(), accent: "#e2e8f0" },
+        { label: "Total Deposits", value: `${s.deposit_count} txns`, accent: "#10b981" },
+        { label: "Total Withdrawals", value: `${s.withdrawal_count} txns`, accent: "#f59e0b" },
+        { label: "Stakes Collected", value: `${s.stake_count} txns`, accent: "#6366f1" },
+      ];
+      summaryEl.innerHTML = kpis.map(k => `
+        <div class="stat-card" style="border-left:3px solid ${k.accent};">
+          <div class="label">${k.label}</div>
+          <div class="value" style="color:${k.accent};">${k.value}</div>
+        </div>
+      `).join("");
+    }
+
+    // ── Revenue sparkline chart (CSS bar chart) ───────────────────────
+    const chartEl = document.getElementById("economy-chart");
+    if (chartEl && data.time_series.length) {
+      const ts = data.time_series;
+      const maxVal = Math.max(...ts.map(d => d.deposited + d.stakes), 1);
+      chartEl.innerHTML = `
+        <div class="economy-chart-inner">
+          ${ts.map(d => {
+            const depH = Math.round((d.deposited / maxVal) * 100);
+            const stakeH = Math.round((d.stakes / maxVal) * 100);
+            const payH = Math.round((d.payouts / maxVal) * 100);
+            const day = d.day.slice(5); // MM-DD
+            return `<div class="chart-col" title="${d.day}\nDeposited: ${d.deposited}\nStakes: ${d.stakes}\nPayouts: ${d.payouts}\nNet: ${d.net}">
+              <div class="chart-bars">
+                <div class="chart-bar dep" style="height:${depH}%;"></div>
+                <div class="chart-bar stake" style="height:${stakeH}%;"></div>
+                <div class="chart-bar pay" style="height:${payH}%;"></div>
+              </div>
+              <div class="chart-label">${day}</div>
+            </div>`;
+          }).join("")}
+        </div>
+        <div class="chart-legend">
+          <span><span class="legend-dot dep"></span>Deposited</span>
+          <span><span class="legend-dot stake"></span>Stakes</span>
+          <span><span class="legend-dot pay"></span>Payouts</span>
+        </div>
+      `;
+    } else if (chartEl) {
+      chartEl.innerHTML = `<p class="muted" style="padding:1rem 0;">No transaction data for the last 30 days yet.</p>`;
+    }
+
+    // ── Top Depositors ────────────────────────────────────────────────
+    const depEl = document.getElementById("economy-top-depositors");
+    if (depEl) {
+      if (!data.top_depositors.length) {
+        depEl.innerHTML = `<p class="muted">No deposit data yet.</p>`;
+      } else {
+        depEl.innerHTML = data.top_depositors.map((p, i) => `
+          <div class="data-card" style="padding:0.6rem 0.8rem;cursor:pointer;" onclick="loadUserEconomy('${p.player_id}')">
+            <div class="data-info">
+              <div class="primary">${i + 1}. ${escapeHtml(p.display_name)}</div>
+              <div class="secondary">${p.total_deposited.toLocaleString()} ETB · ${p.deposit_count} deposits</div>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    // ── Top Winners ───────────────────────────────────────────────────
+    const winEl = document.getElementById("economy-top-winners");
+    if (winEl) {
+      if (!data.top_winners.length) {
+        winEl.innerHTML = `<p class="muted">No win data yet.</p>`;
+      } else {
+        winEl.innerHTML = data.top_winners.map((p, i) => `
+          <div class="data-card" style="padding:0.6rem 0.8rem;cursor:pointer;" onclick="loadUserEconomy('${p.player_id}')">
+            <div class="data-info">
+              <div class="primary">${i + 1}. ${escapeHtml(p.display_name)}</div>
+              <div class="secondary">🏆 ${p.total_won.toLocaleString()} ETB · ${p.win_count} wins</div>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    // Wire search button
+    const searchBtn = document.getElementById("economy-user-load-btn");
+    const searchInput = document.getElementById("economy-user-search");
+    if (searchBtn && searchInput && !searchBtn._wired) {
+      searchBtn._wired = true;
+      searchBtn.addEventListener("click", () => {
+        const q = searchInput.value.trim();
+        if (q) loadUserEconomy(q);
+      });
+      searchInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { const q = searchInput.value.trim(); if (q) loadUserEconomy(q); }
+      });
+    }
+  } catch (e) {
+    toast(`Failed to load economy data: ${e.message}`, "error");
+  }
+}
+
+async function loadUserEconomy(playerIdOrName) {
+  const histEl = document.getElementById("economy-user-history");
+  if (!histEl) return;
+  histEl.innerHTML = `<p class="muted">Loading…</p>`;
+
+  // Update search box to reflect what we're looking up
+  const searchInput = document.getElementById("economy-user-search");
+  if (searchInput && searchInput.value !== playerIdOrName) searchInput.value = playerIdOrName;
+
+  try {
+    const data = await api(`/api/admin/economy/user/${encodeURIComponent(playerIdOrName)}`);
+    if (!data.transactions || !data.transactions.length) {
+      histEl.innerHTML = `<p class="muted">No transactions found for <strong>${escapeHtml(data.display_name)}</strong>.</p>`;
+      return;
+    }
+    const totalIn = data.transactions.filter(t => ["top_up_approved", "win_payout", "free_credit", "referral_bonus", "stake_refund", "admin_adjustment"].includes(t.type)).reduce((s, t) => s + (t.amount || 0), 0);
+    const totalOut = data.transactions.filter(t => ["withdrawal_approved", "game_stake"].includes(t.type)).reduce((s, t) => s + (t.amount || 0), 0);
+
+    histEl.innerHTML = `
+      <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1rem;flex-wrap:wrap;">
+        <h4 style="margin:0;font-size:1rem;">${escapeHtml(data.display_name)}</h4>
+        ${data.telegram_id ? `<span class="muted small">TG: ${data.telegram_id}</span>` : ""}
+        <span style="color:#10b981;font-size:0.85rem;">+${totalIn.toLocaleString()} ETB in</span>
+        <span style="color:#f59e0b;font-size:0.85rem;">−${totalOut.toLocaleString()} ETB out</span>
+        <span class="muted small">${data.transactions.length} transactions</span>
+      </div>
+      <div class="admin-list-v2" style="max-height:450px;overflow-y:auto;">
+        ${data.transactions.map(t => {
+          const meta = TRANSACTION_TYPE_LABELS[t.type] || { label: t.type, color: "#94a3b8" };
+          const sign = ["withdrawal_approved", "game_stake"].includes(t.type) ? "−" : "+";
+          const date = t.created_at ? new Date(t.created_at).toLocaleString() : "—";
+          const note = t.note ? `<span class="muted small" style="display:block;">${escapeHtml(t.note)}</span>` : "";
+          const method = t.payment_method ? `<span class="muted small"> · ${t.payment_method}</span>` : "";
+          const bal = t.balance_after != null ? `<span class="muted small"> · Bal: ${t.balance_after} ETB</span>` : "";
+          return `<div class="data-card" style="padding:0.5rem 0.75rem;flex-direction:column;align-items:stretch;gap:0.2rem;">
+            <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+              <span style="font-size:0.75rem;padding:2px 7px;border-radius:999px;background:${meta.color}22;color:${meta.color};font-weight:600;">${meta.label}</span>
+              <span style="font-weight:700;color:${sign === "+" ? "#10b981" : "#f59e0b"};">${sign}${(t.amount || 0).toLocaleString()} ETB</span>
+              ${method}${bal}
+              <span class="muted small" style="margin-left:auto;">${date}</span>
+            </div>
+            ${note}
+          </div>`;
+        }).join("")}
+      </div>
+    `;
+  } catch (e) {
+    histEl.innerHTML = `<p class="muted">Could not load history: ${e.message}</p>`;
+  }
+}
 
 // --- Referrals ---
 async function loadReferrals() {

@@ -1095,3 +1095,94 @@ textarea { resize: vertical; min-height: 60px; line-height: 1.5; }
   border-radius: var(--radius-sm);
   border-left: 3px solid oklch(55% 0.2 315);
 }
+
+/* Economy Tab Styles */
+.economy-chart {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 1.5rem 1rem;
+}
+.economy-chart-inner {
+  display: flex;
+  align-items: flex-end;
+  height: 200px;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+.chart-col {
+  flex: 1;
+  min-width: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+.chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: calc(100% - 20px);
+  width: 100%;
+  justify-content: center;
+}
+.chart-bar {
+  width: 5px;
+  border-radius: 2px 2px 0 0;
+  min-height: 2px;
+}
+.chart-bar.dep { background: #10b981; }
+.chart-bar.stake { background: #6366f1; }
+.chart-bar.pay { background: #ef4444; }
+.chart-label {
+  font-size: 0.65rem;
+  color: var(--ink-muted);
+  margin-top: 4px;
+  text-align: center;
+}
+.chart-legend {
+  display: flex;
+  gap: 1.5rem;
+  margin-top: 1rem;
+  justify-content: center;
+  font-size: 0.8rem;
+}
+.legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.legend-dot.dep { background: #10b981; }
+.legend-dot.stake { background: #6366f1; }
+.legend-dot.pay { background: #ef4444; }
+
+/* Dashboard Recent Rounds Styles */
+.recent-games-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+}
+.recent-game-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.825rem;
+}
+.recent-game-row:last-child {
+  border-bottom: none;
+}
+.recent-game-row .state-pill {
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+}
