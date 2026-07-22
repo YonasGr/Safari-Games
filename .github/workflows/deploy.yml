@@ -31,7 +31,7 @@ env:
   ACR_LOGIN_SERVER: safaribingo.azurecr.io
   IMAGE_NAME: bingo-api
   RESOURCE_GROUP: bingo-rg
-  LOCATION: southafricanorth
+  LOCATION: uaenorth
   API_CONTAINER_NAME: bingo-web-api
   BOT_CONTAINER_NAME: bingo-bot
   API_DNS_LABEL: safaribingo-api
