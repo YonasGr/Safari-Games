@@ -137,7 +137,11 @@ class RoomService:
         if created:
             await self.draw_logs.create_for_room(room.id, seed)
             return room
-        active = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else await self.rooms.get_latest()
+        if hasattr(self.rooms, "get_active"):
+            active = await self.rooms.get_active()
+        else:
+            candidate = await self.rooms.get_latest()
+            active = candidate if candidate and candidate.state in {"waiting", "running"} else None
         if active:
             return active
         # The only expected path here is a transient deletion between the
@@ -145,7 +149,11 @@ class RoomService:
         return await self._new_waiting_room()
 
     async def _create_room_for_legacy_repository(self, room: GameRoom) -> bool:
-        existing = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else await self.rooms.get_latest()
+        if hasattr(self.rooms, "get_active"):
+            existing = await self.rooms.get_active()
+        else:
+            candidate = await self.rooms.get_latest()
+            existing = candidate if candidate and candidate.state in {"waiting", "running"} else None
         if existing:
             return False
         await self.rooms.create(room)
@@ -374,7 +382,6 @@ class RoomService:
             for card, funded_by in charged_cards:
                 await self.wallets.refund_stake(card.owner_id, room.stake_amount, room_id, funded_by)
             await self.cancel_round(room_id)
-            dropped.append(f"Need {required_players} funded player(s) to start")
             return None, dropped
 
         if not charged_cartelas:

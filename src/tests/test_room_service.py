@@ -292,14 +292,15 @@ async def test_charge_and_start_drops_players_who_cant_afford_it(service, wallet
     await service.select_cartela(room.id, "player-2", 2)
 
     # player-2's balance disappears before the round starts (e.g. spent
-    # elsewhere) - they should be dropped, not block player-1.
+    # elsewhere). The round must not silently become a one-player game.
     await wallet_service.wallet_repo.update("player-2", {"balance": 0})
 
     started_room, dropped = await service.charge_and_start(room.id)
 
     assert dropped == ["player-2"]
-    assert started_room.taken_cartelas == [1]
-    assert started_room.prize_pool == started_room.stake_amount
+    assert started_room is None
+    player_one = await wallet_service.get_or_create_wallet("player-1")
+    assert player_one.balance == 1000  # charged stake was refunded
 
 
 @pytest.mark.asyncio
