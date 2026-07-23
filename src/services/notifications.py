@@ -138,7 +138,7 @@ async def _send(
     return first_ref
 
 
-async def notify_admins_of_deposit(txn: Transaction) -> Optional[Tuple[str, int, bool]]:
+async def _build_deposit_caption(txn: Transaction) -> str:
     player = await PlayerRepository().get_by_id(txn.player_id)
     player_label = (player.payment_name or player.display_name) if player else txn.player_id
     phone = (player.phone_number if player else None) or "N/A"
@@ -152,21 +152,17 @@ async def notify_admins_of_deposit(txn: Transaction) -> Optional[Tuple[str, int,
         f"Method: {method_name}\n"
         f"Transaction: `{txn.id}`"
     )
-    keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton("✅ Approve", callback_data=f"topup_approve_{txn.id}"),
-        InlineKeyboardButton("❌ Reject", callback_data=f"topup_reject_{txn.id}"),
-    ]])
-    # A screenshot uploaded from either the bot (Telegram file_id) or the
-    # Mini App (served URL, mentioned in the caption since a raw HTTP URL
-    # can't be sent as a Telegram photo without re-uploading it) works the
-    # same way here.
+    if txn.payment_verification_url:
+        caption += f"\n🔗 Verify: {txn.payment_verification_url}"
+    if txn.sms_text:
+        caption += f"\n\n📱 *SMS:*\n`{txn.sms_text}`"
     if txn.screenshot_url and not txn.screenshot_file_id:
         base = settings.public_base_url or ""
-        caption += f"\nScreenshot: {base}{txn.screenshot_url}"
-    return await _send(caption, keyboard, photo_file_id=txn.screenshot_file_id)
+        caption += f"\n\nScreenshot: {base}{txn.screenshot_url}"
+    return caption
 
 
-async def notify_admins_of_withdrawal(txn: Transaction) -> Optional[Tuple[str, int, bool]]:
+async def _build_withdrawal_caption(txn: Transaction) -> str:
     player = await PlayerRepository().get_by_id(txn.player_id)
     player_label = (player.payment_name or player.display_name) if player else txn.player_id
     method_name = await _payment_method_name(txn.payment_method)
@@ -180,6 +176,20 @@ async def notify_admins_of_withdrawal(txn: Transaction) -> Optional[Tuple[str, i
         f"Send to: {txn.withdrawal_address}\n"
         f"Transaction: `{txn.id}`"
     )
+    return caption
+
+
+async def notify_admins_of_deposit(txn: Transaction) -> Optional[Tuple[str, int, bool]]:
+    caption = await _build_deposit_caption(txn)
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Approve", callback_data=f"topup_approve_{txn.id}"),
+        InlineKeyboardButton("❌ Reject", callback_data=f"topup_reject_{txn.id}"),
+    ]])
+    return await _send(caption, keyboard, photo_file_id=txn.screenshot_file_id)
+
+
+async def notify_admins_of_withdrawal(txn: Transaction) -> Optional[Tuple[str, int, bool]]:
+    caption = await _build_withdrawal_caption(txn)
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton("✅ Mark Paid", callback_data=f"withdrawal_approve_{txn.id}"),
         InlineKeyboardButton("❌ Reject & Refund", callback_data=f"withdrawal_reject_{txn.id}"),
@@ -201,29 +211,32 @@ async def update_notification_message(txn: Transaction, resolution_line: str) ->
     if not bot:
         return
     try:
+        if txn.type.startswith("top_up"):
+            base_caption = await _build_deposit_caption(txn)
+        elif txn.type.startswith("withdrawal"):
+            base_caption = await _build_withdrawal_caption(txn)
+        else:
+            base_caption = ""
+
+        full_text = f"{base_caption}\n\n{resolution_line}" if base_caption else resolution_line
+
         if txn.notification_is_photo:
             await bot.edit_message_caption(
                 chat_id=txn.notification_chat_id,
                 message_id=txn.notification_message_id,
-                caption=f"{resolution_line}",
+                caption=full_text[:1024],
                 parse_mode="Markdown",
                 reply_markup=None,
             )
         else:
-            # Re-send the original text isn't available here, so append
-            # is not possible for edit_message_text without the original -
-            # instead we just replace the whole message with the
-            # resolution summary, which is all that matters once resolved.
             await bot.edit_message_text(
                 chat_id=txn.notification_chat_id,
                 message_id=txn.notification_message_id,
-                text=resolution_line,
+                text=full_text[:4096],
                 parse_mode="Markdown",
                 reply_markup=None,
             )
     except Exception:  # noqa: BLE001
-        # Common and harmless: message already edited/deleted, or >48h old
-        # (Telegram stops allowing edits). Never let this break an approval.
         logger.warning("Could not edit notification message for transaction %s", txn.id, exc_info=True)
 
 

@@ -51,7 +51,8 @@ from src.services import (
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
 from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError
-from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
+from src.services.sms_parser import extract_verification_url
+from src.services.wallet_service import DuplicateTransactionError, InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
 
 logger = logging.getLogger(__name__)
 
@@ -857,25 +858,35 @@ async def request_deposit(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {amount, payment_method, screenshot_base64}. Player says they
+    """Body: {amount, payment_method, sms_text, screenshot_base64}. Player says they
     already sent the money; an admin approves it after checking their own
-    account. `screenshot_base64` (a data URL, e.g.
-    "data:image/jpeg;base64,...") of the payment confirmation is
-    MANDATORY - deposits can't be reviewed at all without proof of
-    payment, so every request must include one."""
+    account. Both `sms_text` (containing an https:// verification URL) and
+    `screenshot_base64` are MANDATORY."""
     await _require_player_identity(player_id, x_telegram_init_data)
     await _reject_if_banned(player_id)
     amount = payload.get("amount")
     payment_method = payload.get("payment_method")
+    sms_text = payload.get("sms_text")
     screenshot_base64 = payload.get("screenshot_base64")
+
     if amount is None or not payment_method:
         raise HTTPException(status_code=400, detail="amount and payment_method are required")
+    if not sms_text or not sms_text.strip():
+        raise HTTPException(status_code=400, detail="Please paste the full payment SMS message received from your payment app.")
     if not screenshot_base64:
         raise HTTPException(
             status_code=400,
             detail="A transaction screenshot is required to submit a deposit. "
                    "Please attach a screenshot of your payment confirmation.",
         )
+
+    url = extract_verification_url(sms_text)
+    if not url:
+        raise HTTPException(
+            status_code=400,
+            detail="No transaction verification URL (starting with https://) was found in your SMS text. Please copy and paste the entire SMS message from your payment platform.",
+        )
+
     try:
         amount = int(amount)
     except (TypeError, ValueError):
@@ -888,10 +899,13 @@ async def request_deposit(
 
     try:
         txn = await get_wallet_service().request_deposit(
-            player_id, amount, payment_method, screenshot_url=screenshot_url
+            player_id, amount, payment_method, screenshot_url=screenshot_url,
+            sms_text=sms_text.strip(), payment_verification_url=url
         )
     except InvalidAmountError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except DuplicateTransactionError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
     return {"message": "Deposit request submitted - awaiting admin approval", "transaction_id": txn.id, "amount": amount}
 
@@ -1264,7 +1278,8 @@ async def admin_pending_deposits(admin_id: str = Depends(require_admin_dep)):
         out.append({
             "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
             "amount": t.amount, "payment_method": t.payment_method, "created_at": t.created_at.isoformat(),
-            "screenshot_url": t.screenshot_url, "status": "pending",
+            "screenshot_url": t.screenshot_url, "sms_text": t.sms_text,
+            "payment_verification_url": t.payment_verification_url, "status": "pending",
         })
     return {"deposits": out}
 
@@ -1281,7 +1296,8 @@ async def admin_deposits_history(status: Optional[str] = None, limit: int = 200,
             "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
             "amount": t.amount, "payment_method": t.payment_method, "created_at": t.created_at.isoformat(),
             "resolved_at": t.resolved_at.isoformat() if t.resolved_at else None,
-            "screenshot_url": t.screenshot_url, "status": status_label,
+            "screenshot_url": t.screenshot_url, "sms_text": t.sms_text,
+            "payment_verification_url": t.payment_verification_url, "status": status_label,
             "type": t.type, "reviewed_by": t.admin_id, "note": t.note,
         })
     return {"deposits": out}

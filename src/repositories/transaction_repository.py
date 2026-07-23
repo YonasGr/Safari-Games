@@ -7,7 +7,7 @@ from src.repositories.base import BaseRepository
 _COLUMNS = (
     "id", "player_id", "type", "amount", "balance_after", "status",
     "payment_method", "screenshot_file_id", "screenshot_url", "room_id",
-    "admin_id", "note", "legal_name", "withdrawal_address",
+    "admin_id", "note", "sms_text", "payment_verification_url", "legal_name", "withdrawal_address",
     "notification_chat_id", "notification_message_id", "notification_is_photo",
     "created_at", "resolved_at",
 )
@@ -28,6 +28,12 @@ class TransactionRepository(BaseRepository):
 
     async def get(self, transaction_id: str) -> Optional[Transaction]:
         row = await self._fetchrow("SELECT * FROM transactions WHERE id = $1", transaction_id)
+        return Transaction(**row) if row else None
+
+    async def get_by_payment_url(self, url: str) -> Optional[Transaction]:
+        if not url:
+            return None
+        row = await self._fetchrow("SELECT * FROM transactions WHERE payment_verification_url = $1", url)
         return Transaction(**row) if row else None
 
     async def update(self, transaction_id: str, fields: dict) -> None:

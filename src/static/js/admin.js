@@ -282,6 +282,29 @@ async function loadDeposits(filter = state.currentDepositFilter) {
     secondary.textContent = `${d.amount} ETB via ${d.payment_method} · ${dateStr}${adminStr}${noteStr}`;
     info.append(primary, secondary);
 
+    if (d.payment_verification_url) {
+      const urlDiv = document.createElement("div");
+      urlDiv.className = "secondary";
+      urlDiv.style.marginTop = "4px";
+      urlDiv.innerHTML = `🔗 Verification Link: <a href="${escapeHtml(d.payment_verification_url)}" target="_blank" style="color:#60a5fa;text-decoration:underline;">${escapeHtml(d.payment_verification_url)}</a>`;
+      info.appendChild(urlDiv);
+    }
+
+    if (d.sms_text) {
+      const smsDiv = document.createElement("div");
+      smsDiv.className = "sms-block";
+      smsDiv.style.marginTop = "6px";
+      smsDiv.style.padding = "6px 8px";
+      smsDiv.style.background = "rgba(255,255,255,0.05)";
+      smsDiv.style.borderRadius = "4px";
+      smsDiv.style.fontSize = "0.82rem";
+      smsDiv.style.fontFamily = "monospace";
+      smsDiv.style.whiteSpace = "pre-wrap";
+      smsDiv.style.wordBreak = "break-word";
+      smsDiv.textContent = d.sms_text;
+      info.appendChild(smsDiv);
+    }
+
     if (d.screenshot_url) {
       const a = document.createElement("a");
       a.href = d.screenshot_url;

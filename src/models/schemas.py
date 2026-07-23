@@ -189,6 +189,9 @@ class Transaction(BaseModel):
     room_id: Optional[str] = None
     admin_id: Optional[str] = None
     note: Optional[str] = None
+    # Deposit-specific SMS text and extracted verification URL for duplicate protection.
+    sms_text: Optional[str] = None
+    payment_verification_url: Optional[str] = None
     # Withdrawal-specific fields (unused for deposits/game transactions).
     legal_name: Optional[str] = None
     withdrawal_address: Optional[str] = None  # phone/account number payout was sent to

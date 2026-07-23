@@ -64,6 +64,10 @@ class WithdrawalAddressMissingError(Exception):
     pass
 
 
+class DuplicateTransactionError(Exception):
+    pass
+
+
 class WalletService:
     def __init__(
         self,
@@ -201,6 +205,8 @@ class WalletService:
         payment_method: str,
         screenshot_file_id: Optional[str] = None,
         screenshot_url: Optional[str] = None,
+        sms_text: Optional[str] = None,
+        payment_verification_url: Optional[str] = None,
     ) -> Transaction:
         """Player says they sent `amount` via `payment_method`; balance is
         NOT changed yet - an admin verifies the payment and approves it."""
@@ -209,6 +215,12 @@ class WalletService:
         max_dep = s.max_deposit if s else 70000
         if amount < min_dep or amount > max_dep:
             raise InvalidAmountError(f"Deposit amount must be between {min_dep} and {max_dep} ETB")
+
+        if payment_verification_url:
+            existing = await self.transaction_repo.get_by_payment_url(payment_verification_url)
+            if existing:
+                raise DuplicateTransactionError("This payment transaction has already been submitted.")
+
         txn = await self.transaction_repo.create(
             Transaction(
                 player_id=player_id,
@@ -218,6 +230,8 @@ class WalletService:
                 payment_method=payment_method,
                 screenshot_file_id=screenshot_file_id,
                 screenshot_url=screenshot_url,
+                sms_text=sms_text,
+                payment_verification_url=payment_verification_url,
             )
         )
         try:

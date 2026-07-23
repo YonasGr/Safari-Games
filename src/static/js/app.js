@@ -1053,6 +1053,8 @@ async function openDepositModal() {
     });
   }
   document.getElementById("deposit-account-info").classList.add("hidden");
+  document.getElementById("deposit-amount").value = "";
+  if (document.getElementById("deposit-sms-text")) document.getElementById("deposit-sms-text").value = "";
   document.getElementById("deposit-screenshot").value = "";
   document.getElementById("deposit-screenshot-preview").classList.add("hidden");
   state.depositScreenshotDataUrl = null;
@@ -1142,8 +1144,14 @@ function wireDepositScreenshotInput() {
 
 async function submitDeposit() {
   const amount = Number(document.getElementById("deposit-amount").value);
+  const smsText = document.getElementById("deposit-sms-text")?.value?.trim();
+
   if (!state.selectedDepositMethod) return toast("Choose a payment method first", "error");
   if (!amount) return toast("Enter an amount", "error");
+  if (!smsText) return toast("Please paste the transaction SMS message - it's required.", "error");
+  if (!smsText.includes("https://")) {
+    return toast("Payment SMS must contain a transaction verification link (starting with https://).", "error");
+  }
   if (!state.depositScreenshotDataUrl) {
     return toast("Please attach a screenshot of your transaction - it's required to submit a deposit.", "error");
   }
@@ -1155,6 +1163,7 @@ async function submitDeposit() {
       body: JSON.stringify({
         amount,
         payment_method: state.selectedDepositMethod,
+        sms_text: smsText,
         screenshot_base64: state.depositScreenshotDataUrl,
       }),
     });

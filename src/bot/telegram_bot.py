@@ -37,7 +37,8 @@ from src.models.schemas import Player
 from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services.admin_service import AdminService
 from src.services.broadcast_service import BroadcastService, BroadcastValidationError
-from src.services.wallet_service import InvalidAmountError, TransactionNotFoundError, WalletService
+from src.services.sms_parser import extract_verification_url
+from src.services.wallet_service import DuplicateTransactionError, InvalidAmountError, TransactionNotFoundError, WalletService
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -465,20 +466,16 @@ class EthioBingoBot:
                 return
             context.user_data["topup_amount"] = amount
             if player.payment_name:
-                context.user_data["topup_state"] = "awaiting_screenshot"
+                context.user_data["topup_state"] = "awaiting_sms"
                 await update.message.reply_text(
-                    f"📸 Got it - {amount} ETB.\n\n"
-                    "Now send a *screenshot* of your payment confirmation.\n\n"
-                    "⚠️ A real, unedited screenshot is required. Sending a fake "
-                    "screenshot or a fake amount - especially more than once - "
-                    "can get your account permanently suspended from the bot.",
+                    f"📱 Got it - {amount} ETB.\n\n"
+                    "Now please paste the *full SMS message* you received from your payment app after completing the payment.\n\n"
+                    "⚠️ Make sure to copy the entire SMS including the transaction verification link (starts with https://).",
                     parse_mode="Markdown",
                 )
             else:
                 # First-ever deposit: we don't have their real/payment name
-                # on file yet (we stopped asking for it at registration),
-                # so grab it now - it's used to match this deposit to their
-                # payment confirmation.
+                # on file yet, so grab it now.
                 context.user_data["topup_state"] = "awaiting_payment_name"
                 await update.message.reply_text(
                     f"👤 Got it - {amount} ETB.\n\n"
@@ -494,12 +491,43 @@ class EthioBingoBot:
                 await update.message.reply_text("Please enter the name used for the payment.")
                 return
             await self.players.set_payment_name(player.id, text)
+            context.user_data["topup_state"] = "awaiting_sms"
+            await update.message.reply_text(
+                "📱 Thanks! Now please paste the *full SMS message* you received from your payment app after completing the payment.\n\n"
+                "⚠️ Make sure to copy the entire SMS including the transaction verification link (starts with https://).",
+                parse_mode="Markdown",
+            )
+            return
+
+        # Step: waiting for the SMS message text
+        if context.user_data.get("topup_state") == "awaiting_sms":
+            url = extract_verification_url(text)
+            if not url:
+                await update.message.reply_text(
+                    "⚠️ No transaction verification URL (starting with https://) was found in your message.\n\n"
+                    "Please copy and paste the ENTIRE SMS message from your payment platform containing the https:// link and send it again."
+                )
+                return
+
+            existing = await self.wallets.transaction_repo.get_by_payment_url(url)
+            if existing:
+                context.user_data.pop("topup_state", None)
+                context.user_data.pop("topup_amount", None)
+                context.user_data.pop("topup_method", None)
+                await update.message.reply_text(
+                    "⚠️ This transaction has already been submitted to the system.\n\n"
+                    "Please check your payment details or try a different transaction."
+                )
+                return
+
+            context.user_data["topup_sms"] = text
+            context.user_data["topup_url"] = url
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                "📸 Thanks! Now send a *screenshot* of your payment confirmation.\n\n"
+                "📸 Got the payment SMS!\n\n"
+                "Now send a *screenshot* of your payment confirmation.\n\n"
                 "⚠️ A real, unedited screenshot is required. Sending a fake "
-                "screenshot or a fake amount - especially more than once - "
-                "can get your account permanently suspended from the bot.",
+                "screenshot or a fake amount can get your account permanently suspended from the bot.",
                 parse_mode="Markdown",
             )
             return
@@ -693,25 +721,28 @@ class EthioBingoBot:
 
         amount = context.user_data.get("topup_amount")
         method = context.user_data.get("topup_method")
+        sms_text = context.user_data.get("topup_sms")
+        payment_verification_url = context.user_data.get("topup_url")
         photo = update.message.photo[-1]  # largest size
 
         try:
-            txn = await self.wallets.request_deposit(player.id, amount, method, photo.file_id)
-        except InvalidAmountError as e:
+            txn = await self.wallets.request_deposit(
+                player.id, amount, method, photo.file_id,
+                sms_text=sms_text, payment_verification_url=payment_verification_url
+            )
+        except (InvalidAmountError, DuplicateTransactionError) as e:
             await update.message.reply_text(f"⚠️ {e}")
             return
         context.user_data.pop("topup_state", None)
         context.user_data.pop("topup_amount", None)
         context.user_data.pop("topup_method", None)
+        context.user_data.pop("topup_sms", None)
+        context.user_data.pop("topup_url", None)
 
         await update.message.reply_text(
             "✅ Your top-up request has been submitted for admin review. "
             "You'll be notified as soon as it's approved."
         )
-        # Admin notification is now sent centrally from
-        # WalletService.request_deposit (see src/services/notifications.py)
-        # - this is the SAME pipeline Mini-App-submitted deposits use, so
-        # there's only ever one place that decides how/who gets notified.
 
     async def _handle_topup_decision(self, query, context, approve: bool):
         admin_user = query.from_user
@@ -725,10 +756,6 @@ class EthioBingoBot:
             await query.answer("Transaction not found.", show_alert=True)
             return
         if existing.status != "pending":
-            # Already resolved - most likely from the web admin panel just
-            # now. Don't misattribute it to whoever clicked this stale
-            # button; the message has already been (or is about to be)
-            # synced to show who really resolved it.
             await query.answer(f"Already {existing.status} by another admin.", show_alert=True)
             return
 
@@ -747,21 +774,18 @@ class EthioBingoBot:
         emoji = "✅" if approve else "❌"
 
         orig_text = query.message.caption or query.message.text or ""
-        if "\n\n" in orig_text:
-            orig_text = orig_text.split("\n\n")[0]
-
         resolution_line = f"{orig_text}\n\n{emoji} *{status_text}* by {admin_label} (via Telegram)"
 
         try:
             if query.message.photo or query.message.caption:
                 await query.edit_message_caption(
-                    caption=resolution_line,
+                    caption=resolution_line[:1024],
                     parse_mode="Markdown",
                     reply_markup=None
                 )
             else:
                 await query.edit_message_text(
-                    text=resolution_line,
+                    text=resolution_line[:4096],
                     parse_mode="Markdown",
                     reply_markup=None
                 )
