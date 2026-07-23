@@ -626,21 +626,35 @@ async function loadGames() {
   }
 }
 
-// --- Users ---
+function copyTgId(tgId, e) {
+  if (e) e.stopPropagation();
+  if (!tgId) return;
+  navigator.clipboard.writeText(String(tgId)).then(() => {
+    toast(`Copied Telegram ID: ${tgId}`, "success");
+  }).catch(() => {
+    toast(`Telegram ID: ${tgId}`, "info");
+  });
+}
+
+// --- Users Directory ---
 let _allUsers = [];
+let _selectedUserForManage = null;
+
 async function loadUsers() {
   try {
     const { users } = await api("/api/admin/users?limit=200");
     _allUsers = users;
     renderUsers(users);
     const search = document.getElementById("users-search");
-    search.oninput = () => {
-      const q = search.value.trim().toLowerCase();
-      const filtered = q
-        ? _allUsers.filter((u) => (u.display_name || "").toLowerCase().includes(q) || u.telegram_id.includes(q))
-        : _allUsers;
-      renderUsers(filtered);
-    };
+    if (search) {
+      search.oninput = () => {
+        const q = search.value.trim().toLowerCase();
+        const filtered = q
+          ? _allUsers.filter((u) => (u.display_name || "").toLowerCase().includes(q) || u.telegram_id.includes(q))
+          : _allUsers;
+        renderUsers(filtered);
+      };
+    }
   } catch (e) {
     toast("Failed to load users", "error");
   }
@@ -649,7 +663,7 @@ async function loadUsers() {
 function renderUsers(users) {
   const list = document.getElementById("users-list");
   list.innerHTML = "";
-  if (!users.length) {
+  if (!users || !users.length) {
     const p = document.createElement("p");
     p.className = "muted";
     p.textContent = "No registered users yet.";
@@ -666,64 +680,225 @@ function renderUsers(users) {
     info.className = "data-info";
     const primary = document.createElement("div");
     primary.className = "primary";
-    const banPill = u.is_banned ? `<span class="state-pill terminated">Suspended</span> ` : "";
-    primary.innerHTML = `${banPill}${escapeHtml(u.display_name)} (${escapeHtml(u.telegram_id)})`;
+    primary.style.display = "flex";
+    primary.style.alignItems = "center";
+    primary.style.gap = "0.5rem";
+    primary.style.flexWrap = "wrap";
+
+    const banPill = u.is_banned ? `<span class="state-pill terminated">Suspended</span>` : `<span class="state-pill approved">Active</span>`;
+    primary.innerHTML = `${banPill} <strong>${escapeHtml(u.display_name)}</strong> <span class="tg-id-copy" onclick="copyTgId('${escapeHtml(u.telegram_id)}', event)">TG: ${escapeHtml(u.telegram_id)} 📋</span>`;
+
     const secondary = document.createElement("div");
     secondary.className = "secondary";
-    secondary.textContent = `${u.phone_number || "No phone"} · ${u.registration_state}`;
+    secondary.textContent = `${u.phone_number || "No phone"} · State: ${u.registration_state} · Joined: ${new Date(u.created_at).toLocaleDateString()}`;
+
     const stats = document.createElement("div");
     stats.className = "secondary";
     stats.style.marginTop = "4px";
-    stats.textContent = `Balance: ${u.balance} ETB · Won: ${u.won_balance} ETB · Lifetime: ${u.lifetime_deposited} ETB`;
+    stats.innerHTML = `<strong style="color:#10b981;">Real: ${u.balance} ETB</strong> · <strong style="color:#f59e0b;">Won: ${u.won_balance} ETB</strong> · <strong style="color:#a78bfa;">Bonus: ${u.bonus_balance} ETB</strong> · Lifetime: ${u.lifetime_deposited} ETB`;
+
     info.append(primary, secondary, stats);
-    const details = document.createElement("dl");
-    details.className = "record-details";
-    const accountSummary = Object.entries(u.withdrawal_accounts || {}).map(([method, address]) => `${method}: ${address}`).join(" · ");
-    [
-      ["Player ID", u.id], ["Payment name", u.payment_name], ["Bonus balance", `${u.bonus_balance} ETB`],
-      ["Auto bingo", u.auto_bingo_enabled ? "Enabled" : "Off"], ["Referred by", u.referred_by],
-      ["Referral count", u.referral_count], ["Withdrawal details", accountSummary],
-      ["Created", new Date(u.created_at).toLocaleString()], ["Updated", new Date(u.updated_at).toLocaleString()],
-    ].forEach(([label, value]) => {
-      const dt = document.createElement("dt"); dt.textContent = label;
-      const dd = document.createElement("dd"); dd.textContent = value || "—";
-      details.append(dt, dd);
-    });
-    info.appendChild(details);
-    if (u.is_banned && u.ban_reason) {
-      const reasonRow = document.createElement("div");
-      reasonRow.className = "secondary";
-      reasonRow.style.marginTop = "4px";
-      reasonRow.style.color = "var(--danger-red)";
-      reasonRow.textContent = `Reason: ${u.ban_reason}`;
-      info.appendChild(reasonRow);
-    }
     card.appendChild(info);
 
-    if (state.isSuperAdmin) {
-      const actions = document.createElement("div");
-      actions.className = "data-actions";
-      const btn = document.createElement("button");
-      if (u.is_banned) {
-        btn.className = "btn-approve";
-        btn.textContent = "Unban";
-        btn.addEventListener("click", () => setUserBan(u.id, false, null, btn));
-      } else {
-        btn.className = "btn-reject";
-        btn.textContent = "🚫 Ban";
-        btn.addEventListener("click", () => {
-          const reason = prompt("Reason for suspending this user? (e.g. \"fake deposit screenshot\")");
-          if (reason === null) return;
-          setUserBan(u.id, true, reason || "Suspended by admin", btn);
-        });
-      }
-      actions.appendChild(btn);
-      card.appendChild(actions);
-    }
+    const actions = document.createElement("div");
+    actions.className = "data-actions";
+    const manageBtn = document.createElement("button");
+    manageBtn.className = "primary-btn";
+    manageBtn.style.minHeight = "36px";
+    manageBtn.style.padding = "0.4rem 0.85rem";
+    manageBtn.style.fontSize = "0.825rem";
+    manageBtn.textContent = "⚙️ Manage";
+    manageBtn.addEventListener("click", () => openUserManageModal(u));
+    actions.appendChild(manageBtn);
+    card.appendChild(actions);
 
     frag.appendChild(card);
   });
   list.appendChild(frag);
+}
+
+function openUserManageModal(user) {
+  _selectedUserForManage = user;
+  const modal = document.getElementById("user-manage-modal");
+  if (!modal) return;
+
+  document.getElementById("user-modal-title").textContent = `👤 Manage Player: ${user.display_name}`;
+  document.getElementById("um-reset-player-id").value = user.id;
+
+  // Set active tab to overview
+  document.querySelectorAll(".user-modal-tab").forEach(t => t.classList.remove("active"));
+  document.querySelectorAll(".um-tab-panel").forEach(p => p.classList.remove("active"));
+  document.querySelector('[data-user-tab="overview"]')?.classList.add("active");
+  document.getElementById("um-tab-overview")?.classList.add("active");
+
+  renderUserManageOverview(user);
+  populateUserResetForm(user);
+
+  modal.classList.remove("hidden");
+}
+
+function closeUserManageModal() {
+  const modal = document.getElementById("user-manage-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
+function renderUserManageOverview(u) {
+  const container = document.getElementById("um-player-details");
+  if (!container) return;
+
+  const accountSummary = Object.entries(u.withdrawal_accounts || {}).map(([method, address]) => `${method}: ${address}`).join(" · ");
+  const banPill = u.is_banned ? `<span class="state-pill terminated">Suspended (${escapeHtml(u.ban_reason || "Admin ban")})</span>` : `<span class="state-pill approved">Active</span>`;
+
+  container.innerHTML = `
+    <div><strong>Display Name:</strong> ${escapeHtml(u.display_name)}</div>
+    <div><strong>Telegram ID:</strong> <span class="tg-id-copy" onclick="copyTgId('${escapeHtml(u.telegram_id)}')">${escapeHtml(u.telegram_id)} 📋</span></div>
+    <div><strong>Player ID:</strong> ${escapeHtml(u.id)}</div>
+    <div><strong>Phone Number:</strong> ${escapeHtml(u.phone_number || "Not set")}</div>
+    <div><strong>Account Status:</strong> ${banPill}</div>
+    <div><strong>Registration State:</strong> ${escapeHtml(u.registration_state)}</div>
+    <div><strong>Real Balance:</strong> <strong style="color:#10b981;">${u.balance} ETB</strong></div>
+    <div><strong>Won Balance:</strong> <strong style="color:#f59e0b;">${u.won_balance} ETB</strong></div>
+    <div><strong>Bonus Balance:</strong> <strong style="color:#a78bfa;">${u.bonus_balance} ETB</strong></div>
+    <div><strong>Lifetime Deposited:</strong> ${u.lifetime_deposited} ETB</div>
+    <div><strong>Auto Bingo:</strong> ${u.auto_bingo_enabled ? "Enabled" : "Off"}</div>
+    <div><strong>Referral Count:</strong> ${u.referral_count} invites</div>
+    <div><strong>Referred By:</strong> ${escapeHtml(u.referred_by || "None")}</div>
+    <div><strong>Withdrawal Accounts:</strong> ${accountSummary || "None set"}</div>
+    <div><strong>Created At:</strong> ${new Date(u.created_at).toLocaleString()}</div>
+    <div><strong>Updated At:</strong> ${new Date(u.updated_at).toLocaleString()}</div>
+  `;
+
+  const actions = document.getElementById("um-action-buttons");
+  if (actions) {
+    actions.innerHTML = "";
+
+    if (state.isSuperAdmin) {
+      const banBtn = document.createElement("button");
+      banBtn.className = u.is_banned ? "btn-approve" : "btn-reject";
+      banBtn.textContent = u.is_banned ? "✅ Lift Suspension (Unban)" : "🚫 Suspend Account (Ban)";
+      banBtn.addEventListener("click", async () => {
+        if (u.is_banned) {
+          await setUserBan(u.id, false, null, banBtn);
+          u.is_banned = false;
+        } else {
+          const reason = prompt("Reason for suspending this user? (e.g. \"fake deposit screenshot\")");
+          if (reason === null) return;
+          await setUserBan(u.id, true, reason || "Suspended by admin", banBtn);
+          u.is_banned = true;
+          u.ban_reason = reason || "Suspended by admin";
+        }
+        renderUserManageOverview(u);
+      });
+      actions.appendChild(banBtn);
+    }
+
+    const resetTabBtn = document.createElement("button");
+    resetTabBtn.className = "primary-btn";
+    resetTabBtn.style.maxWidth = "200px";
+    resetTabBtn.textContent = "💰 Adjust Balances";
+    resetTabBtn.addEventListener("click", () => switchUserModalTab("reset-balance"));
+    actions.appendChild(resetTabBtn);
+
+    const depHistBtn = document.createElement("button");
+    depHistBtn.className = "refresh-btn";
+    depHistBtn.textContent = "💳 Deposit History";
+    depHistBtn.addEventListener("click", () => switchUserModalTab("deposits"));
+    actions.appendChild(depHistBtn);
+
+    const wdHistBtn = document.createElement("button");
+    wdHistBtn.className = "refresh-btn";
+    wdHistBtn.textContent = "🏧 Withdrawal History";
+    wdHistBtn.addEventListener("click", () => switchUserModalTab("withdrawals"));
+    actions.appendChild(wdHistBtn);
+  }
+}
+
+function populateUserResetForm(u) {
+  document.getElementById("um-balance").value = u.balance;
+  document.getElementById("um-won-balance").value = u.won_balance;
+  document.getElementById("um-bonus-balance").value = u.bonus_balance;
+  document.getElementById("um-reset-note").value = "";
+}
+
+function switchUserModalTab(tabName) {
+  document.querySelectorAll(".user-modal-tab").forEach(t => t.classList.toggle("active", t.dataset.userTab === tabName));
+  document.querySelectorAll(".um-tab-panel").forEach(p => p.classList.toggle("active", p.id === `um-tab-${tabName}`));
+
+  if (tabName === "deposits" && _selectedUserForManage) {
+    loadUserDepositHistory(_selectedUserForManage.id);
+  } else if (tabName === "withdrawals" && _selectedUserForManage) {
+    loadUserWithdrawalHistory(_selectedUserForManage.id);
+  }
+}
+
+async function loadUserDepositHistory(playerId) {
+  const container = document.getElementById("um-deposits-list");
+  if (!container) return;
+  container.innerHTML = `<p class="muted">Loading user deposit history…</p>`;
+  try {
+    const data = await api(`/api/admin/economy/user/${encodeURIComponent(playerId)}`);
+    const topups = (data.transactions || []).filter(t => t.type.startsWith("top_up"));
+    if (!topups.length) {
+      container.innerHTML = `<p class="muted">No deposit records for this player.</p>`;
+      return;
+    }
+    container.innerHTML = topups.map(d => {
+      const isApp = d.type === "top_up_approved";
+      const isRej = d.type === "top_up_rejected";
+      const pill = isApp ? `<span class="state-pill approved">✅ Approved</span>` : (isRej ? `<span class="state-pill terminated">❌ Rejected</span>` : `<span class="state-pill waiting">⏳ Pending</span>`);
+      const date = d.created_at ? new Date(d.created_at).toLocaleString() : "—";
+      const admin = d.admin_id ? ` · Admin: ${escapeHtml(d.admin_id)}` : "";
+      const note = d.note ? ` · ${escapeHtml(d.note)}` : "";
+      const screenshot = d.screenshot_url ? `<a href="${d.screenshot_url}" target="_blank"><img src="${d.screenshot_url}" class="deposit-thumb" style="max-height:80px;margin-top:6px;" /></a>` : "";
+      return `
+        <div class="data-card" style="padding:0.6rem 0.8rem;flex-direction:column;align-items:stretch;">
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            ${pill}
+            <strong style="color:#10b981;">+${d.amount} ETB</strong> via ${escapeHtml(d.payment_method || "Payment")}
+            <span class="muted small" style="margin-left:auto;">${date}${admin}</span>
+          </div>
+          ${note ? `<div class="secondary" style="margin-top:4px;">${note}</div>` : ""}
+          ${screenshot}
+        </div>
+      `;
+    }).join("");
+  } catch (e) {
+    container.innerHTML = `<p class="muted">Failed to load deposit history: ${escapeHtml(e.message)}</p>`;
+  }
+}
+
+async function loadUserWithdrawalHistory(playerId) {
+  const container = document.getElementById("um-withdrawals-list");
+  if (!container) return;
+  container.innerHTML = `<p class="muted">Loading user withdrawal history…</p>`;
+  try {
+    const data = await api(`/api/admin/economy/user/${encodeURIComponent(playerId)}`);
+    const withdrawals = (data.transactions || []).filter(t => t.type.startsWith("withdrawal"));
+    if (!withdrawals.length) {
+      container.innerHTML = `<p class="muted">No withdrawal records for this player.</p>`;
+      return;
+    }
+    container.innerHTML = withdrawals.map(w => {
+      const isApp = w.type === "withdrawal_approved";
+      const isRej = w.type === "withdrawal_rejected";
+      const pill = isApp ? `<span class="state-pill approved">✅ Paid</span>` : (isRej ? `<span class="state-pill terminated">❌ Rejected</span>` : `<span class="state-pill waiting">⏳ Pending</span>`);
+      const date = w.created_at ? new Date(w.created_at).toLocaleString() : "—";
+      const admin = w.admin_id ? ` · Admin: ${escapeHtml(w.admin_id)}` : "";
+      const note = w.note ? ` · ${escapeHtml(w.note)}` : "";
+      return `
+        <div class="data-card" style="padding:0.6rem 0.8rem;flex-direction:column;align-items:stretch;">
+          <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
+            ${pill}
+            <strong style="color:#f59e0b;">−${Math.abs(w.amount)} ETB</strong> via ${escapeHtml(w.payment_method || "Payment")}
+            <span class="muted small" style="margin-left:auto;">${date}${admin}</span>
+          </div>
+          ${note ? `<div class="secondary" style="margin-top:4px;">${note}</div>` : ""}
+        </div>
+      `;
+    }).join("");
+  } catch (e) {
+    container.innerHTML = `<p class="muted">Failed to load withdrawal history: ${escapeHtml(e.message)}</p>`;
+  }
 }
 
 async function setUserBan(playerId, banned, reason, btn) {
@@ -1088,7 +1263,10 @@ async function loadEconomy() {
         depEl.innerHTML = data.top_depositors.map((p, i) => `
           <div class="data-card" style="padding:0.6rem 0.8rem;cursor:pointer;" onclick="loadUserEconomy('${p.player_id}')">
             <div class="data-info">
-              <div class="primary">${i + 1}. ${escapeHtml(p.display_name)}</div>
+              <div class="primary" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span>${i + 1}. ${escapeHtml(p.display_name)}</span>
+                ${p.telegram_id ? `<span class="tg-id-copy" onclick="copyTgId('${escapeHtml(p.telegram_id)}', event)">TG: ${escapeHtml(p.telegram_id)} 📋</span>` : ""}
+              </div>
               <div class="secondary">${p.total_deposited.toLocaleString()} ETB · ${p.deposit_count} deposits</div>
             </div>
           </div>
@@ -1105,7 +1283,10 @@ async function loadEconomy() {
         winEl.innerHTML = data.top_winners.map((p, i) => `
           <div class="data-card" style="padding:0.6rem 0.8rem;cursor:pointer;" onclick="loadUserEconomy('${p.player_id}')">
             <div class="data-info">
-              <div class="primary">${i + 1}. ${escapeHtml(p.display_name)}</div>
+              <div class="primary" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span>${i + 1}. ${escapeHtml(p.display_name)}</span>
+                ${p.telegram_id ? `<span class="tg-id-copy" onclick="copyTgId('${escapeHtml(p.telegram_id)}', event)">TG: ${escapeHtml(p.telegram_id)} 📋</span>` : ""}
+              </div>
               <div class="secondary">🏆 ${p.total_won.toLocaleString()} ETB · ${p.win_count} wins</div>
             </div>
           </div>
@@ -1128,6 +1309,65 @@ async function loadEconomy() {
     }
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
+  }
+}
+
+function wireUserManageModal() {
+  const closeBtn = document.getElementById("user-modal-close");
+  if (closeBtn) closeBtn.addEventListener("click", closeUserManageModal);
+
+  const modal = document.getElementById("user-manage-modal");
+  if (modal) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeUserManageModal();
+    });
+  }
+
+  document.querySelectorAll(".user-modal-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      switchUserModalTab(tab.dataset.userTab);
+    });
+  });
+
+  const resetForm = document.getElementById("um-reset-form");
+  if (resetForm) {
+    resetForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const playerId = document.getElementById("um-reset-player-id").value;
+      const balance = Number(document.getElementById("um-balance").value);
+      const wonBalance = Number(document.getElementById("um-won-balance").value);
+      const bonusBalance = Number(document.getElementById("um-bonus-balance").value);
+      const note = document.getElementById("um-reset-note").value.trim();
+
+      const submitBtn = resetForm.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+
+      try {
+        const res = await api(`/api/admin/users/${encodeURIComponent(playerId)}/reset-balance`, {
+          method: "POST",
+          body: JSON.stringify({
+            balance,
+            won_balance: wonBalance,
+            bonus_balance: bonusBalance,
+            note,
+          }),
+        });
+
+        toast("Balances updated successfully!", "success");
+        if (_selectedUserForManage && _selectedUserForManage.id === playerId) {
+          _selectedUserForManage.balance = res.balance;
+          _selectedUserForManage.won_balance = res.won_balance;
+          _selectedUserForManage.bonus_balance = res.bonus_balance;
+          renderUserManageOverview(_selectedUserForManage);
+        }
+        await loadUsers();
+        switchUserModalTab("overview");
+      } catch (err) {
+        toast(err.message || "Failed to update balances", "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
   }
 }
 
@@ -1325,6 +1565,7 @@ async function main() {
   wireNav();
   wireRefreshButtons();
   wireAuditFilterButtons();
+  wireUserManageModal();
   document.getElementById("logout-btn")?.addEventListener("click", logout);
 
   if (state.inTelegram) {

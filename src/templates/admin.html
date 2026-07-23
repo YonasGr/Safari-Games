@@ -164,11 +164,19 @@
         <div id="games-list" class="admin-list-v2"></div>
       </section>
 
-      <!-- Users -->
+      <!-- Users Directory -->
       <section id="tab-users" class="tab-panel">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>User Directory</h2><p class="muted">Search players, balances, and account status.</p></div><button class="refresh-btn" data-refresh-tab="users" aria-label="Refresh user directory">↻ Refresh</button></div>
-          <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" />
+          <div class="view-header-row">
+            <div>
+              <h2>User Directory</h2>
+              <p class="muted">Search players, view account status, and manage user wallets.</p>
+            </div>
+            <button class="refresh-btn" data-refresh-tab="users" aria-label="Refresh user directory">↻ Refresh</button>
+          </div>
+          <div class="search-bar-wrap" style="margin-top:0.75rem;">
+            <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" />
+          </div>
         </header>
         <div id="users-list" class="admin-list-v2"></div>
       </section>
@@ -176,9 +184,15 @@
       <!-- Referrals -->
       <section id="tab-referrals" class="tab-panel">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>Referral Programme</h2><p class="muted">See who invited who and how many referrals each user has made.</p></div><button class="refresh-btn" data-refresh-tab="referrals" aria-label="Refresh referrals">↻ Refresh</button></div>
+          <div class="view-header-row">
+            <div>
+              <h2>Referral Programme</h2>
+              <p class="muted">Track referral inviters, active invites, and referral bonus distributions.</p>
+            </div>
+            <button class="refresh-btn" data-refresh-tab="referrals" aria-label="Refresh referrals">↻ Refresh</button>
+          </div>
         </header>
-        <div id="referrals-summary" class="analytics-grid" style="margin-bottom:1.5rem;"></div>
+        <div id="referrals-summary" class="economy-summary-grid"></div>
         <div id="referrals-list" class="admin-list-v2"></div>
       </section>
 
@@ -386,6 +400,67 @@
       </section>
 
     </main>
+  </div>
+
+  <!-- User Management Modal -->
+  <div id="user-manage-modal" class="modal-overlay hidden" role="dialog" aria-labelledby="user-modal-title">
+    <div class="user-modal-card">
+      <div class="modal-header">
+        <h3 id="user-modal-title">👤 Manage Player</h3>
+        <button id="user-modal-close" class="modal-close-btn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <div class="user-modal-nav">
+        <button class="user-modal-tab active" data-user-tab="overview">Overview & Info</button>
+        <button class="user-modal-tab" data-user-tab="reset-balance">Reset Balance</button>
+        <button class="user-modal-tab" data-user-tab="deposits">Deposit History</button>
+        <button class="user-modal-tab" data-user-tab="withdrawals">Withdrawal History</button>
+      </div>
+
+      <div class="user-modal-body">
+        <!-- Overview Tab -->
+        <div id="um-tab-overview" class="um-tab-panel active">
+          <div id="um-player-details" class="um-details-grid"></div>
+          <div id="um-action-buttons" class="um-actions-row"></div>
+        </div>
+
+        <!-- Reset Balance Tab -->
+        <div id="um-tab-reset-balance" class="um-tab-panel">
+          <form id="um-reset-form" class="admin-form">
+            <input type="hidden" id="um-reset-player-id" />
+            <div class="form-grid">
+              <div class="field">
+                <label for="um-balance">Real Balance (ETB)</label>
+                <input type="number" id="um-balance" required placeholder="0" min="0" />
+              </div>
+              <div class="field">
+                <label for="um-won-balance">Won Balance (ETB)</label>
+                <input type="number" id="um-won-balance" required placeholder="0" min="0" />
+              </div>
+              <div class="field">
+                <label for="um-bonus-balance">Bonus Balance (ETB)</label>
+                <input type="number" id="um-bonus-balance" required placeholder="0" min="0" />
+              </div>
+            </div>
+            <div class="field" style="margin-top:0.75rem;">
+              <label for="um-reset-note">Reason / Note (optional)</label>
+              <input type="text" id="um-reset-note" placeholder="e.g. Manual correction" />
+            </div>
+            <button type="submit" class="primary-btn" style="margin-top:1rem;max-width:220px;">Save Balances</button>
+          </form>
+        </div>
+
+        <!-- User Deposit History Tab -->
+        <div id="um-tab-deposits" class="um-tab-panel">
+          <div id="um-deposits-list" class="admin-list-v2"></div>
+        </div>
+
+        <!-- User Withdrawal History Tab -->
+        <div id="um-tab-withdrawals" class="um-tab-panel">
+          <div id="um-withdrawals-list" class="admin-list-v2"></div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div id="admin-toast" class="toast hidden"></div>

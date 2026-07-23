@@ -1412,6 +1412,54 @@ async def admin_unban_user(
     return {"success": True, "player_id": player_id, "is_banned": False}
 
 
+@app.post("/api/admin/users/{player_id}/reset-balance")
+async def admin_reset_user_balance(
+    player_id: str,
+    payload: dict = Body(default={}),
+    requester: str = Depends(require_super_admin_dep),
+):
+    """Super-admin-only: update/reset a player's balances."""
+    from src.repositories.wallet_repository import WalletRepository
+    from src.repositories.transaction_repository import TransactionRepository
+    from src.models.schemas import Transaction
+
+    wallet_repo = WalletRepository()
+    wallet = await wallet_repo.get_by_player(player_id)
+    if not wallet:
+        raise HTTPException(status_code=404, detail="Wallet not found")
+
+    new_balance = int(payload.get("balance", 0))
+    new_won = int(payload.get("won_balance", 0))
+    new_bonus = int(payload.get("bonus_balance", 0))
+    note = payload.get("note") or f"Admin reset balance: Real={new_balance}, Won={new_won}, Bonus={new_bonus}"
+
+    await wallet_repo.update(player_id, {
+        "balance": new_balance,
+        "won_balance": new_won,
+        "bonus_balance": new_bonus,
+    })
+
+    await TransactionRepository().create(
+        Transaction(
+            player_id=player_id,
+            type="admin_adjustment",
+            amount=new_balance - wallet.balance,
+            balance_after=new_balance,
+            status="completed",
+            admin_id=requester,
+            note=note,
+        )
+    )
+
+    return {
+        "success": True,
+        "player_id": player_id,
+        "balance": new_balance,
+        "won_balance": new_won,
+        "bonus_balance": new_bonus,
+    }
+
+
 @app.get("/api/admin/referrals")
 async def admin_list_referrals(admin_id: str = Depends(require_admin_dep)):
     """Returns the full referral tree: every player who was referred, who
@@ -1582,6 +1630,7 @@ async def admin_economy_summary(admin_id: str = Depends(require_admin_dep)):
         {
             "player_id": r["player_id"],
             "display_name": _name(r["player_id"]),
+            "telegram_id": players_by_id.get(r["player_id"]).telegram_id if players_by_id.get(r["player_id"]) else r["player_id"],
             "total_deposited": r["total_deposited"],
             "deposit_count": r["deposit_count"],
             "last_deposit_at": r["last_deposit_at"].isoformat() if r.get("last_deposit_at") else None,
@@ -1592,6 +1641,7 @@ async def admin_economy_summary(admin_id: str = Depends(require_admin_dep)):
         {
             "player_id": r["player_id"],
             "display_name": _name(r["player_id"]),
+            "telegram_id": players_by_id.get(r["player_id"]).telegram_id if players_by_id.get(r["player_id"]) else r["player_id"],
             "total_won": r["total_won"],
             "win_count": r["win_count"],
             "last_win_at": r["last_win_at"].isoformat() if r.get("last_win_at") else None,
