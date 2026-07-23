@@ -24,7 +24,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, Set
+from typing import Dict, Optional, Set
 from urllib.parse import urlparse
 
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -1264,7 +1264,25 @@ async def admin_pending_deposits(admin_id: str = Depends(require_admin_dep)):
         out.append({
             "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
             "amount": t.amount, "payment_method": t.payment_method, "created_at": t.created_at.isoformat(),
-            "screenshot_url": t.screenshot_url,
+            "screenshot_url": t.screenshot_url, "status": "pending",
+        })
+    return {"deposits": out}
+
+
+@app.get("/api/admin/deposits/history")
+async def admin_deposits_history(status: Optional[str] = None, limit: int = 200, admin_id: str = Depends(require_admin_dep)):
+    txns = await get_wallet_service().list_deposit_history(limit=limit, status_filter=status)
+    player_repo = PlayerRepository()
+    out = []
+    for t in txns:
+        p = await player_repo.get_by_id(t.player_id)
+        status_label = "approved" if t.type == "top_up_approved" else ("rejected" if t.type == "top_up_rejected" else "pending")
+        out.append({
+            "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
+            "amount": t.amount, "payment_method": t.payment_method, "created_at": t.created_at.isoformat(),
+            "resolved_at": t.resolved_at.isoformat() if t.resolved_at else None,
+            "screenshot_url": t.screenshot_url, "status": status_label,
+            "type": t.type, "reviewed_by": t.admin_id, "note": t.note,
         })
     return {"deposits": out}
 
@@ -1298,6 +1316,25 @@ async def admin_pending_withdrawals(admin_id: str = Depends(require_admin_dep)):
             "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
             "amount": abs(t.amount), "payment_method": t.payment_method, "legal_name": t.legal_name,
             "withdrawal_address": t.withdrawal_address, "created_at": t.created_at.isoformat(),
+            "status": "pending",
+        })
+    return {"withdrawals": out}
+
+
+@app.get("/api/admin/withdrawals/history")
+async def admin_withdrawals_history(status: Optional[str] = None, limit: int = 200, admin_id: str = Depends(require_admin_dep)):
+    txns = await get_wallet_service().list_withdrawal_history(limit=limit, status_filter=status)
+    player_repo = PlayerRepository()
+    out = []
+    for t in txns:
+        p = await player_repo.get_by_id(t.player_id)
+        status_label = "approved" if t.type == "withdrawal_approved" else ("rejected" if t.type == "withdrawal_rejected" else "pending")
+        out.append({
+            "id": t.id, "player_id": t.player_id, "player_name": p.display_name if p else t.player_id,
+            "amount": abs(t.amount), "payment_method": t.payment_method, "legal_name": t.legal_name,
+            "withdrawal_address": t.withdrawal_address, "created_at": t.created_at.isoformat(),
+            "resolved_at": t.resolved_at.isoformat() if t.resolved_at else None,
+            "status": status_label, "type": t.type, "reviewed_by": t.admin_id, "note": t.note,
         })
     return {"withdrawals": out}
 

@@ -973,7 +973,7 @@ function startCountdownBanner(seconds) {
   const deadline = Date.now() + Math.max(Number(seconds) || 0, 0) * 1000;
   const banner = document.getElementById("countdown-banner");
   banner.classList.remove("hidden");
-  document.getElementById("players-joined-count").textContent = uniquePlayerCount();
+  document.getElementById("players-joined-count").textContent = state.room?.taken_cartelas?.length || 0;
   const tick = () => {
     const remainingMs = Math.max(deadline - Date.now(), 0);
     // ceil avoids showing 0 before the actual server deadline.

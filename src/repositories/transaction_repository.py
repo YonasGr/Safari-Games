@@ -59,6 +59,50 @@ class TransactionRepository(BaseRepository):
         )
         return [Transaction(**r) for r in rows]
 
+    async def list_deposit_history(self, limit: int = 200, status_filter: Optional[str] = None) -> List[Transaction]:
+        if status_filter and status_filter != "all":
+            if status_filter == "approved":
+                target_types = ('top_up_approved',)
+            elif status_filter == "rejected":
+                target_types = ('top_up_rejected',)
+            elif status_filter == "pending":
+                target_types = ('top_up_pending',)
+            else:
+                target_types = ('top_up_approved', 'top_up_rejected', 'top_up_pending')
+            
+            rows = await self._fetch(
+                "SELECT * FROM transactions WHERE type = ANY($1) ORDER BY created_at DESC LIMIT $2",
+                list(target_types), limit,
+            )
+        else:
+            rows = await self._fetch(
+                "SELECT * FROM transactions WHERE type LIKE 'top_up_%' ORDER BY created_at DESC LIMIT $1",
+                limit,
+            )
+        return [Transaction(**r) for r in rows]
+
+    async def list_withdrawal_history(self, limit: int = 200, status_filter: Optional[str] = None) -> List[Transaction]:
+        if status_filter and status_filter != "all":
+            if status_filter == "approved":
+                target_types = ('withdrawal_approved',)
+            elif status_filter == "rejected":
+                target_types = ('withdrawal_rejected',)
+            elif status_filter == "pending":
+                target_types = ('withdrawal_pending',)
+            else:
+                target_types = ('withdrawal_approved', 'withdrawal_rejected', 'withdrawal_pending')
+
+            rows = await self._fetch(
+                "SELECT * FROM transactions WHERE type = ANY($1) ORDER BY created_at DESC LIMIT $2",
+                list(target_types), limit,
+            )
+        else:
+            rows = await self._fetch(
+                "SELECT * FROM transactions WHERE type LIKE 'withdrawal_%' ORDER BY created_at DESC LIMIT $1",
+                limit,
+            )
+        return [Transaction(**r) for r in rows]
+
     async def list_by_player(self, player_id: str, limit: int = 50) -> List[Transaction]:
         rows = await self._fetch(
             "SELECT * FROM transactions WHERE player_id = $1 ORDER BY created_at DESC LIMIT $2",

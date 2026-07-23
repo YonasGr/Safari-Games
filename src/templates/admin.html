@@ -81,10 +81,16 @@
         <header class="view-header">
           <div class="view-header-row">
             <div>
-              <h2>Pending Deposits</h2>
-              <p class="muted">Review and credit user payments manually.</p>
+              <h2>Deposit Audit & Requests</h2>
+              <p class="muted">Review pending deposits or audit historical payment approvals and screenshots.</p>
             </div>
             <button id="refresh-deposits-btn" class="refresh-btn" title="Refresh deposits" aria-label="Refresh deposits">↻ Refresh</button>
+          </div>
+          <div class="audit-filter-bar">
+            <button class="filter-btn active" data-deposit-filter="pending">⏳ Pending</button>
+            <button class="filter-btn" data-deposit-filter="approved">✅ Approved</button>
+            <button class="filter-btn" data-deposit-filter="rejected">❌ Rejected</button>
+            <button class="filter-btn" data-deposit-filter="all">📜 All History</button>
           </div>
         </header>
         <div id="deposits-list" class="admin-list-v2"></div>
@@ -95,10 +101,16 @@
         <header class="view-header">
           <div class="view-header-row">
             <div>
-              <h2>Pending Withdrawals</h2>
-              <p class="muted">Mark withdrawals as paid once transferred.</p>
+              <h2>Withdrawal Audit & Requests</h2>
+              <p class="muted">Manage pending withdrawal payouts or review historical paid transfers.</p>
             </div>
             <button id="refresh-withdrawals-btn" class="refresh-btn" title="Refresh withdrawals" aria-label="Refresh withdrawals">↻ Refresh</button>
+          </div>
+          <div class="audit-filter-bar">
+            <button class="filter-btn active" data-withdrawal-filter="pending">⏳ Pending</button>
+            <button class="filter-btn" data-withdrawal-filter="approved">✅ Paid</button>
+            <button class="filter-btn" data-withdrawal-filter="rejected">❌ Rejected</button>
+            <button class="filter-btn" data-withdrawal-filter="all">📜 All History</button>
           </div>
         </header>
         <div id="withdrawals-list" class="admin-list-v2"></div>
@@ -108,30 +120,37 @@
       <section id="tab-economy" class="tab-panel">
         <header class="view-header">
           <div class="view-header-row">
-            <div><h2>Economy Overview</h2><p class="muted">Financial health, revenue trends, and player-level transaction history.</p></div>
+            <div>
+              <h2>Economy & Audit</h2>
+              <p class="muted">Financial metrics, platform revenue, and player ledger history.</p>
+            </div>
             <button class="refresh-btn" data-refresh-tab="economy" aria-label="Refresh economy">↻ Refresh</button>
           </div>
         </header>
-        <div id="economy-summary" class="analytics-grid" style="margin-bottom:1.5rem;"></div>
-        <div id="economy-chart-section" style="margin-bottom:2rem;">
-          <h3 style="margin-bottom:0.75rem;font-size:1rem;">Last 30 Days — Daily Revenue</h3>
+
+        <div id="economy-summary" class="economy-summary-grid"></div>
+
+        <div class="economy-section-card">
+          <h3 class="economy-section-title">📊 Last 30 Days — Daily Revenue Trends</h3>
           <div id="economy-chart" class="economy-chart"></div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:2rem;">
-          <div>
-            <h3 style="margin-bottom:0.75rem;font-size:1rem;">🏆 Top Depositors</h3>
+
+        <div class="economy-leaders-grid">
+          <div class="economy-leader-box">
+            <h3 class="economy-section-title">🏆 Top Depositors</h3>
             <div id="economy-top-depositors" class="admin-list-v2"></div>
           </div>
-          <div>
-            <h3 style="margin-bottom:0.75rem;font-size:1rem;">🎯 Top Winners</h3>
+          <div class="economy-leader-box">
+            <h3 class="economy-section-title">🎯 Top Winners</h3>
             <div id="economy-top-winners" class="admin-list-v2"></div>
           </div>
         </div>
-        <div>
-          <h3 style="margin-bottom:0.75rem;font-size:1rem;">🔍 Player Transaction History</h3>
-          <div style="display:flex;gap:0.5rem;margin-bottom:1rem;">
-            <input id="economy-user-search" class="admin-search" type="text" placeholder="Search player by name or Telegram ID…" style="flex:1;" />
-            <button id="economy-user-load-btn" class="refresh-btn">Load History</button>
+
+        <div class="economy-section-card">
+          <h3 class="economy-section-title">🔍 Player Transaction History</h3>
+          <div class="economy-search-row">
+            <input id="economy-user-search" class="admin-search" type="text" placeholder="Search player by name or Telegram ID…" />
+            <button id="economy-user-load-btn" class="primary-btn search-btn">Load History</button>
           </div>
           <div id="economy-user-history"></div>
         </div>

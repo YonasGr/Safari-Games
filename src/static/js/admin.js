@@ -241,14 +241,19 @@ async function loadSuperAdminPanel() {
 }
 
 // --- Deposits ---
-async function loadDeposits() {
-  const { deposits } = await api("/api/admin/deposits/pending");
+state.currentDepositFilter = "pending";
+state.currentWithdrawalFilter = "pending";
+
+async function loadDeposits(filter = state.currentDepositFilter) {
+  state.currentDepositFilter = filter;
+  const endpoint = filter === "pending" ? "/api/admin/deposits/pending" : `/api/admin/deposits/history?status=${filter}`;
+  const { deposits } = await api(endpoint);
   const list = document.getElementById("deposits-list");
   list.innerHTML = "";
-  if (!deposits.length) {
+  if (!deposits || !deposits.length) {
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "No pending deposits. ✅";
+    p.textContent = filter === "pending" ? "No pending deposits. ✅" : "No deposit history records found.";
     list.appendChild(p);
     return;
   }
@@ -262,10 +267,19 @@ async function loadDeposits() {
     info.className = "data-info";
     const primary = document.createElement("div");
     primary.className = "primary";
-    primary.textContent = d.player_name;
+
+    let statusPill = "";
+    if (d.status === "approved") statusPill = `<span class="state-pill approved">✅ Approved</span> `;
+    else if (d.status === "rejected") statusPill = `<span class="state-pill terminated">❌ Rejected</span> `;
+    else statusPill = `<span class="state-pill waiting">⏳ Pending</span> `;
+
+    primary.innerHTML = `${statusPill}${escapeHtml(d.player_name)}`;
     const secondary = document.createElement("div");
     secondary.className = "secondary";
-    secondary.textContent = `${d.amount} ETB via ${d.payment_method} · ${new Date(d.created_at).toLocaleString()}`;
+    const dateStr = new Date(d.created_at).toLocaleString();
+    const adminStr = d.reviewed_by ? ` · Admin: ${escapeHtml(d.reviewed_by)}` : "";
+    const noteStr = d.note ? ` · Note: ${escapeHtml(d.note)}` : "";
+    secondary.textContent = `${d.amount} ETB via ${d.payment_method} · ${dateStr}${adminStr}${noteStr}`;
     info.append(primary, secondary);
 
     if (d.screenshot_url) {
@@ -311,14 +325,16 @@ async function loadDeposits() {
 }
 
 // --- Withdrawals ---
-async function loadWithdrawals() {
-  const { withdrawals } = await api("/api/admin/withdrawals/pending");
+async function loadWithdrawals(filter = state.currentWithdrawalFilter) {
+  state.currentWithdrawalFilter = filter;
+  const endpoint = filter === "pending" ? "/api/admin/withdrawals/pending" : `/api/admin/withdrawals/history?status=${filter}`;
+  const { withdrawals } = await api(endpoint);
   const list = document.getElementById("withdrawals-list");
   list.innerHTML = "";
-  if (!withdrawals.length) {
+  if (!withdrawals || !withdrawals.length) {
     const p = document.createElement("p");
     p.className = "muted";
-    p.textContent = "No pending withdrawals. ✅";
+    p.textContent = filter === "pending" ? "No pending withdrawals. ✅" : "No withdrawal history records found.";
     list.appendChild(p);
     return;
   }
@@ -332,10 +348,19 @@ async function loadWithdrawals() {
     info.className = "data-info";
     const primary = document.createElement("div");
     primary.className = "primary";
-    primary.textContent = `${w.legal_name} (${w.player_name})`;
+
+    let statusPill = "";
+    if (w.status === "approved") statusPill = `<span class="state-pill approved">✅ Paid</span> `;
+    else if (w.status === "rejected") statusPill = `<span class="state-pill terminated">❌ Rejected</span> `;
+    else statusPill = `<span class="state-pill waiting">⏳ Pending</span> `;
+
+    primary.innerHTML = `${statusPill}${escapeHtml(w.legal_name || w.player_name)} (${escapeHtml(w.player_name)})`;
     const secondary = document.createElement("div");
     secondary.className = "secondary";
-    secondary.textContent = `${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address} · ${new Date(w.created_at).toLocaleString()}`;
+    const dateStr = new Date(w.created_at).toLocaleString();
+    const adminStr = w.reviewed_by ? ` · Admin: ${escapeHtml(w.reviewed_by)}` : "";
+    const noteStr = w.note ? ` · Note: ${escapeHtml(w.note)}` : "";
+    secondary.textContent = `${w.amount} ETB via ${w.payment_method} to ${w.withdrawal_address} · ${dateStr}${adminStr}${noteStr}`;
     info.append(primary, secondary);
     card.appendChild(info);
 
@@ -366,6 +391,24 @@ async function loadWithdrawals() {
     frag.appendChild(card);
   });
   list.appendChild(frag);
+}
+
+function wireAuditFilterButtons() {
+  document.querySelectorAll("[data-deposit-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-deposit-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadDeposits(btn.dataset.depositFilter);
+    });
+  });
+
+  document.querySelectorAll("[data-withdrawal-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-withdrawal-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadWithdrawals(btn.dataset.withdrawalFilter);
+    });
+  });
 }
 
 // --- Overview ---
@@ -1281,6 +1324,7 @@ function makeStatusPill(status, adminName) {
 async function main() {
   wireNav();
   wireRefreshButtons();
+  wireAuditFilterButtons();
   document.getElementById("logout-btn")?.addEventListener("click", logout);
 
   if (state.inTelegram) {

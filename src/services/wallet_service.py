@@ -316,6 +316,15 @@ class WalletService:
     async def list_pending_topups(self) -> List[Transaction]:
         return await self.transaction_repo.list_pending_topups()
 
+    async def list_deposit_history(self, limit: int = 200, status_filter: Optional[str] = None) -> List[Transaction]:
+        return await self.transaction_repo.list_deposit_history(limit=limit, status_filter=status_filter)
+
+    async def list_pending_withdrawals(self) -> List[Transaction]:
+        return await self.transaction_repo.list_pending_withdrawals()
+
+    async def list_withdrawal_history(self, limit: int = 200, status_filter: Optional[str] = None) -> List[Transaction]:
+        return await self.transaction_repo.list_withdrawal_history(limit=limit, status_filter=status_filter)
+
     # ------------------------------------------------------------------
     # Withdrawals (Mini App only, admin-approved)
     # ------------------------------------------------------------------
