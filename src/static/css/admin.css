@@ -498,6 +498,22 @@ body {
 .analytics-grid .stat-card:first-child .value { color: #fff; }
 .stat-card .trend { font-size: 0.75rem; font-weight: 600; color: var(--success-green); }
 
+/* Hero stat card: larger emphasis for live wallet totals in the economy tab */
+.stat-card--hero {
+  border-left-width: 4px !important;
+  background: linear-gradient(135deg, var(--surface), oklch(30% 0.025 265));
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
+}
+.stat-card--hero .label {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+}
+.stat-card--hero .value {
+  font-size: 1.35rem !important;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
 /* =========================================================================
    Data Cards (Lists)
    ========================================================================= */

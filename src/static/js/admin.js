@@ -640,20 +640,31 @@ function copyTgId(tgId, e) {
 let _allUsers = [];
 let _selectedUserForManage = null;
 
-async function loadUsers() {
+async function loadUsers(searchQuery = "") {
   try {
-    const { users } = await api("/api/admin/users?limit=200");
-    _allUsers = users;
+    const url = searchQuery.trim()
+      ? `/api/admin/users?search=${encodeURIComponent(searchQuery.trim())}`
+      : "/api/admin/users?limit=200";
+    const { users } = await api(url);
+    if (!searchQuery.trim()) _allUsers = users;
     renderUsers(users);
+
+    // Wire up search input with server-side debounce (only once)
     const search = document.getElementById("users-search");
-    if (search) {
-      search.oninput = () => {
-        const q = search.value.trim().toLowerCase();
-        const filtered = q
-          ? _allUsers.filter((u) => (u.display_name || "").toLowerCase().includes(q) || u.telegram_id.includes(q))
-          : _allUsers;
-        renderUsers(filtered);
-      };
+    if (search && !search._wired) {
+      search._wired = true;
+      let _debounce;
+      search.addEventListener("input", () => {
+        clearTimeout(_debounce);
+        const q = search.value.trim();
+        if (!q) {
+          // No query: show the cached full list without hitting the server
+          renderUsers(_allUsers);
+          return;
+        }
+        // Debounce: wait 350ms after typing stops, then do server-side search
+        _debounce = setTimeout(() => loadUsers(q), 350);
+      });
     }
   } catch (e) {
     toast("Failed to load users", "error");
@@ -1201,6 +1212,11 @@ async function loadEconomy() {
     const summaryEl = document.getElementById("economy-summary");
     if (summaryEl) {
       const kpis = [
+        // ── Live wallet totals (top of the page, most important) ──
+        { label: "💰 Total Real Balance (All Users)", value: `${(s.total_real_balance || 0).toLocaleString()} ETB`, accent: "#10b981", big: true },
+        { label: "🎁 Total Bonus Balance (All Users)", value: `${(s.total_bonus_balance || 0).toLocaleString()} ETB`, accent: "#a78bfa", big: true },
+        { label: "🏆 Total Won Balance (All Users)", value: `${(s.total_won_balance || 0).toLocaleString()} ETB`, accent: "#f0c040", big: true },
+        // ── Historical transaction totals ──
         { label: "Total Deposited", value: `${s.total_deposited.toLocaleString()} ETB`, accent: "#10b981" },
         { label: "Total Withdrawn", value: `${s.total_withdrawn.toLocaleString()} ETB`, accent: "#f59e0b" },
         { label: "Gross Stake Revenue", value: `${s.total_stakes_collected.toLocaleString()} ETB`, accent: "#6366f1" },
@@ -1215,9 +1231,9 @@ async function loadEconomy() {
         { label: "Stakes Collected", value: `${s.stake_count} txns`, accent: "#6366f1" },
       ];
       summaryEl.innerHTML = kpis.map(k => `
-        <div class="stat-card" style="border-left:3px solid ${k.accent};">
+        <div class="stat-card${k.big ? " stat-card--hero" : ""}" style="border-left:3px solid ${k.accent};">
           <div class="label">${k.label}</div>
-          <div class="value" style="color:${k.accent};">${k.value}</div>
+          <div class="value" style="color:${k.accent};${k.big ? "font-size:1.35rem;" : ""}">${k.value}</div>
         </div>
       `).join("");
     }

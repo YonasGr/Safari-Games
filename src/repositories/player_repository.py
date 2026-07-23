@@ -61,6 +61,42 @@ class PlayerRepository(BaseRepository):
             limit,
         )
 
+    async def search_with_wallets(self, query: str, limit: int = 50) -> list[dict]:
+        """Server-side search by telegram_id, display_name, or player id.
+        Used by the admin user directory search so users are found regardless
+        of how many total players exist (no client-side limit gap)."""
+        q = f"%{query}%"
+        return await self._fetch(
+            """
+            SELECT p.*, COALESCE(w.balance, 0) AS balance,
+                   COALESCE(w.won_balance, 0) AS won_balance,
+                   COALESCE(w.bonus_balance, 0) AS bonus_balance,
+                   COALESCE(w.lifetime_deposited, 0) AS lifetime_deposited
+            FROM players p
+            LEFT JOIN wallets w ON w.player_id = p.id
+            WHERE p.telegram_id ILIKE $1
+               OR p.display_name ILIKE $1
+               OR p.id ILIKE $1
+            ORDER BY p.created_at DESC
+            LIMIT $2
+            """,
+            q,
+            limit,
+        )
+
+    async def get_wallet_totals(self) -> dict:
+        """Aggregate real balance and bonus balance across all wallets.
+        Used in the admin Economy tab to show platform-wide balance totals."""
+        row = await self._fetchrow("""
+            SELECT
+                COALESCE(SUM(balance), 0)          AS total_real_balance,
+                COALESCE(SUM(bonus_balance), 0)    AS total_bonus_balance,
+                COALESCE(SUM(won_balance), 0)      AS total_won_balance,
+                COALESCE(SUM(lifetime_deposited), 0) AS total_lifetime_deposited
+            FROM wallets
+        """)
+        return dict(row) if row else {}
+
     async def create(
         self,
         telegram_id: str,

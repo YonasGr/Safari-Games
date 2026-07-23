@@ -1358,10 +1358,17 @@ async def admin_reject_withdrawal(transaction_id: str, payload: dict = Body(defa
 
 
 @app.get("/api/admin/users")
-async def admin_list_users(limit: int = 100, admin_id: str = Depends(require_admin_dep)):
+async def admin_list_users(limit: int = 200, search: str = "", admin_id: str = Depends(require_admin_dep)):
     """Registered users with their wallet breakdown - for the admin
-    panel's Users tab. Ordered most-recently-registered first."""
-    rows = await PlayerRepository().list_all_with_wallets(limit=limit)
+    panel's Users tab. Ordered most-recently-registered first.
+    When `search` is provided the lookup is done server-side against
+    telegram_id, display_name, and player id so ALL users are reachable
+    regardless of the default page limit."""
+    player_repo = PlayerRepository()
+    if search.strip():
+        rows = await player_repo.search_with_wallets(search.strip(), limit=100)
+    else:
+        rows = await player_repo.list_all_with_wallets(limit=limit)
     out = [{
         "id": p["id"], "telegram_id": p["telegram_id"],
         "display_name": p["display_name"], "avatar_url": p["avatar_url"], "phone_number": p["phone_number"],
@@ -1613,11 +1620,13 @@ async def admin_economy_summary(admin_id: str = Depends(require_admin_dep)):
     from src.repositories.transaction_repository import TransactionRepository as TR
     from src.repositories.player_repository import PlayerRepository as PR
     txn_repo = TR()
-    summary, time_series, top_depositors, top_winners = await asyncio.gather(
+    pr_repo = PR()
+    summary, time_series, top_depositors, top_winners, wallet_totals = await asyncio.gather(
         txn_repo.get_economy_summary(),
         txn_repo.get_economy_time_series(days=30),
         txn_repo.get_top_depositors(limit=10),
         txn_repo.get_top_winners(limit=10),
+        pr_repo.get_wallet_totals(),
     )
     # Enrich top depositors/winners with display names
     all_ids = list({r["player_id"] for r in top_depositors + top_winners})
@@ -1681,6 +1690,10 @@ async def admin_economy_summary(admin_id: str = Depends(require_admin_dep)):
             "withdrawal_count": int(summary.get("withdrawal_count", 0)),
             "stake_count": int(summary.get("stake_count", 0)),
             "payout_count": int(summary.get("payout_count", 0)),
+            # Live wallet totals across all player accounts
+            "total_real_balance": int(wallet_totals.get("total_real_balance", 0)),
+            "total_bonus_balance": int(wallet_totals.get("total_bonus_balance", 0)),
+            "total_won_balance": int(wallet_totals.get("total_won_balance", 0)),
         },
         "time_series": time_series_out,
         "top_depositors": depositors_out,
