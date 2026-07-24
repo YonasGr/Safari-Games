@@ -64,10 +64,22 @@ class AdminNotifier:
                         caption=caption, parse_mode="Markdown", reply_markup=keyboard,
                     )
                 elif txn.screenshot_url:
-                    await self.bot.send_photo(
-                        chat_id=chat_id, photo=txn.screenshot_url,
-                        caption=caption, parse_mode="Markdown", reply_markup=keyboard,
-                    )
+                    filename = txn.screenshot_url.split("/")[-1]
+                    from src.services.screenshot_storage import get_screenshot
+                    content, mime = get_screenshot(filename)
+                    if content:
+                        import io
+                        photo_file = io.BytesIO(content)
+                        photo_file.name = filename
+                        await self.bot.send_photo(
+                            chat_id=chat_id, photo=photo_file,
+                            caption=caption, parse_mode="Markdown", reply_markup=keyboard,
+                        )
+                    else:
+                        await self.bot.send_photo(
+                            chat_id=chat_id, photo=txn.screenshot_url,
+                            caption=caption, parse_mode="Markdown", reply_markup=keyboard,
+                        )
                 else:
                     await self.bot.send_message(
                         chat_id=chat_id, text=caption, parse_mode="Markdown", reply_markup=keyboard

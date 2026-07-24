@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Dict, Optional, Set
 from urllib.parse import urlparse
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
@@ -349,17 +349,13 @@ def _decode_image_data_url(data_url: str, *, max_bytes: int, field_name: str) ->
 
 def _save_screenshot(data_url: str) -> str:
     """Decodes a data URL (e.g. "data:image/jpeg;base64,...") uploaded from
-    the Mini App's deposit form and saves it to disk so admins can view it
-    when reviewing the deposit. Returns the served URL.
-
-    NOTE: this saves to local container disk, which is fine for review
-    purposes but is NOT persisted across redeploys/restarts unless a
-    volume is mounted at src/static/uploads - for long-term storage, point
-    this at S3/Cloud Storage instead."""
+    the Mini App's deposit form and saves it to long-term storage (Azure Storage
+    with local fallback) so admins can view it when reviewing the deposit.
+    Returns the served URL."""
     _, raw, ext = _decode_image_data_url(data_url, max_bytes=6_000_000, field_name="Screenshot")
     filename = f"{uuid.uuid4()}.{ext}"
-    with open(UPLOADS_DIR / filename, "wb") as f:
-        f.write(raw)
+    from src.services.screenshot_storage import save_screenshot
+    save_screenshot(filename, raw)
     return f"/api/admin/uploads/{filename}"
 
 
@@ -1152,10 +1148,11 @@ async def admin_deposit_screenshot(filename: str, admin_id: str = Depends(requir
     """Payment evidence must never be available from the public static mount."""
     if Path(filename).name != filename or not filename.endswith((".jpg", ".png", ".webp")):
         raise HTTPException(status_code=404, detail="Screenshot not found")
-    path = UPLOADS_DIR / filename
-    if not path.is_file():
+    from src.services.screenshot_storage import get_screenshot
+    content, mime = get_screenshot(filename)
+    if content is None:
         raise HTTPException(status_code=404, detail="Screenshot not found")
-    return FileResponse(path)
+    return Response(content=content, media_type=mime)
 
 
 @app.post("/api/admin/broadcasts")

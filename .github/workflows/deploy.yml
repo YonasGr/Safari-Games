@@ -147,6 +147,7 @@ jobs:
               MAX_DEPOSIT_AMOUNT="70000" \
               MIN_WITHDRAWAL_AMOUNT="200" \
               MAX_WITHDRAWAL_AMOUNT="10000" \
+              AZURE_STORAGE_CONTAINER_NAME="screenshots" \
             --secure-environment-variables \
               DATABASE_URL="${{ secrets.DATABASE_URL }}" \
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
@@ -155,7 +156,8 @@ jobs:
               SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
               ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
               ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
-              ADMIN_TOTP_SECRETS="${{ secrets.ADMIN_TOTP_SECRETS }}"
+              ADMIN_TOTP_SECRETS="${{ secrets.ADMIN_TOTP_SECRETS }}" \
+              AZURE_STORAGE_CONNECTION_STRING="${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}"
 
       - name: Deploy bot container (bingo-bot)
         run: |
@@ -199,13 +201,15 @@ jobs:
               MAX_DEPOSIT_AMOUNT="70000" \
               MIN_WITHDRAWAL_AMOUNT="200" \
               MAX_WITHDRAWAL_AMOUNT="10000" \
+              AZURE_STORAGE_CONTAINER_NAME="screenshots" \
             --secure-environment-variables \
               DATABASE_URL="${{ secrets.DATABASE_URL }}" \
               TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
               TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
               SECRET_KEY="${{ secrets.BOT_CONFIG_SECRET_KEY }}" \
               ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
-              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}"
+              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
+              AZURE_STORAGE_CONNECTION_STRING="${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}"
 
       - name: Show container state (diagnostics)
         if: always()
