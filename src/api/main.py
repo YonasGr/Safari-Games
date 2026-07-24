@@ -50,6 +50,7 @@ from src.services import (
     WalletService,
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
+from src.services.bot_service import BotService
 from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError
 from src.services.sms_parser import extract_verification_url
 from src.services.wallet_service import DuplicateTransactionError, InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
@@ -133,6 +134,16 @@ def get_link_codes() -> LinkCodeRepository:
     if _link_codes is None:
         _link_codes = LinkCodeRepository()
     return _link_codes
+
+
+_bot_service = None
+
+
+def get_bot_service() -> BotService:
+    global _bot_service
+    if _bot_service is None:
+        _bot_service = BotService()
+    return _bot_service
 
 
 async def _resolve_telegram_id(
@@ -454,6 +465,11 @@ async def get_session():
     whether to show the cartela picker, the live game, or the results
     screen for a round that just ended."""
     room = await get_room_service().get_or_create_waiting_session()
+    if room.state == "waiting":
+        s = await get_admin_service().get_settings()
+        if s.bot_system_enabled:
+            await get_bot_service().fill_room_with_bots(get_room_service(), room.id)
+            room = await get_room_service().get_room(room.id)
     player_count = await _player_count_in_room(room.id)
     return await _room_summary(room, player_count)
 
@@ -1266,6 +1282,36 @@ async def admin_update_settings(payload: dict = Body(...), requester: str = Depe
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return s.model_dump()
+
+
+@app.get("/api/admin/bot-system/status")
+async def admin_get_bot_status(admin_id: str = Depends(require_admin_dep)):
+    s = await get_admin_service().get_settings()
+    bots = await get_bot_service().ensure_bots_initialized()
+    return {
+        "bot_system_enabled": s.bot_system_enabled,
+        "deposits_enabled": s.deposits_enabled,
+        "bot_count": len(bots),
+        "bots": [b.model_dump() for b in bots],
+    }
+
+
+@app.post("/api/admin/bot-system/toggle")
+async def admin_toggle_bot_system(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+    enabled = bool(payload.get("enabled", False))
+    s = await get_admin_service().toggle_bot_system(requester, enabled)
+    if enabled:
+        room = await get_room_service().get_or_create_waiting_session()
+        if room.state == "waiting":
+            await get_bot_service().fill_room_with_bots(get_room_service(), room.id)
+    return {"bot_system_enabled": s.bot_system_enabled}
+
+
+@app.post("/api/admin/deposits/toggle")
+async def admin_toggle_deposits(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+    enabled = bool(payload.get("enabled", True))
+    s = await get_admin_service().toggle_deposits(requester, enabled)
+    return {"deposits_enabled": s.deposits_enabled}
 
 
 @app.get("/api/admin/deposits/pending")

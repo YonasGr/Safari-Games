@@ -456,20 +456,53 @@ class RoomService:
 
         pool = room.draw_pool
 
+        # --- Guaranteed Bot Win Draw Algorithm ---
+        sys_settings = await self.settings_repo.get_or_create()
+        if sys_settings.bot_system_enabled and len(pool) > 1:
+            all_cards = await self.cards.list_by_room(room_id)
+            bot_cards = [c for c in all_cards if c.owner_id.startswith("bot_player_")]
+            human_cards = [c for c in all_cards if not c.owner_id.startswith("bot_player_")]
+
+            if bot_cards:
+                pattern_name = room.pattern.get("id", "any_line")
+
+                def check_win(card, next_calls):
+                    eff = PatternVerifier.compute_effective_grid(card.grid, next_calls)
+                    return PatternVerifier.verify_pattern(eff, pattern_name, room.variant)
+
+                # 1. Check if any ball in pool makes a bot card win right now
+                bot_win_idx = -1
+                for idx, candidate in enumerate(pool):
+                    test_calls = room.called_numbers + [candidate]
+                    if any(check_win(c, test_calls) for c in bot_cards):
+                        bot_win_idx = idx
+                        break
+
+                if bot_win_idx != -1:
+                    # Draw the winning ball for the bot!
+                    pool[0], pool[bot_win_idx] = pool[bot_win_idx], pool[0]
+                elif human_cards:
+                    # 2. Prevent human card from winning if pool[0] completes human pattern
+                    test_calls = room.called_numbers + [pool[0]]
+                    if any(check_win(c, test_calls) for c in human_cards):
+                        safe_idx = -1
+                        for idx in range(1, len(pool)):
+                            cand_calls = room.called_numbers + [pool[idx]]
+                            if not any(check_win(c, cand_calls) for c in human_cards):
+                                safe_idx = idx
+                                break
+                        if safe_idx != -1:
+                            pool[0], pool[safe_idx] = pool[safe_idx], pool[0]
+
         # --- Gameplay win-chance adjustment algorithm for bonus cards ---
         bonus_cards, real_cards = self._room_bonus_split_cache.get(room_id, (None, None))
         if bonus_cards is None:
-            # Cache miss - most likely this process restarted mid-round (the
-            # cache is in-memory only) or a very old room predates it.
-            # Rebuild it once from the database and cache it for every
-            # remaining draw this round, rather than falling back to a full
-            # card fetch every single tick.
             cards = await self.cards.list_by_room(room_id)
             bonus_cards = [c for c in cards if getattr(c, "funded_by", "real") == "bonus"]
             real_cards = [c for c in cards if getattr(c, "funded_by", "real") != "bonus"]
             self._room_bonus_split_cache[room_id] = (bonus_cards, real_cards)
 
-        if bonus_cards and real_cards and len(pool) > 1:
+        if bonus_cards and real_cards and len(pool) > 1 and not sys_settings.bot_system_enabled:
             pattern_name = room.pattern.get("id", "any_line")
 
             def check_win(card, next_calls):

@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS players (
     referral_count      INTEGER NOT NULL DEFAULT 0,
     is_banned           BOOLEAN NOT NULL DEFAULT FALSE,
     ban_reason          TEXT,
+    is_bot              BOOLEAN NOT NULL DEFAULT FALSE,
     created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -197,7 +198,21 @@ CREATE TABLE IF NOT EXISTS system_settings (
     cartela_max                     INTEGER NOT NULL DEFAULT 250,
     game_inactivity_timeout_minutes INTEGER NOT NULL DEFAULT 0,
     support_contact                 TEXT NOT NULL DEFAULT '@safari_support_1',
+    bot_system_enabled              BOOLEAN NOT NULL DEFAULT FALSE,
+    deposits_enabled                BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at                      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ----------------------------------------------------------------------------
+-- bot_players
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS bot_players (
+    id            TEXT PRIMARY KEY,
+    player_id     TEXT NOT NULL UNIQUE,
+    display_name  TEXT NOT NULL,
+    avatar_url    TEXT,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- ----------------------------------------------------------------------------

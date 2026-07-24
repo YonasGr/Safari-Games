@@ -1101,6 +1101,8 @@ async function loadSettings() {
   document.getElementById("s-cartela-max").value = s.cartela_max;
   document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
   document.getElementById("s-support-contact").value = s.support_contact || "@safari_support_1";
+  document.getElementById("s-bot-system-enabled").checked = !!s.bot_system_enabled;
+  document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -1126,6 +1128,8 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         cartela_max: Number(document.getElementById("s-cartela-max").value),
         game_inactivity_timeout_minutes: Number(document.getElementById("s-timeout").value),
         support_contact: document.getElementById("s-support-contact").value.trim(),
+        bot_system_enabled: document.getElementById("s-bot-system-enabled").checked,
+        deposits_enabled: document.getElementById("s-deposits-enabled").checked,
       }),
     });
     toast("Settings saved", "success");

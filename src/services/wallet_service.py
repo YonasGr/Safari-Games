@@ -211,6 +211,8 @@ class WalletService:
         """Player says they sent `amount` via `payment_method`; balance is
         NOT changed yet - an admin verifies the payment and approves it."""
         s = await self._limits()
+        if s and not getattr(s, "deposits_enabled", True):
+            raise InvalidAmountError("Deposits are currently disabled by the system administrator.")
         min_dep = s.min_deposit if s else 50
         max_dep = s.max_deposit if s else 70000
         if amount < min_dep or amount > max_dep:

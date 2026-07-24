@@ -175,8 +175,16 @@ class AdminService:
             "cartela_max",
             "game_inactivity_timeout_minutes",
             "support_contact",
+            "bot_system_enabled",
+            "deposits_enabled",
         }
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if "min_players_to_start" in clean and int(clean["min_players_to_start"]) < 2:
             raise ValueError("At least 2 players are required to start a game")
         return await self.settings_repo.update(clean)
+
+    async def toggle_bot_system(self, requester_telegram_id: str, enabled: bool) -> SystemSettings:
+        return await self.update_settings(requester_telegram_id, {"bot_system_enabled": enabled})
+
+    async def toggle_deposits(self, requester_telegram_id: str, enabled: bool) -> SystemSettings:
+        return await self.update_settings(requester_telegram_id, {"deposits_enabled": enabled})

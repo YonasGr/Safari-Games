@@ -12,7 +12,8 @@ _COLUMNS = (
     "draw_interval", "min_deposit", "max_deposit", "min_withdrawal",
     "max_withdrawal", "payout_ratio", "referral_bonus", "max_referrals_per_user",
     "cards_per_player", "min_players_to_start", "cartela_min", "cartela_max",
-    "game_inactivity_timeout_minutes", "support_contact", "updated_at",
+    "game_inactivity_timeout_minutes", "support_contact", "bot_system_enabled",
+    "deposits_enabled", "updated_at",
 )
 
 # These settings change only when an admin edits them in the panel, yet

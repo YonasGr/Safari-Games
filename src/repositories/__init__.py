@@ -5,6 +5,7 @@ of the app (API routes, bot handlers) never talks to the database
 directly.
 """
 from .admin_repository import AdminRepository
+from .bot_repository import BotRepository
 from .card_repository import CardRepository
 from .claim_repository import ClaimRepository
 from .draw_log_repository import DrawLogRepository
@@ -30,4 +31,5 @@ __all__ = [
     "SettingsRepository",
     "ReferralRepository",
     "LinkCodeRepository",
+    "BotRepository",
 ]

@@ -57,6 +57,7 @@ class Player(BaseModel):
     # player_identity) until unbanned.
     is_banned: bool = False
     ban_reason: Optional[str] = None
+    is_bot: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -276,7 +277,20 @@ class SystemSettings(BaseModel):
     # a migration; the draw loop no longer reads it.
     game_inactivity_timeout_minutes: int = 0
     support_contact: str = "@safari_support_1"
+    bot_system_enabled: bool = False
+    deposits_enabled: bool = True
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+class BotPlayer(BaseModel):
+    """An automated bot player profile."""
+
+    id: str = Field(default_factory=new_id)
+    player_id: str
+    display_name: str
+    avatar_url: Optional[str] = None
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=utcnow)
 
 
 class Referral(BaseModel):
