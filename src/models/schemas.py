@@ -279,6 +279,7 @@ class SystemSettings(BaseModel):
     support_contact: str = "@safari_support_1"
     bot_system_enabled: bool = False
     deposits_enabled: bool = True
+    max_bots_to_join: int = 10
     updated_at: datetime = Field(default_factory=utcnow)
 
 

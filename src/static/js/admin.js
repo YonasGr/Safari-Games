@@ -1103,6 +1103,7 @@ async function loadSettings() {
   document.getElementById("s-support-contact").value = s.support_contact || "@safari_support_1";
   document.getElementById("s-bot-system-enabled").checked = !!s.bot_system_enabled;
   document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
+  document.getElementById("s-max-bots-to-join").value = s.max_bots_to_join || 10;
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -1130,6 +1131,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         support_contact: document.getElementById("s-support-contact").value.trim(),
         bot_system_enabled: document.getElementById("s-bot-system-enabled").checked,
         deposits_enabled: document.getElementById("s-deposits-enabled").checked,
+        max_bots_to_join: Number(document.getElementById("s-max-bots-to-join").value),
       }),
     });
     toast("Settings saved", "success");

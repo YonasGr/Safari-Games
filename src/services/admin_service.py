@@ -177,6 +177,7 @@ class AdminService:
             "support_contact",
             "bot_system_enabled",
             "deposits_enabled",
+            "max_bots_to_join",
         }
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if "min_players_to_start" in clean and int(clean["min_players_to_start"]) < 2:

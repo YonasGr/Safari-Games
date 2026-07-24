@@ -31,15 +31,20 @@ class BotService:
         if room.state != "waiting":
             return
 
-        bots = await self.ensure_bots_initialized()
+        target_max_bots = getattr(s, "max_bots_to_join", 10)
         cards_in_room = await room_service.cards.list_by_room(room_id)
         existing_owner_ids = {c.owner_id for c in cards_in_room}
+        existing_bot_count = len([c for c in cards_in_room if c.owner_id.startswith("bot_player_")])
+
+        needed_bots = target_max_bots - existing_bot_count
+        if needed_bots <= 0:
+            return
 
         all_possible_cartelas = set(range(room.cartela_min, room.cartela_max + 1))
 
         import asyncio
         batch_sizes = [1, 2, 3, 4, 5]
-        bot_queue = list(bots)
+        bot_queue = [b for b in bots if b.player_id not in existing_owner_ids][:needed_bots]
         random.shuffle(bot_queue)
 
         while bot_queue:
