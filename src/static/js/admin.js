@@ -1166,6 +1166,23 @@ document.getElementById("s-deposits-enabled")?.addEventListener("change", async 
     toast(err.message, "error");
   }
 });
+
+document.getElementById("save-max-bots-btn")?.addEventListener("click", async () => {
+  const val = Number(document.getElementById("s-max-bots-to-join").value);
+  if (!val || val < 1 || val > 50) {
+    toast("Please enter a valid number of bots between 1 and 50", "error");
+    return;
+  }
+  try {
+    await api("/api/admin/settings", {
+      method: "PUT",
+      body: JSON.stringify({ max_bots_to_join: val }),
+    });
+    toast(`Max bots per round updated to ${val}`, "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
 const MAX_BROADCAST_IMAGE_BYTES = 5_000_000;
 let broadcastPhotoDataUrl = "";
 

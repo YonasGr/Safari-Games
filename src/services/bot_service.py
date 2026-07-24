@@ -31,6 +31,7 @@ class BotService:
         if room.state != "waiting":
             return
 
+        bots = await self.ensure_bots_initialized()
         target_max_bots = getattr(s, "max_bots_to_join", 10)
         cards_in_room = await room_service.cards.list_by_room(room_id)
         existing_owner_ids = {c.owner_id for c in cards_in_room}

@@ -347,8 +347,11 @@
             </div>
             <div class="field" style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem;">
               <label for="s-max-bots-to-join" style="font-weight:bold; color:#f8fafc;">Max Bots per Round (1–50)</label>
-              <input type="number" id="s-max-bots-to-join" placeholder="10" min="1" max="50" style="max-width: 180px;" />
-              <p class="muted small" style="margin: 0.25rem 0 0 0; color: #94a3b8;">Configure how many automated bots enter a waiting round when the bot system is active.</p>
+              <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem;">
+                <input type="number" id="s-max-bots-to-join" placeholder="10" min="1" max="50" style="max-width: 140px; margin: 0;" />
+                <button type="button" id="save-max-bots-btn" class="primary-btn" style="padding: 0.45rem 1rem; font-size: 0.875rem; width: auto; max-width: 140px;">Save Limit</button>
+              </div>
+              <p class="muted small" style="margin: 0.35rem 0 0 0; color: #94a3b8;">Configure how many automated bots enter a waiting round when the bot system is active.</p>
             </div>
           </div>
           <div class="form-grid">
