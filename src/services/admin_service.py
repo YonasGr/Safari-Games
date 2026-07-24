@@ -155,8 +155,8 @@ class AdminService:
         return await self.settings_repo.get_or_create()
 
     async def update_settings(self, requester_telegram_id: str, fields: dict) -> SystemSettings:
-        if not await self.is_super_admin(requester_telegram_id):
-            raise NotSuperAdminError("Only the super admin can change system settings")
+        if not await self.is_admin(requester_telegram_id):
+            raise NotSuperAdminError("Admin access required to change system settings")
         allowed = {
             "stake_amount",
             "free_credit_amount",

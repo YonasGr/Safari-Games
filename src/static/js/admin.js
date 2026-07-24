@@ -1137,7 +1137,33 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
     toast(err.message, "error");
   }
 });
+document.getElementById("s-bot-system-enabled")?.addEventListener("change", async (e) => {
+  const enabled = e.target.checked;
+  try {
+    await api("/api/admin/bot-system/toggle", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    toast(enabled ? "Automated Bot System ENABLED" : "Automated Bot System DISABLED", enabled ? "success" : "info");
+  } catch (err) {
+    e.target.checked = !enabled;
+    toast(err.message, "error");
+  }
+});
 
+document.getElementById("s-deposits-enabled")?.addEventListener("change", async (e) => {
+  const enabled = e.target.checked;
+  try {
+    await api("/api/admin/deposits/toggle", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+    toast(enabled ? "Player Deposits OPENED" : "Player Deposits CLOSED", enabled ? "success" : "info");
+  } catch (err) {
+    e.target.checked = !enabled;
+    toast(err.message, "error");
+  }
+});
 const MAX_BROADCAST_IMAGE_BYTES = 5_000_000;
 let broadcastPhotoDataUrl = "";
 

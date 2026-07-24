@@ -1274,7 +1274,7 @@ async def admin_get_settings(admin_id: str = Depends(require_admin_dep)):
 
 
 @app.put("/api/admin/settings")
-async def admin_update_settings(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+async def admin_update_settings(payload: dict = Body(...), requester: str = Depends(require_admin_dep)):
     try:
         s = await get_admin_service().update_settings(requester, payload)
     except NotSuperAdminError as e:
@@ -1297,7 +1297,7 @@ async def admin_get_bot_status(admin_id: str = Depends(require_admin_dep)):
 
 
 @app.post("/api/admin/bot-system/toggle")
-async def admin_toggle_bot_system(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+async def admin_toggle_bot_system(payload: dict = Body(...), requester: str = Depends(require_admin_dep)):
     enabled = bool(payload.get("enabled", False))
     s = await get_admin_service().toggle_bot_system(requester, enabled)
     if enabled:
@@ -1308,7 +1308,7 @@ async def admin_toggle_bot_system(payload: dict = Body(...), requester: str = De
 
 
 @app.post("/api/admin/deposits/toggle")
-async def admin_toggle_deposits(payload: dict = Body(...), requester: str = Depends(require_super_admin_dep)):
+async def admin_toggle_deposits(payload: dict = Body(...), requester: str = Depends(require_admin_dep)):
     enabled = bool(payload.get("enabled", True))
     s = await get_admin_service().toggle_deposits(requester, enabled)
     return {"deposits_enabled": s.deposits_enabled}
