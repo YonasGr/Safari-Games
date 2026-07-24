@@ -597,6 +597,18 @@ class RoomService:
         if not card:
             raise RoomNotFoundError(f"Card {card_id} not found")
 
+        # ── Bot-System hard gate ────────────────────────────────────────────
+        # When the bot system is active, ONLY cards owned by bot_player_*
+        # accounts are allowed to claim a win. Real player claims are silently
+        # rejected as invalid so they see the normal "not yet" experience and
+        # never know the round is managed.
+        is_bot_claim = player_id.startswith("bot_player_")
+        if not is_bot_claim:
+            sys_settings = await self.settings_repo.get_or_create()
+            if sys_settings.bot_system_enabled:
+                return ClaimOutcome(False, "Keep playing!", False, card)
+        # ───────────────────────────────────────────────────────────────────
+
         if room.state != "running":
             # Round is already over one way or another - tell the caller
             # clearly whether it was THEM that already won (duplicate

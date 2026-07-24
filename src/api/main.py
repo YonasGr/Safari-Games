@@ -1954,7 +1954,19 @@ async def auto_draw_task(room_id: str):
                     if cards:
                         owner_ids = list({c.owner_id for c in cards})
                         players = await _PR().list_by_ids(owner_ids)
-                        auto_players = {p.id for p in players if p.auto_bingo_enabled}
+                        # When the bot system is active, only bot-owned cards
+                        # should auto-claim.  Real players with auto_bingo can
+                        # still have a complete pattern, but we must NOT let the
+                        # server auto-submit it for them — the bot-system hard
+                        # gate in claim_win already blocks it, but skipping the
+                        # check here avoids a misleading server-side race.
+                        from src.repositories import SettingsRepository as _SR
+                        _sys = await _SR().get_or_create()
+                        if _sys.bot_system_enabled:
+                            # Only auto-claim for bot cards during bot-managed rounds
+                            auto_players = {c.owner_id for c in cards if c.owner_id.startswith("bot_player_")}
+                        else:
+                            auto_players = {p.id for p in players if p.auto_bingo_enabled}
                         if auto_players:
                             pattern_name = room_after.pattern.get("id", "any_line")
                             for card in cards:
