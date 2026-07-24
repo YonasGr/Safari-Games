@@ -127,6 +127,10 @@ class Settings(BaseSettings):
     def payment_method_list(self) -> list[str]:
         return [m.strip() for m in self.payment_methods.split(",") if m.strip()]
 
+    # --- Azure Storage -------------------------------------------------
+    azure_storage_connection_string: Optional[str] = None
+    azure_storage_container_name: str = "screenshots"
+
     # --- Server --------------------------------------------------------
     host: str = "0.0.0.0"
     port: int = 8000
