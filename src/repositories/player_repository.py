@@ -55,7 +55,7 @@ class PlayerRepository(BaseRepository):
                    COALESCE(w.lifetime_deposited, 0) AS lifetime_deposited
             FROM players p
             LEFT JOIN wallets w ON w.player_id = p.id
-            ORDER BY p.created_at DESC
+            ORDER BY (COALESCE(w.balance, 0) + COALESCE(w.bonus_balance, 0)) DESC, p.created_at DESC
             LIMIT $1
             """,
             limit,
@@ -77,7 +77,7 @@ class PlayerRepository(BaseRepository):
             WHERE p.telegram_id ILIKE $1
                OR p.display_name ILIKE $1
                OR p.id ILIKE $1
-            ORDER BY p.created_at DESC
+            ORDER BY (COALESCE(w.balance, 0) + COALESCE(w.bonus_balance, 0)) DESC, p.created_at DESC
             LIMIT $2
             """,
             q,
