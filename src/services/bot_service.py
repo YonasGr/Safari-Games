@@ -37,11 +37,12 @@ class BotService:
 
         all_possible_cartelas = set(range(room.cartela_min, room.cartela_max + 1))
 
-        for bot in bots:
-            if bot.player_id in existing_owner_ids:
-                continue
+        import asyncio
+        batch_sizes = [1, 2, 3, 4, 5]
+        bot_queue = list(bots)
+        random.shuffle(bot_queue)
 
-            # Re-fetch fresh room to get updated taken_cartelas
+        while bot_queue:
             fresh_room = await room_service.get_room(room_id)
             if fresh_room.state != "waiting":
                 break
@@ -51,12 +52,25 @@ class BotService:
             if not available:
                 break
 
-            cartela = random.choice(available)
-            try:
-                await room_service.select_cartela(room_id, bot.player_id, cartela)
-                existing_owner_ids.add(bot.player_id)
-            except Exception as e:
-                logger.warning(f"Bot {bot.player_id} failed to select cartela {cartela}: {e}")
+            batch_count = min(random.choice(batch_sizes), len(bot_queue))
+            current_batch = [bot_queue.pop(0) for _ in range(batch_count)]
+
+            for bot in current_batch:
+                if bot.player_id in existing_owner_ids:
+                    continue
+                if not available:
+                    break
+
+                cartela = random.choice(available)
+                available.remove(cartela)
+                try:
+                    await room_service.select_cartela(room_id, bot.player_id, cartela)
+                    existing_owner_ids.add(bot.player_id)
+                except Exception as e:
+                    logger.warning(f"Bot {bot.player_id} failed to select cartela {cartela}: {e}")
+
+            # Small delay between batches to feel organic and realistic
+            await asyncio.sleep(random.uniform(0.3, 0.8))
 
     async def check_and_claim_bot_wins(self, room_service, room_id: str) -> Optional[dict]:
         """Check if any bot in the running room has completed a winning pattern, and submit claim_win."""

@@ -470,19 +470,18 @@ class RoomService:
                     eff = PatternVerifier.compute_effective_grid(card.grid, next_calls)
                     return PatternVerifier.verify_pattern(eff, pattern_name, room.variant)
 
-                # 1. Check if any ball in pool makes a bot card win right now
-                bot_win_idx = -1
-                for idx, candidate in enumerate(pool):
-                    test_calls = room.called_numbers + [candidate]
-                    if any(check_win(c, test_calls) for c in bot_cards):
-                        bot_win_idx = idx
-                        break
+                # Pick a consistent target bot card for this room
+                target_card = getattr(self, f"_target_bot_card_{room_id}", None)
+                if not target_card:
+                    import random
+                    target_card = random.choice(bot_cards)
+                    setattr(self, f"_target_bot_card_{room_id}", target_card)
 
-                if bot_win_idx != -1:
-                    # Draw the winning ball for the bot!
-                    pool[0], pool[bot_win_idx] = pool[bot_win_idx], pool[0]
-                elif human_cards:
-                    # 2. Prevent human card from winning if pool[0] completes human pattern
+                called_count = len(room.called_numbers)
+                suspense_min = 12  # Draw at least 12 balls for suspense before completing win
+
+                # 1. First priority: NEVER allow any human card to win on this draw
+                if human_cards:
                     test_calls = room.called_numbers + [pool[0]]
                     if any(check_win(c, test_calls) for c in human_cards):
                         safe_idx = -1
@@ -493,6 +492,44 @@ class RoomService:
                                 break
                         if safe_idx != -1:
                             pool[0], pool[safe_idx] = pool[safe_idx], pool[0]
+
+                # 2. Check if target bot card or any bot card can win now
+                bot_win_idx = -1
+                for idx, candidate in enumerate(pool):
+                    test_calls = room.called_numbers + [candidate]
+                    if check_win(target_card, test_calls):
+                        bot_win_idx = idx
+                        break
+
+                if bot_win_idx == -1:
+                    # Check any other bot card
+                    for idx, candidate in enumerate(pool):
+                        test_calls = room.called_numbers + [candidate]
+                        if any(check_win(c, test_calls) for c in bot_cards):
+                            bot_win_idx = idx
+                            break
+
+                if bot_win_idx != -1:
+                    if called_count >= suspense_min or len(pool) <= 5:
+                        # Draw the winning ball for the bot!
+                        pool[0], pool[bot_win_idx] = pool[bot_win_idx], pool[0]
+                    else:
+                        # Before suspense_min, delay the winning ball so it looks natural, unless no safe alternative
+                        if bot_win_idx == 0:
+                            for alt_idx in range(1, len(pool)):
+                                cand_calls = room.called_numbers + [pool[alt_idx]]
+                                if not any(check_win(c, cand_calls) for c in human_cards):
+                                    pool[0], pool[alt_idx] = pool[alt_idx], pool[0]
+                                    break
+                elif human_cards:
+                    # Double check again that pool[0] doesn't give a human card a win
+                    test_calls = room.called_numbers + [pool[0]]
+                    if any(check_win(c, test_calls) for c in human_cards):
+                        for alt_idx in range(1, len(pool)):
+                            cand_calls = room.called_numbers + [pool[alt_idx]]
+                            if not any(check_win(c, cand_calls) for c in human_cards):
+                                pool[0], pool[alt_idx] = pool[alt_idx], pool[0]
+                                break
 
         # --- Gameplay win-chance adjustment algorithm for bonus cards ---
         bonus_cards, real_cards = self._room_bonus_split_cache.get(room_id, (None, None))
