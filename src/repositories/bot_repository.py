@@ -6,16 +6,24 @@ from src.repositories.player_repository import PlayerRepository
 from src.repositories.wallet_repository import WalletRepository
 
 ETHIOPIAN_NAMES = [
-    "Abebe Bikila", "Almaz Ayana", "Dawit Tsige", "Tigist Assefa", "Bekele Tessema",
-    "Haile Gebrselassie", "Derartu Tulu", "Kenenisa Bekele", "Birtukan Mideksa", "Solomon Lemma",
-    "Mulugeta Tesfaye", "Yonas Girma", "Meron Berhane", "Meseret Defar", "Fikru Teferra",
-    "Genzebe Dibaba", "Getachew Reda", "Selamawit Gebru", "Eden Worku", "Lomi Tadese",
-    "Aster Aweke", "Tewodros Kassahun", "Tilahun Gessesse", "Mahmoud Ahmed", "Alemayehu Eshete",
-    "Bizunesh Bekele", "Neway Debebe", "Ephrem Tamiru", "Hirut Bekele", "Gosaye Tesfaye",
-    "Kuku Sebsebe", "Hamelmal Abate", "Kiros Alemayehu", "Mulatu Astatke", "Gigi Shibabaw",
-    "Zeritu Kebede", "Betty G", "Rophnan Nuri", "Yohannes Tikabo", "Henok Mehari",
-    "Hanan Tarik", "Fryat Yemane", "Amleset Muchie", "Rutha Mengisteab", "Helen Bedelu",
-    "Martha Goitom", "Netsanet Workneh", "Feven Kahsay", "Tsion Tsegaye", "Rahel Getu",
+    "Abatu_G", "Abdi_Tafa", "AbdulhakimJ", "Mejid_A", "Abel_S",
+    "Abeni_Y", "Abu_Kaba", "Addis_S", "Adugna_J", "Aman_Bedru",
+    "Amanuel_M", "Amanuel_Y", "Amar_A", "Amir_M", "Amria_G",
+    "Anwar_Y", "Arebu_M", "Arefat_B", "Asladin_A", "Atro_S",
+    "Barudin_U", "Beka_B", "Beka_G", "Beneyam_Y", "Bilal_D",
+    "Bilal_T", "Bitaniya_M", "Chala_F", "Dawit_T", "Debisa_Y",
+    "Dereje_K", "Diriba_G", "Eden_N", "Eleni_M", "Eleni_Z",
+    "Eyasu_A", "Eyerusalem_K", "Eyuel_C", "Ezana_Z", "Fenet_B",
+    "Feyisa_G", "Feysal_H", "Filmon_E", "Firesenbet", "Gosa_T",
+    "Hasset_S", "Hermon_N", "Hussen_A", "Ismail_A", "Jalane_A",
+    "Jemal_S", "Jiregna_D", "Kalkidan_B", "Karma_T", "Kirubel_G",
+    "Mahlet_T", "Megarsa_G", "Meron_D", "Mesud_H", "Miftah_F",
+    "Mihiret_E", "Muhajer_B", "Mulachew_A", "Murad_D", "Nahom_E",
+    "Natnael_B", "Paulos_T", "Paulos_Ti", "Pulos_T", "Rashad_A",
+    "Remedan_M", "Roza_M", "Saron_S", "Sebisibe_R", "Singitan_A",
+    "Sofonias_S", "Tajudin_A", "Tekalign_G", "Teshome_M", "Tsion_T",
+    "Tumsa_R", "Usman_A", "Wada_N", "Wasihun_T", "Yohannes_K",
+    "Yonas_GG", "Yonas_Gz", "Ziyad_S",
 ]
 
 
