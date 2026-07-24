@@ -7,9 +7,9 @@ from src.services.wallet_service import InvalidAmountError, WalletService
 
 
 def test_ethiopian_names_count():
-    assert len(ETHIOPIAN_NAMES) == 50
-    assert "Abebe Bikila" in ETHIOPIAN_NAMES
-    assert "Almaz Ayana" in ETHIOPIAN_NAMES
+    assert len(ETHIOPIAN_NAMES) == 88
+    assert "Abatu_G" in ETHIOPIAN_NAMES
+    assert "Ziyad_S" in ETHIOPIAN_NAMES
 
 
 @pytest.mark.asyncio
