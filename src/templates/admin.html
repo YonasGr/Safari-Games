@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
-<title>Safric Bingo – Admin Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no, viewport-fit=cover">
+<title>Safric Bingo – Admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/css/admin.css?v={{ APP_VERSION }}">
 </head>
 <body>
 <div id="admin-app">
 
-  <!-- ── Login Screen ───────────────────────────────────────────────── -->
+  <!-- ── Login Screen (populated by admin.js — auth flow is unchanged) ─── -->
   <div id="login-screen" class="panel">
     <div class="panel-card">
       <div class="panel-logo">🚀</div>
@@ -22,191 +22,148 @@
   <!-- ── Admin Shell ────────────────────────────────────────────────── -->
   <div id="admin-shell" class="admin-shell hidden">
 
-    <!-- Mobile Header -->
-    <header class="mobile-nav-header">
-      <button id="menu-toggle" class="menu-toggle-btn" aria-label="Open Menu">☰</button>
-      <h1>Safric Admin</h1>
-      <span id="role-badge-mobile" class="badge"></span>
+    <header class="app-topbar">
+      <span class="brand-mark">🚀</span>
+      <h1 id="topbar-title" class="topbar-title">Dashboard</h1>
+      <button id="topbar-refresh" class="icon-btn" title="Refresh" aria-label="Refresh this screen">↻</button>
+      <span id="role-badge" class="role-badge"></span>
     </header>
 
-    <!-- Sidebar Navigation -->
-    <aside id="admin-sidebar" class="admin-sidebar">
-      <div class="sidebar-header">
-        <div class="brand">🚀 Safric Bingo</div>
-        <div class="admin-info">
-          <span id="role-badge" class="badge"></span>
-          <button id="logout-btn" class="logout-link">Log out</button>
-        </div>
-      </div>
-
-      <nav class="sidebar-nav">
-        <button class="nav-item active" data-tab="dashboard">📊 Dashboard</button>
-        <div class="nav-section">Financials</div>
-        <button class="nav-item" data-tab="deposits">💳 Deposits</button>
-        <button class="nav-item" data-tab="withdrawals">🏧 Withdrawals</button>
-        <button class="nav-item" data-tab="payments">⚙️ Payment Methods</button>
-        <div class="nav-section">Operations</div>
-        <button class="nav-item" data-tab="games">🎲 Games History</button>
-        <button class="nav-item" data-tab="users">👥 User Directory</button>
-        <button class="nav-item" data-tab="referrals">🤝 Referrals</button>
-        <button class="nav-item" data-tab="economy">💰 Economy</button>
-        <button class="nav-item" data-tab="broadcast">📣 Broadcast</button>
-        <div class="nav-section super-only">System</div>
-        <button class="nav-item super-only" data-tab="admins">🛡️ Admins</button>
-        <button class="nav-item super-only" data-tab="settings">🔧 System Settings</button>
-      </nav>
-    </aside>
-
-    <!-- Sidebar Overlay (Mobile only) -->
-    <div id="sidebar-overlay" class="sidebar-overlay"></div>
-
-    <!-- Main Content Area -->
     <main class="admin-main">
 
-      <!-- Dashboard / Analytics -->
-      <section id="tab-dashboard" class="tab-panel active">
+      <!-- Dashboard -->
+      <section id="tab-dashboard" class="tab-panel active" data-title="Dashboard">
         <header class="view-header">
           <div class="view-header-row">
             <div><h2>System Analytics</h2><p class="muted">Live overview of bingo bot performance and financials.</p></div>
-            <button class="refresh-btn" data-refresh-tab="dashboard" aria-label="Refresh dashboard">↻ Refresh</button>
           </div>
         </header>
         <div id="live-game-banner"></div>
-        <div id="overview-stats" class="analytics-grid"></div>
-        <div id="recent-games-dashboard" style="margin-top:1.5rem;"></div>
+        <div id="overview-stats" class="stat-grid"></div>
+        <div id="recent-games-dashboard"></div>
       </section>
 
       <!-- Deposits -->
-      <section id="tab-deposits" class="tab-panel">
+      <section id="tab-deposits" class="tab-panel" data-title="Deposits">
         <header class="view-header">
           <div class="view-header-row">
             <div>
-              <h2>Deposit Audit & Requests</h2>
-              <p class="muted">Review pending deposits or audit historical payment approvals and screenshots.</p>
+              <h2>Deposit Requests</h2>
+              <p class="muted">Review pending deposits or audit historical approvals.</p>
             </div>
-            <button id="refresh-deposits-btn" class="refresh-btn" title="Refresh deposits" aria-label="Refresh deposits">↻ Refresh</button>
           </div>
-          <div class="audit-filter-bar">
-            <button class="filter-btn active" data-deposit-filter="pending">⏳ Pending</button>
-            <button class="filter-btn" data-deposit-filter="approved">✅ Approved</button>
-            <button class="filter-btn" data-deposit-filter="rejected">❌ Rejected</button>
-            <button class="filter-btn" data-deposit-filter="all">📜 All History</button>
+          <div class="chip-row">
+            <button class="filter-chip active" data-deposit-filter="pending">⏳ Pending</button>
+            <button class="filter-chip" data-deposit-filter="approved">✅ Approved</button>
+            <button class="filter-chip" data-deposit-filter="rejected">❌ Rejected</button>
+            <button class="filter-chip" data-deposit-filter="all">📜 All history</button>
           </div>
         </header>
-        <div id="deposits-list" class="admin-list-v2"></div>
+        <div id="deposits-list" class="record-list"></div>
       </section>
 
       <!-- Withdrawals -->
-      <section id="tab-withdrawals" class="tab-panel">
+      <section id="tab-withdrawals" class="tab-panel" data-title="Withdrawals">
         <header class="view-header">
           <div class="view-header-row">
             <div>
-              <h2>Withdrawal Audit & Requests</h2>
-              <p class="muted">Manage pending withdrawal payouts or review historical paid transfers.</p>
+              <h2>Withdrawal Requests</h2>
+              <p class="muted">Pay out pending withdrawals or review past payouts.</p>
             </div>
-            <button id="refresh-withdrawals-btn" class="refresh-btn" title="Refresh withdrawals" aria-label="Refresh withdrawals">↻ Refresh</button>
           </div>
-          <div class="audit-filter-bar">
-            <button class="filter-btn active" data-withdrawal-filter="pending">⏳ Pending</button>
-            <button class="filter-btn" data-withdrawal-filter="approved">✅ Paid</button>
-            <button class="filter-btn" data-withdrawal-filter="rejected">❌ Rejected</button>
-            <button class="filter-btn" data-withdrawal-filter="all">📜 All History</button>
+          <div class="chip-row">
+            <button class="filter-chip active" data-withdrawal-filter="pending">⏳ Pending</button>
+            <button class="filter-chip" data-withdrawal-filter="approved">✅ Paid</button>
+            <button class="filter-chip" data-withdrawal-filter="rejected">❌ Rejected</button>
+            <button class="filter-chip" data-withdrawal-filter="all">📜 All history</button>
           </div>
         </header>
-        <div id="withdrawals-list" class="admin-list-v2"></div>
+        <div id="withdrawals-list" class="record-list"></div>
       </section>
 
       <!-- Economy -->
-      <section id="tab-economy" class="tab-panel">
+      <section id="tab-economy" class="tab-panel" data-title="Economy">
         <header class="view-header">
           <div class="view-header-row">
-            <div>
-              <h2>Economy & Audit</h2>
-              <p class="muted">Financial metrics, platform revenue, and player ledger history.</p>
-            </div>
-            <button class="refresh-btn" data-refresh-tab="economy" aria-label="Refresh economy">↻ Refresh</button>
+            <div><h2>Economy</h2><p class="muted">Wallet totals, revenue trends, and player ledgers.</p></div>
           </div>
         </header>
 
-        <div id="economy-summary" class="economy-summary-grid"></div>
+        <div class="section-title">💰 Live wallet balances</div>
+        <div id="economy-wallets" class="stat-grid cols-3"></div>
 
-        <div class="economy-section-card">
-          <h3 class="economy-section-title">📊 Last 30 Days — Daily Revenue Trends</h3>
+        <div class="section-card">
+          <div class="section-title">📊 Last 30 days — revenue trend</div>
           <div id="economy-chart" class="economy-chart"></div>
         </div>
 
-        <div class="economy-leaders-grid">
-          <div class="economy-leader-box">
-            <h3 class="economy-section-title">🏆 Top Depositors</h3>
-            <div id="economy-top-depositors" class="admin-list-v2"></div>
-          </div>
-          <div class="economy-leader-box">
-            <h3 class="economy-section-title">🎯 Top Winners</h3>
-            <div id="economy-top-winners" class="admin-list-v2"></div>
-          </div>
+        <div class="section-card">
+          <div class="section-title">📈 Lifetime totals</div>
+          <div id="economy-summary" class="stat-grid"></div>
         </div>
 
-        <div class="economy-section-card">
-          <h3 class="economy-section-title">🔍 Player Transaction History</h3>
-          <div class="economy-search-row">
-            <input id="economy-user-search" class="admin-search" type="text" placeholder="Search player by name or Telegram ID…" />
-            <button id="economy-user-load-btn" class="primary-btn search-btn">Load History</button>
+        <div class="section-card">
+          <div class="section-title">🏆 Leaderboards</div>
+          <div class="leader-toggle">
+            <button class="active" data-leader-tab="depositors">Top Depositors</button>
+            <button data-leader-tab="winners">Top Winners</button>
+          </div>
+          <div id="economy-top-depositors" class="record-list"></div>
+          <div id="economy-top-winners" class="record-list hidden"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title">🔍 Player ledger lookup</div>
+          <div class="search-row">
+            <input id="economy-user-search" class="admin-search" type="text" placeholder="Name or Telegram ID…" />
+            <button id="economy-user-load-btn" class="primary-btn">Search</button>
           </div>
           <div id="economy-user-history"></div>
         </div>
       </section>
 
       <!-- Games -->
-      <section id="tab-games" class="tab-panel">
+      <section id="tab-games" class="tab-panel" data-title="Games History">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div><button class="refresh-btn" data-refresh-tab="games" aria-label="Refresh game history">↻ Refresh</button></div>
+          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div></div>
         </header>
-        <div id="games-list" class="admin-list-v2"></div>
+        <div id="games-list" class="record-list"></div>
       </section>
 
       <!-- Users Directory -->
-      <section id="tab-users" class="tab-panel">
+      <section id="tab-users" class="tab-panel" data-title="User Directory">
         <header class="view-header">
           <div class="view-header-row">
             <div>
               <h2>User Directory</h2>
-              <p class="muted">Search players, view account status, and manage user wallets.</p>
+              <p class="muted">Search players and manage accounts & wallets.</p>
             </div>
-            <button class="refresh-btn" data-refresh-tab="users" aria-label="Refresh user directory">↻ Refresh</button>
           </div>
-          <div class="search-bar-wrap" style="margin-top:0.75rem;">
-            <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" />
-          </div>
+          <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" style="margin-top:0.75rem;" />
         </header>
-        <div id="users-list" class="admin-list-v2"></div>
+        <div id="users-list" class="record-list"></div>
       </section>
 
       <!-- Referrals -->
-      <section id="tab-referrals" class="tab-panel">
+      <section id="tab-referrals" class="tab-panel" data-title="Referrals">
         <header class="view-header">
-          <div class="view-header-row">
-            <div>
-              <h2>Referral Programme</h2>
-              <p class="muted">Track referral inviters, active invites, and referral bonus distributions.</p>
-            </div>
-            <button class="refresh-btn" data-refresh-tab="referrals" aria-label="Refresh referrals">↻ Refresh</button>
-          </div>
+          <div class="view-header-row"><div><h2>Referral Programme</h2><p class="muted">Track inviters, invites, and bonus distributions.</p></div></div>
         </header>
-        <div id="referrals-summary" class="economy-summary-grid"></div>
-        <div id="referrals-list" class="admin-list-v2"></div>
+        <div id="referrals-summary" class="stat-grid"></div>
+        <div id="referrals-list" class="record-list"></div>
       </section>
 
-      <!-- Payment Methods -->
-      <section id="tab-broadcast" class="tab-panel">
+      <!-- Broadcast -->
+      <section id="tab-broadcast" class="tab-panel" data-title="Broadcast">
         <header class="view-header">
-          <div><h2>Broadcast to Bot Users</h2><p class="muted">Send a clear update, image, or action link to every Telegram user. Delivery is rate-limited automatically.</p></div>
+          <div><h2>Broadcast to Bot Users</h2><p class="muted">Send an update, image, or action link to every Telegram user. Delivery is rate-limited automatically.</p></div>
         </header>
         <div class="form-card broadcast-card">
           <form id="broadcast-form" class="admin-form">
             <div class="field">
               <label for="broadcast-text">Message</label>
               <textarea id="broadcast-text" rows="5" maxlength="4096" placeholder="Write the announcement your players should receive…"></textarea>
-              <p class="field-help">Use plain text for reliable delivery. An image-only announcement is also supported.</p>
+              <p class="field-help">Plain text delivers most reliably. An image-only announcement is also supported.</p>
             </div>
             <div class="field">
               <label for="broadcast-photo">Image (optional)</label>
@@ -219,10 +176,9 @@
                 <img id="broadcast-photo-preview" alt="Selected broadcast image preview" />
                 <button id="broadcast-photo-remove" type="button" class="broadcast-photo-remove">Remove image</button>
               </div>
-              <p class="field-help">Choose a photo from your phone or take a new one. Image captions are limited to 1,024 characters.</p>
             </div>
-            <div class="broadcast-buttons">
-              <h3>Action buttons <span class="muted">optional, up to 3</span></h3>
+            <div class="field">
+              <label>Action buttons <span class="muted">optional, up to 3</span></label>
               <div class="form-grid">
                 <div class="field"><label for="broadcast-button-1-text">Button 1 label</label><input id="broadcast-button-1-text" maxlength="64" placeholder="Open Safric Bingo" /></div>
                 <div class="field"><label for="broadcast-button-1-url">Button 1 URL</label><input id="broadcast-button-1-url" type="url" placeholder="https://…" /></div>
@@ -232,20 +188,20 @@
                 <div class="field"><label for="broadcast-button-3-url">Button 3 URL</label><input id="broadcast-button-3-url" type="url" placeholder="https://…" /></div>
               </div>
             </div>
-            <button id="broadcast-submit" type="submit" class="primary-btn" style="max-width: 260px;">Send broadcast</button>
+            <button id="broadcast-submit" type="submit" class="primary-btn">Send broadcast</button>
             <p id="broadcast-result" class="field-help" aria-live="polite"></p>
           </form>
         </div>
       </section>
 
       <!-- Payment Methods -->
-      <section id="tab-payments" class="tab-panel">
+      <section id="tab-payments" class="tab-panel" data-title="Payment Methods">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>Payment Methods</h2><p class="muted">Configure Telebirr, CBE, and other provider details.</p></div><button class="refresh-btn" data-refresh-tab="payments" aria-label="Refresh payment methods">↻ Refresh</button></div>
+          <div class="view-header-row"><div><h2>Payment Methods</h2><p class="muted">Configure Telebirr, CBE, and other provider details.</p></div></div>
         </header>
-        <div id="payment-methods-list" class="admin-list-v2"></div>
+        <div id="payment-methods-list" class="record-list"></div>
         <div class="form-card">
-          <h3>Add / Update a Method</h3>
+          <h3>Add / update a method</h3>
           <form id="payment-method-form" class="admin-form">
             <input type="hidden" id="pm-id" />
             <div class="form-grid">
@@ -271,166 +227,146 @@
               <textarea id="pm-instructions" rows="2" placeholder="Any special notes for the user…"></textarea>
             </div>
             <div class="toggle-group">
-            <div class="toggle-row">
-              <label class="toggle-label">Active</label>
-              <label class="toggle-switch on">
-                <input type="checkbox" id="pm-active" checked />
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
+              <div class="toggle-row">
+                <span class="toggle-label">Active</span>
+                <label class="toggle-switch"><input type="checkbox" id="pm-active" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+              </div>
+              <div class="toggle-row">
+                <span class="toggle-label">Supports deposit</span>
+                <label class="toggle-switch"><input type="checkbox" id="pm-deposit" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+              </div>
+              <div class="toggle-row">
+                <span class="toggle-label">Supports withdrawal</span>
+                <label class="toggle-switch"><input type="checkbox" id="pm-withdrawal" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+              </div>
             </div>
-            <div class="toggle-row">
-              <label class="toggle-label">Supports Deposit</label>
-              <label class="toggle-switch deposit">
-                <input type="checkbox" id="pm-deposit" checked />
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
-            </div>
-            <div class="toggle-row">
-              <label class="toggle-label">Supports Withdrawal</label>
-              <label class="toggle-switch withdrawal">
-                <input type="checkbox" id="pm-withdrawal" checked />
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
-            </div>
-          </div>
-            <button type="submit" class="primary-btn" style="max-width: 240px;">Save Payment Method</button>
+            <button type="submit" class="primary-btn">Save payment method</button>
           </form>
         </div>
       </section>
 
       <!-- Admins -->
-      <section id="tab-admins" class="tab-panel">
+      <section id="tab-admins" class="tab-panel" data-title="Admins">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>Platform Admins</h2><p class="muted">Grant or revoke administrative access.</p></div><button class="refresh-btn" data-refresh-tab="admins" aria-label="Refresh administrators">↻ Refresh</button></div>
+          <div class="view-header-row"><div><h2>Platform Admins</h2><p class="muted">Grant or revoke administrative access.</p></div></div>
         </header>
-        <div id="super-admin-panel" class="super-only"></div>
-        <div id="admins-list" class="admin-list-v2"></div>
+        <div id="super-admin-panel"></div>
+        <div id="admins-list" class="record-list"></div>
         <div class="form-card">
-          <h3>Add New Admin</h3>
+          <h3>Add new admin</h3>
           <form id="add-admin-form" class="admin-form">
             <div class="field">
               <label for="new-admin-id">Telegram numeric ID</label>
               <input id="new-admin-id" required placeholder="e.g. 12345678" />
             </div>
-            <button type="submit" class="primary-btn" style="max-width: 200px;">Add Admin</button>
+            <button type="submit" class="primary-btn">Add admin</button>
           </form>
         </div>
       </section>
 
       <!-- Settings -->
-      <section id="tab-settings" class="tab-panel">
+      <section id="tab-settings" class="tab-panel" data-title="System Settings">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>System Settings</h2><p class="muted">Tune stake amounts, payout ratios, and game intervals.</p></div><button class="refresh-btn" data-refresh-tab="settings" aria-label="Refresh settings">↻ Refresh</button></div>
+          <div class="view-header-row"><div><h2>System Settings</h2><p class="muted">Tune stakes, payouts, limits, and automation.</p></div></div>
         </header>
         <form id="settings-form" class="admin-form">
-          <div class="toggle-group" style="margin-bottom: 1.5rem; background: var(--bg-card, #1e293b); padding: 1.25rem; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);">
-            <h3 style="margin-top:0; margin-bottom: 1rem; color: #38bdf8;">🤖 Automated Systems & Economy Control</h3>
-            <div class="toggle-row" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
-              <div>
-                <label class="toggle-label" style="font-weight:bold; font-size:1rem; color: #f8fafc;">Automated Bot System (50 Ethiopian Bots)</label>
-                <p class="muted small" style="margin: 0.25rem 0 0 0; color: #94a3b8;">When active, 50 Ethiopian bot players automatically enter active rounds with random cartelas and win rounds to collect liquidity back.</p>
+
+          <div class="settings-group">
+            <div class="settings-group-title">🤖 Automated systems</div>
+            <div class="toggle-row" style="margin-bottom:1.1rem;">
+              <div class="trow-text">
+                <div class="toggle-label">Automated bot system</div>
+                <p class="muted small">When active, Ethiopian bot players automatically enter rounds to keep games moving.</p>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="s-bot-system-enabled" />
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
+              <label class="toggle-switch"><input type="checkbox" id="s-bot-system-enabled" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
             </div>
-            <div class="toggle-row" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem;">
-              <div>
-                <label class="toggle-label" style="font-weight:bold; font-size:1rem; color: #f8fafc;">Player Deposits</label>
-                <p class="muted small" style="margin: 0.25rem 0 0 0; color: #94a3b8;">Master toggle to accept or close new player deposit requests.</p>
+            <div class="field">
+              <label for="s-max-bots-to-join">Max bots per round (1–50)</label>
+              <div class="inline-save-row">
+                <input type="number" id="s-max-bots-to-join" placeholder="10" min="1" max="50" />
+                <button type="button" id="save-max-bots-btn" class="btn btn-ghost">Save</button>
               </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="s-deposits-enabled" checked />
-                <span class="toggle-track"><span class="toggle-thumb"></span></span>
-              </label>
+              <p class="field-help">How many bots may enter a waiting round when the bot system is active.</p>
             </div>
-            <div class="field" style="margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 1rem;">
-              <label for="s-max-bots-to-join" style="font-weight:bold; color:#f8fafc;">Max Bots per Round (1–50)</label>
-              <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.35rem;">
-                <input type="number" id="s-max-bots-to-join" placeholder="10" min="1" max="50" style="max-width: 140px; margin: 0;" />
-                <button type="button" id="save-max-bots-btn" class="primary-btn" style="padding: 0.45rem 1rem; font-size: 0.875rem; width: auto; max-width: 140px;">Save Limit</button>
+
+            <div class="settings-divider">
+              <div class="toggle-row">
+                <div class="trow-text">
+                  <div class="toggle-label">Player deposits</div>
+                  <p class="muted small">Master switch to accept or pause new deposit requests.</p>
+                </div>
+                <label class="toggle-switch"><input type="checkbox" id="s-deposits-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
               </div>
-              <p class="muted small" style="margin: 0.35rem 0 0 0; color: #94a3b8;">Configure how many automated bots enter a waiting round when the bot system is active.</p>
             </div>
           </div>
-          <div class="form-grid">
-            <div class="field">
-              <label for="s-stake">Stake per round (ETB)</label>
-              <input type="number" id="s-stake" placeholder="50" />
-            </div>
-            <div class="field">
-              <label for="s-bonus">Registration bonus (ETB)</label>
-              <input type="number" id="s-bonus" placeholder="50" />
-            </div>
-            <div class="field">
-              <label for="s-referral-bonus">Referral bonus per invite (ETB)</label>
-              <input type="number" id="s-referral-bonus" placeholder="20" />
-            </div>
-            <div class="field">
-              <label for="s-referral-cap">Max referrals per user (bonus-earning cap)</label>
-              <input type="number" id="s-referral-cap" placeholder="3" min="0" />
-            </div>
-            <div class="field">
-              <label for="s-countdown">Lobby countdown (s)</label>
-              <input type="number" id="s-countdown" placeholder="30" />
-            </div>
-            <div class="field">
-              <label for="s-draw-interval">Draw interval (s)</label>
-              <input type="number" id="s-draw-interval" placeholder="4" />
-            </div>
-            <div class="field">
-              <label for="s-min-dep">Min deposit (ETB)</label>
-              <input type="number" id="s-min-dep" placeholder="50" />
-            </div>
-            <div class="field">
-              <label for="s-max-dep">Max deposit (ETB)</label>
-              <input type="number" id="s-max-dep" placeholder="5000" />
-            </div>
-            <div class="field">
-              <label for="s-min-wd">Min withdrawal (ETB)</label>
-              <input type="number" id="s-min-wd" placeholder="100" />
-            </div>
-            <div class="field">
-              <label for="s-max-wd">Max withdrawal (ETB)</label>
-              <input type="number" id="s-max-wd" placeholder="10000" />
-            </div>
-            <div class="field">
-              <label for="s-payout">Payout ratio (0–1)</label>
-              <input type="number" step="0.01" id="s-payout" placeholder="0.9" />
-            </div>
-            <div class="field">
-              <label for="s-cards-per-player">Max cartelas per player</label>
-              <input type="number" id="s-cards-per-player" placeholder="2" min="1" max="10" />
-            </div>
-            <div class="field">
-              <label for="s-min-players">Min players to start</label>
-              <input type="number" id="s-min-players" placeholder="2" min="2" />
-            </div>
-            <div class="field">
-              <label for="s-cartela-min">Cartela number range (min)</label>
-              <input type="number" id="s-cartela-min" placeholder="1" min="1" />
-            </div>
-            <div class="field">
-              <label for="s-cartela-max">Cartela number range (max)</label>
-              <input type="number" id="s-cartela-max" placeholder="250" min="10" max="1000" />
-            </div>
-            <div class="field">
-              <label for="s-timeout">Inactivity timeout (mins, 0 = disabled)</label>
-              <input type="number" id="s-timeout" placeholder="0" min="0" max="120" />
-              <span class="muted small">Auto-finish a game if no one is connected for this long.</span>
-            </div>
-            <div class="field">
-              <label for="s-support-contact">Support Contact (Telegram username)</label>
-              <input type="text" id="s-support-contact" placeholder="@safari_support_1" />
-              <span class="muted small">Telegram handle or username, e.g. @safari_support_1</span>
+
+          <div class="settings-group">
+            <div class="settings-group-title">🎮 Game economy</div>
+            <div class="form-grid">
+              <div class="field"><label for="s-stake">Stake per round (ETB)</label><input type="number" id="s-stake" placeholder="50" /></div>
+              <div class="field"><label for="s-bonus">Registration bonus (ETB)</label><input type="number" id="s-bonus" placeholder="50" /></div>
+              <div class="field"><label for="s-referral-bonus">Referral bonus per invite (ETB)</label><input type="number" id="s-referral-bonus" placeholder="20" /></div>
+              <div class="field"><label for="s-referral-cap">Max referrals per user</label><input type="number" id="s-referral-cap" placeholder="3" min="0" /></div>
+              <div class="field"><label for="s-payout">Payout ratio (0–1)</label><input type="number" step="0.01" id="s-payout" placeholder="0.9" /></div>
+              <div class="field"><label for="s-cards-per-player">Max cartelas per player</label><input type="number" id="s-cards-per-player" placeholder="2" min="1" max="10" /></div>
+              <div class="field"><label for="s-min-players">Min players to start</label><input type="number" id="s-min-players" placeholder="2" min="2" /></div>
+              <div class="field"><label for="s-countdown">Lobby countdown (s)</label><input type="number" id="s-countdown" placeholder="30" /></div>
+              <div class="field"><label for="s-draw-interval">Draw interval (s)</label><input type="number" id="s-draw-interval" placeholder="4" /></div>
+              <div class="field"><label for="s-cartela-min">Cartela range (min)</label><input type="number" id="s-cartela-min" placeholder="1" min="1" /></div>
+              <div class="field"><label for="s-cartela-max">Cartela range (max)</label><input type="number" id="s-cartela-max" placeholder="250" min="10" max="1000" /></div>
+              <div class="field"><label for="s-timeout">Inactivity timeout (min, 0=off)</label><input type="number" id="s-timeout" placeholder="0" min="0" max="120" /></div>
             </div>
           </div>
-          <button type="submit" class="primary-btn" style="max-width: 220px;">Save Settings</button>
+
+          <div class="settings-group">
+            <div class="settings-group-title">💳 Deposits & withdrawals</div>
+            <div class="form-grid">
+              <div class="field"><label for="s-min-dep">Min deposit (ETB)</label><input type="number" id="s-min-dep" placeholder="50" /></div>
+              <div class="field"><label for="s-max-dep">Max deposit (ETB)</label><input type="number" id="s-max-dep" placeholder="5000" /></div>
+              <div class="field"><label for="s-min-wd">Min withdrawal (ETB)</label><input type="number" id="s-min-wd" placeholder="100" /></div>
+              <div class="field"><label for="s-max-wd">Max withdrawal (ETB)</label><input type="number" id="s-max-wd" placeholder="10000" /></div>
+            </div>
+            <div class="field" style="margin-top:0.85rem;">
+              <label for="s-support-contact">Support contact (Telegram username)</label>
+              <input type="text" id="s-support-contact" placeholder="@safric_support_1" />
+            </div>
+          </div>
+
+          <button type="submit" class="primary-btn">Save settings</button>
         </form>
       </section>
 
     </main>
+
+    <!-- Bottom Tab Bar -->
+    <nav class="bottom-nav">
+      <button class="bottom-nav-item active" data-tab="dashboard"><span class="bn-icon">📊</span>Home</button>
+      <button class="bottom-nav-item" data-tab="deposits"><span class="bn-icon">💳</span>Deposits</button>
+      <button class="bottom-nav-item" data-tab="withdrawals"><span class="bn-icon">🏧</span>Withdraw</button>
+      <button class="bottom-nav-item" data-tab="economy"><span class="bn-icon">💰</span>Economy</button>
+      <button class="bottom-nav-item" id="more-nav-btn"><span class="bn-icon">⋯</span>More</button>
+    </nav>
+
+    <!-- More sheet -->
+    <div id="sheet-overlay" class="sheet-overlay"></div>
+    <div id="more-sheet" class="more-sheet">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-title">Operations</div>
+      <div class="sheet-grid">
+        <button class="sheet-tile" data-tab="games"><span class="st-icon">🎲</span>Games</button>
+        <button class="sheet-tile" data-tab="users"><span class="st-icon">👥</span>Users</button>
+        <button class="sheet-tile" data-tab="referrals"><span class="st-icon">🤝</span>Referrals</button>
+        <button class="sheet-tile" data-tab="payments"><span class="st-icon">⚙️</span>Payments</button>
+        <button class="sheet-tile" data-tab="broadcast"><span class="st-icon">📣</span>Broadcast</button>
+      </div>
+      <div class="sheet-title super-only">System</div>
+      <div class="sheet-grid super-only">
+        <button class="sheet-tile" data-tab="admins"><span class="st-icon">🛡️</span>Admins</button>
+        <button class="sheet-tile" data-tab="settings"><span class="st-icon">🔧</span>Settings</button>
+      </div>
+      <button id="logout-btn" class="sheet-logout">Log out</button>
+    </div>
+
   </div>
 
   <!-- User Management Modal -->
@@ -442,53 +378,40 @@
       </div>
 
       <div class="user-modal-nav">
-        <button class="user-modal-tab active" data-user-tab="overview">Overview & Info</button>
-        <button class="user-modal-tab" data-user-tab="reset-balance">Reset Balance</button>
-        <button class="user-modal-tab" data-user-tab="deposits">Deposit History</button>
-        <button class="user-modal-tab" data-user-tab="withdrawals">Withdrawal History</button>
+        <button class="user-modal-tab active" data-user-tab="overview">Overview</button>
+        <button class="user-modal-tab" data-user-tab="reset-balance">Balances</button>
+        <button class="user-modal-tab" data-user-tab="deposits">Deposits</button>
+        <button class="user-modal-tab" data-user-tab="withdrawals">Withdrawals</button>
       </div>
 
       <div class="user-modal-body">
-        <!-- Overview Tab -->
         <div id="um-tab-overview" class="um-tab-panel active">
           <div id="um-player-details" class="um-details-grid"></div>
           <div id="um-action-buttons" class="um-actions-row"></div>
         </div>
 
-        <!-- Reset Balance Tab -->
         <div id="um-tab-reset-balance" class="um-tab-panel">
           <form id="um-reset-form" class="admin-form">
             <input type="hidden" id="um-reset-player-id" />
             <div class="form-grid">
-              <div class="field">
-                <label for="um-balance">Real Balance (ETB)</label>
-                <input type="number" id="um-balance" required placeholder="0" min="0" />
-              </div>
-              <div class="field">
-                <label for="um-won-balance">Won Balance (ETB)</label>
-                <input type="number" id="um-won-balance" required placeholder="0" min="0" />
-              </div>
-              <div class="field">
-                <label for="um-bonus-balance">Bonus Balance (ETB)</label>
-                <input type="number" id="um-bonus-balance" required placeholder="0" min="0" />
-              </div>
+              <div class="field"><label for="um-balance">Real balance (ETB)</label><input type="number" id="um-balance" required placeholder="0" min="0" /></div>
+              <div class="field"><label for="um-won-balance">Won balance (ETB)</label><input type="number" id="um-won-balance" required placeholder="0" min="0" /></div>
+              <div class="field"><label for="um-bonus-balance">Bonus balance (ETB)</label><input type="number" id="um-bonus-balance" required placeholder="0" min="0" /></div>
             </div>
-            <div class="field" style="margin-top:0.75rem;">
-              <label for="um-reset-note">Reason / Note (optional)</label>
+            <div class="field">
+              <label for="um-reset-note">Reason / note (optional)</label>
               <input type="text" id="um-reset-note" placeholder="e.g. Manual correction" />
             </div>
-            <button type="submit" class="primary-btn" style="margin-top:1rem;max-width:220px;">Save Balances</button>
+            <button type="submit" class="primary-btn">Save balances</button>
           </form>
         </div>
 
-        <!-- User Deposit History Tab -->
         <div id="um-tab-deposits" class="um-tab-panel">
-          <div id="um-deposits-list" class="admin-list-v2"></div>
+          <div id="um-deposits-list" class="record-list"></div>
         </div>
 
-        <!-- User Withdrawal History Tab -->
         <div id="um-tab-withdrawals" class="um-tab-panel">
-          <div id="um-withdrawals-list" class="admin-list-v2"></div>
+          <div id="um-withdrawals-list" class="record-list"></div>
         </div>
       </div>
     </div>
