@@ -51,7 +51,7 @@ from src.services import (
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
 from src.services.bot_service import BotService
-from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError
+from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError, validate_buttons
 from src.services.sms_parser import extract_verification_url
 from src.services.wallet_service import DuplicateTransactionError, InvalidAmountError, TransactionNotFoundError, WithdrawalAddressMissingError
 
