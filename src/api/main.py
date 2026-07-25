@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Dict, Optional, Set
 from urllib.parse import urlparse
 
-from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import Body, Depends, FastAPI, Header, HTTPException, Request, Response, WebSocket, WebSocketDisconnect, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
@@ -1156,29 +1156,75 @@ async def admin_deposit_screenshot(filename: str, admin_id: str = Depends(requir
 
 
 @app.post("/api/admin/broadcasts")
-async def admin_broadcast(payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
+async def admin_broadcast(background_tasks: BackgroundTasks, payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
     """Send an announcement to every Telegram player.
 
     Supports a text message, an optional locally uploaded image, and up to
     three HTTPS buttons. Delivery is rate-limited and individual chat failures
     never stop the remaining recipients.
     """
-    try:
-        photo = None
-        if payload.get("photo_base64"):
+    from src.repositories.base import BaseRepository
+    row = await BaseRepository()._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
+    if row and row["status"] == "running":
+        raise HTTPException(status_code=400, detail="Another broadcast is already in progress.")
+
+    text = payload.get("text", "")
+    photo_base64 = payload.get("photo_base64")
+    buttons = payload.get("buttons")
+
+    photo = None
+    if photo_base64:
+        try:
             _, raw, ext = _decode_image_data_url(
-                str(payload["photo_base64"]), max_bytes=5_000_000, field_name="Broadcast image"
+                str(photo_base64), max_bytes=5_000_000, field_name="Broadcast image"
             )
             photo = BroadcastPhoto(content=raw, filename=f"broadcast.{ext}")
-        result = await BroadcastService().send(
-            payload.get("text", ""),
-            photo=photo,
-            buttons=payload.get("buttons"),
-        )
-    except (BroadcastValidationError, ValueError) as e:
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
+    try:
+        if not text and not photo:
+            raise BroadcastValidationError("Write a message or attach an image")
+        if len(text) > (1024 if photo else 4096):
+            raise BroadcastValidationError("Message is too long for this broadcast format")
+        validate_buttons(buttons)
+    except BroadcastValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    logger.info("Admin %s broadcast: %s delivered, %s failed", admin_id, result.delivered, result.failed)
-    return {"attempted": result.attempted, "delivered": result.delivered, "failed": result.failed}
+
+    async def run_broadcast_task():
+        try:
+            await BroadcastService().send(
+                text,
+                photo=photo,
+                buttons=buttons,
+            )
+        except Exception:
+            logger.exception("Background broadcast failed")
+            await BaseRepository()._execute("""
+                UPDATE broadcast_progress
+                SET status = 'failed', updated_at = now()
+                WHERE id = 'active'
+            """)
+
+    background_tasks.add_task(run_broadcast_task)
+    return {"status": "started", "message": "Broadcast started in background."}
+
+
+@app.get("/api/admin/broadcasts/status")
+async def admin_broadcast_status(admin_id: str = Depends(require_admin_dep)):
+    """Retrieve the current background broadcast progress metrics."""
+    from src.repositories.base import BaseRepository
+    row = await BaseRepository()._fetchrow("SELECT * FROM broadcast_progress WHERE id = 'active'")
+    if not row:
+        return {"status": "idle", "total_users": 0, "sent_users": 0, "delivered_users": 0, "failed_users": 0}
+    return {
+        "status": row["status"],
+        "total_users": row["total_users"],
+        "sent_users": row["sent_users"],
+        "delivered_users": row["delivered_users"],
+        "failed_users": row["failed_users"],
+        "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None
+    }
 
 
 @app.get("/api/admin/admins")
@@ -1536,10 +1582,10 @@ async def admin_list_referrals(admin_id: str = Depends(require_admin_dep)):
 
 
 @app.get("/api/admin/games")
-async def admin_list_games(limit: int = 50, admin_id: str = Depends(require_admin_dep)):
+async def admin_list_games(limit: int = 50, state: Optional[str] = None, admin_id: str = Depends(require_admin_dep)):
     """Recent rounds (finished and in-progress) with full winner detail -
     who won, which cartela, how much - for the admin panel's Games tab."""
-    rooms = await get_room_service().rooms.list_recent(limit=limit)
+    rooms = await get_room_service().rooms.list_recent(limit=limit, state_filter=state)
     winner_ids = [w.get("player_id") for room in rooms for w in room.winners if w.get("player_id")]
     players_by_id = {p.id: p for p in await PlayerRepository().list_by_ids(winner_ids)}
     out = []

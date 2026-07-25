@@ -15,8 +15,10 @@ const state = {
   inTelegram: !!tg?.initData,
   currentDepositFilter: "pending",
   currentWithdrawalFilter: "pending",
+  currentGameFilter: "all",
   currentLeaderTab: "depositors",
 };
+window.state = state;
 
 const TAB_TITLES = {
   dashboard: "Dashboard", deposits: "Deposits", withdrawals: "Withdrawals",
@@ -150,7 +152,7 @@ const LOADERS = {
   deposits: () => loadDeposits(),
   withdrawals: () => loadWithdrawals(),
   economy: loadEconomy,
-  games: loadGames,
+  games: () => loadGames(),
   users: () => loadUsers(),
   referrals: loadReferrals,
   payments: loadPaymentMethods,
@@ -421,6 +423,13 @@ function wireAuditFilterButtons() {
       loadWithdrawals(btn.dataset.withdrawalFilter).catch((err) => toast(err.message, "error"));
     });
   });
+  document.querySelectorAll("[data-game-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-game-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadGames(btn.dataset.gameFilter).catch((err) => toast(err.message, "error"));
+    });
+  });
 }
 
 /* ===========================================================================
@@ -518,11 +527,13 @@ async function terminateGame(roomId, btn) {
 /* ===========================================================================
    Games history
    =========================================================================== */
-async function loadGames() {
+async function loadGames(filter = state.currentGameFilter) {
+  state.currentGameFilter = filter;
+  const endpoint = filter === "all" ? "/api/admin/games?limit=50" : `/api/admin/games?limit=50&state=${filter}`;
   try {
-    const { games } = await api("/api/admin/games?limit=50");
+    const { games } = await api(endpoint);
     const list = document.getElementById("games-list");
-    if (!games.length) { list.innerHTML = emptyState("🎲", "No games yet."); return; }
+    if (!games || !games.length) { list.innerHTML = emptyState("🎲", "No games found under this filter."); return; }
     list.innerHTML = games.map((g) => {
       const stateCls = g.terminated ? "terminated" : g.state;
       const endNote = g.terminated ? ` · ${escapeHtml(g.end_reason)}` : "";
@@ -1051,20 +1062,39 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
     url: document.getElementById(`broadcast-button-${n}-url`).value.trim(),
   })).filter((b) => b.text || b.url);
   submit.disabled = true;
-  result.textContent = "Sending to bot users…";
+  result.textContent = "Starting broadcast…";
   try {
     const response = await api("/api/admin/broadcasts", {
       method: "POST",
       body: JSON.stringify({ text: document.getElementById("broadcast-text").value.trim(), photo_base64: broadcastPhotoDataUrl, buttons }),
     });
-    result.textContent = `Sent to ${response.delivered} of ${response.attempted} users${response.failed ? `; ${response.failed} chats were unavailable.` : "."}`;
-    e.currentTarget.reset();
-    clearBroadcastPhoto();
-    toast("Broadcast completed", "success");
+
+    // Poll for status
+    const pollInterval = setInterval(async () => {
+      try {
+        const statusData = await api("/api/admin/broadcasts/status");
+        if (statusData.status === "running") {
+          result.textContent = `⏳ Broadcasting: ${statusData.sent_users} / ${statusData.total_users} users processed (Delivered: ${statusData.delivered_users}, Failed: ${statusData.failed_users})...`;
+        } else if (statusData.status === "completed") {
+          clearInterval(pollInterval);
+          result.textContent = `✅ Broadcast complete! Delivered: ${statusData.delivered_users} / ${statusData.total_users}. Unavailable: ${statusData.failed_users}.`;
+          e.target.reset();
+          clearBroadcastPhoto();
+          toast("Broadcast completed", "success");
+          submit.disabled = false;
+        } else if (statusData.status === "failed") {
+          clearInterval(pollInterval);
+          result.textContent = `❌ Broadcast failed or aborted.`;
+          toast("Broadcast failed", "error");
+          submit.disabled = false;
+        }
+      } catch (pollErr) {
+        console.error("Poll status error:", pollErr);
+      }
+    }, 1500);
   } catch (err) {
     result.textContent = "";
     toast(err.message, "error");
-  } finally {
     submit.disabled = false;
   }
 });

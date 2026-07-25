@@ -89,6 +89,21 @@ async def init_db() -> None:
     pool = await get_pool()
     async with pool.acquire() as conn:
         await conn.fetchval("SELECT 1")
+        # Initialize broadcast_progress table
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS broadcast_progress (
+                id TEXT PRIMARY KEY,
+                total_users INTEGER NOT NULL DEFAULT 0,
+                sent_users INTEGER NOT NULL DEFAULT 0,
+                delivered_users INTEGER NOT NULL DEFAULT 0,
+                failed_users INTEGER NOT NULL DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'idle',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+            INSERT INTO broadcast_progress (id, total_users, sent_users, delivered_users, failed_users, status)
+            VALUES ('active', 0, 0, 0, 0, 'idle')
+            ON CONFLICT (id) DO NOTHING;
+        """)
     logger.info("Database pool ready")
 
 

@@ -109,6 +109,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("report", self.report_command))
         self.app.add_handler(CommandHandler("admin", self.admin_command))
         self.app.add_handler(CommandHandler("broadcast", self.broadcast_command))
+        self.app.add_handler(MessageHandler(filters.Caption() & filters.Regex(r"^/broadcast"), self.broadcast_caption_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
 
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
@@ -149,23 +150,63 @@ class EthioBingoBot:
             await update.message.reply_text("⛔ This command is only available to admins.")
             return
         raw = " ".join(context.args).strip()
-        parts = [part.strip() for part in raw.split("|")]
+        replied = update.message.reply_to_message
+        photo = replied.photo[-1].file_id if replied and replied.photo else None
+        await self._do_broadcast(update, context, raw, photo)
+
+    async def broadcast_caption_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Admin-only broadcast from a photo caption command."""
+        if not update.effective_user or not await self._is_admin(update.effective_user.id):
+            await update.message.reply_text("⛔ This command is only available to admins.")
+            return
+        caption = (update.message.caption or "").strip()
+        if caption.startswith("/broadcast"):
+            raw = caption[len("/broadcast"):].strip()
+        else:
+            raw = caption
+        photo = update.message.photo[-1].file_id if update.message.photo else None
+        await self._do_broadcast(update, context, raw, photo)
+
+    async def _do_broadcast(self, update: Update, context: ContextTypes.DEFAULT_TYPE, raw_text: str, photo_file_id: Optional[str]):
+        parts = [part.strip() for part in raw_text.split("|")]
         text = parts[0] if parts else ""
         button_parts = parts[1:]
         if len(button_parts) % 2:
             await update.message.reply_text("Button details must be label + URL pairs. Example:\n/broadcast Update | Open app | https://example.com")
             return
         buttons = [{"text": button_parts[i], "url": button_parts[i + 1]} for i in range(0, len(button_parts), 2)]
-        replied = update.message.reply_to_message
-        photo = replied.photo[-1].file_id if replied and replied.photo else None
-        try:
-            result = await BroadcastService(self.players).send(text, photo=photo, buttons=buttons, bot=context.bot)
-        except BroadcastValidationError as e:
-            await update.message.reply_text(f"⚠️ {e}")
-            return
-        await update.message.reply_text(
-            f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
-        )
+
+        status_msg = await update.message.reply_text("⏳ Starting broadcast...")
+
+        last_update_time = 0.0
+
+        async def on_progress(sent, total, delivered, failed):
+            nonlocal last_update_time
+            import time
+            now = time.time()
+            if now - last_update_time >= 2.0 or sent == total:
+                last_update_time = now
+                try:
+                    await status_msg.edit_text(
+                        f"⏳ Broadcasting: {sent}/{total} users processed (Delivered: {delivered}, Failed: {failed})..."
+                    )
+                except Exception:
+                    pass
+
+        async def run_background_broadcast():
+            try:
+                result = await BroadcastService(self.players).send(
+                    text, photo=photo_file_id, buttons=buttons, bot=context.bot, on_progress=on_progress
+                )
+                await status_msg.edit_text(
+                    f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
+                )
+            except BroadcastValidationError as e:
+                await status_msg.edit_text(f"⚠️ {e}")
+            except Exception as e:
+                await status_msg.edit_text(f"❌ Broadcast failed: {e}")
+
+        asyncio.create_task(run_background_broadcast())
 
     @staticmethod
     def _user_and_message(update):

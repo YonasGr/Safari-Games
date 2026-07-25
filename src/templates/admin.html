@@ -126,6 +126,13 @@
       <section id="tab-games" class="tab-panel" data-title="Games History">
         <header class="view-header">
           <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div></div>
+          <div class="chip-row">
+            <button class="filter-chip active" data-game-filter="all">📜 All history</button>
+            <button class="filter-chip" data-game-filter="waiting">⏳ Waiting</button>
+            <button class="filter-chip" data-game-filter="running">🟢 Running</button>
+            <button class="filter-chip" data-game-filter="ended">✅ Ended</button>
+            <button class="filter-chip" data-game-filter="terminated">⛔ Terminated</button>
+          </div>
         </header>
         <div id="games-list" class="record-list"></div>
       </section>
