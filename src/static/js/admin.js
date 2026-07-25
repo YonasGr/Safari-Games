@@ -152,11 +152,8 @@ const LOADERS = {
   deposits: () => loadDeposits(),
   withdrawals: () => loadWithdrawals(),
   economy: loadEconomy,
-<<<<<<< HEAD
   games: () => loadGames(),
-=======
   games: () => (document.getElementById("games-slots-panel")?.classList.contains("hidden") === false ? loadSlotSpins() : loadGames()),
->>>>>>> e642931 (claude ai - feat: add Fruit Slots (3x3 slot machine) as a second game, admin-only for now)
   users: () => loadUsers(),
   referrals: loadReferrals,
   payments: loadPaymentMethods,
@@ -434,8 +431,6 @@ function wireAuditFilterButtons() {
       loadGames(btn.dataset.gameFilter).catch((err) => toast(err.message, "error"));
     });
   });
-<<<<<<< HEAD
-=======
   document.querySelectorAll("[data-game-type-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-game-type-tab]").forEach((b) => b.classList.toggle("active", b === btn));
@@ -452,7 +447,6 @@ function wireAuditFilterButtons() {
       loadSlotSpins(btn.dataset.slotsFilter === "wins").catch((err) => toast(err.message, "error"));
     });
   });
->>>>>>> e642931 (claude ai - feat: add Fruit Slots (3x3 slot machine) as a second game, admin-only for now)
 }
 
 /* ===========================================================================
