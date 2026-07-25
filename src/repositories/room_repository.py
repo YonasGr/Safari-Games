@@ -87,10 +87,27 @@ class RoomRepository(BaseRepository):
             finally:
                 await conn.execute("SELECT pg_advisory_unlock(hashtext($1))", f"bingo-room:{room_id}")
 
-    async def list_recent(self, limit: int = 50) -> List[GameRoom]:
+    async def list_recent(self, limit: int = 50, state_filter: Optional[str] = None) -> List[GameRoom]:
         """Most recent rounds (any state) - powers the admin panel's Games
         tab (who won, which cartela, how much)."""
-        rows = await self._fetch(
-            "SELECT * FROM game_rooms ORDER BY created_at DESC LIMIT $1", limit
-        )
+        if state_filter == "waiting":
+            rows = await self._fetch(
+                "SELECT * FROM game_rooms WHERE state = 'waiting' ORDER BY created_at DESC LIMIT $1", limit
+            )
+        elif state_filter == "running":
+            rows = await self._fetch(
+                "SELECT * FROM game_rooms WHERE state = 'running' ORDER BY created_at DESC LIMIT $1", limit
+            )
+        elif state_filter == "ended":
+            rows = await self._fetch(
+                "SELECT * FROM game_rooms WHERE state = 'ended' AND (end_reason IS NULL OR end_reason NOT LIKE 'admin_terminated%') ORDER BY created_at DESC LIMIT $1", limit
+            )
+        elif state_filter == "terminated":
+            rows = await self._fetch(
+                "SELECT * FROM game_rooms WHERE end_reason LIKE 'admin_terminated%' ORDER BY created_at DESC LIMIT $1", limit
+            )
+        else:
+            rows = await self._fetch(
+                "SELECT * FROM game_rooms ORDER BY created_at DESC LIMIT $1", limit
+            )
         return [GameRoom(**r) for r in rows]
