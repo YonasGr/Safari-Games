@@ -11,6 +11,7 @@ the FastAPI backend (`src/api/main.py`).
 import asyncio
 import logging
 from datetime import datetime, timezone
+from typing import Optional
 
 from telegram import (
     InlineKeyboardButton,
