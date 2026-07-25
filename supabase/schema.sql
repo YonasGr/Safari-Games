@@ -283,6 +283,54 @@ CREATE TABLE IF NOT EXISTS link_codes (
 ALTER TABLE players ADD COLUMN IF NOT EXISTS is_banned  BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE players ADD COLUMN IF NOT EXISTS ban_reason TEXT;
 
+-- ----------------------------------------------------------------------------
+-- Fruit Slots (3x3 slot machine) - a second game sharing the Bingo bot's
+-- players/wallets for real balance, but with its OWN settings and its OWN
+-- promotional bonus ledger (slots_wallets) - the Bingo bonus_balance is
+-- never read or written by this game. See
+-- supabase/migrations/20260725_add_fruit_slots.sql for the full design
+-- notes on each table below.
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS slots_settings (
+    id                     TEXT PRIMARY KEY DEFAULT 'global',
+    enabled                BOOLEAN NOT NULL DEFAULT TRUE,
+    admin_only_mode        BOOLEAN NOT NULL DEFAULT TRUE,
+    min_bet                INTEGER NOT NULL DEFAULT 5,
+    max_bet                INTEGER NOT NULL DEFAULT 200,
+    bet_step                INTEGER NOT NULL DEFAULT 5,
+    default_bet             INTEGER NOT NULL DEFAULT 10,
+    deposit_bonus_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
+    deposit_bonus_percent   INTEGER NOT NULL DEFAULT 25 CHECK (deposit_bonus_percent BETWEEN 0 AND 100),
+    symbol_weights          JSONB NOT NULL DEFAULT '{"cherry":30,"lemon":25,"orange":19,"watermelon":12,"bell":7,"star":4,"seven":3}'::jsonb,
+    payouts                 JSONB NOT NULL DEFAULT '{"cherry":3,"lemon":4,"orange":4,"watermelon":5,"bell":10,"star":20,"seven":55}'::jsonb,
+    updated_at               TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS slots_wallets (
+    id                      TEXT PRIMARY KEY,
+    player_id               TEXT NOT NULL UNIQUE,
+    bonus_balance           INTEGER NOT NULL DEFAULT 0,
+    lifetime_bonus_granted  INTEGER NOT NULL DEFAULT 0,
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at               TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS slot_spins (
+    id                  TEXT PRIMARY KEY,
+    player_id           TEXT NOT NULL,
+    bet_amount          INTEGER NOT NULL,
+    funded_by            TEXT NOT NULL,
+    grid                 JSONB NOT NULL,
+    win_lines            JSONB NOT NULL DEFAULT '[]'::jsonb,
+    payout_amount        INTEGER NOT NULL DEFAULT 0,
+    is_win               BOOLEAN NOT NULL DEFAULT FALSE,
+    real_balance_after   INTEGER NOT NULL,
+    bonus_balance_after  INTEGER NOT NULL,
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_slot_spins_created_at ON slot_spins (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_slot_spins_player ON slot_spins (player_id, created_at DESC);
+
 -- ============================================================================
 -- Done. No seed data here on purpose - SettingsRepository.get_or_create(),
 -- AdminService.ensure_super_admin_bootstrapped(), and

@@ -8,6 +8,7 @@ from .room_service import (
     RoomService,
     TooManyCartelasError,
 )
+from .slots_service import SlotsService, SlotsUnavailableError
 from .wallet_service import WalletService
 from .broadcast_service import BroadcastService, BroadcastValidationError
 
@@ -22,6 +23,8 @@ __all__ = [
     "TooManyCartelasError",
     "InsufficientBalanceError",
     "WalletService",
+    "SlotsService",
+    "SlotsUnavailableError",
     "BroadcastService",
     "BroadcastValidationError",
 ]

@@ -109,6 +109,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("pending", self.pending_command))
         self.app.add_handler(CommandHandler("report", self.report_command))
         self.app.add_handler(CommandHandler("admin", self.admin_command))
+        self.app.add_handler(CommandHandler("slots", self.slots_command))
         self.app.add_handler(CommandHandler("broadcast", self.broadcast_command))
         self.app.add_handler(MessageHandler(filters.Caption() & filters.Regex(r"^/broadcast"), self.broadcast_caption_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
@@ -134,6 +135,10 @@ class EthioBingoBot:
     def _admin_url(self) -> str:
         base = (settings.public_base_url or "").rstrip("/")
         return f"{base}/admin"
+
+    def _slots_url(self) -> str:
+        base = (settings.public_base_url or "").rstrip("/")
+        return f"{base}/slots"
 
     async def _is_admin(self, user_id: int) -> bool:
         if user_id in settings.admin_ids:
@@ -1141,6 +1146,29 @@ Good luck! 🍀
             InlineKeyboardButton("🛠️ Open Admin Panel", web_app=WebAppInfo(url=self._admin_url()))
         ]])
         await update.message.reply_text("Tap below to open the admin panel:", reply_markup=keyboard)
+
+    async def slots_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Admin-only launcher for Fruit Slots while it's in private
+        testing (slots_settings.admin_only_mode) - once that's switched
+        off from the admin panel, every player can reach it via a link,
+        but for now the only way in is this command."""
+        user = update.effective_user
+        if not await self._is_admin(user.id):
+            await update.message.reply_text("You're not authorized to use this.")
+            return
+        if not settings.public_base_url:
+            await update.message.reply_text(
+                "⚠️ PUBLIC_BASE_URL isn't configured on the server, so the Fruit Slots link can't be built."
+            )
+            return
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton("🎰 Open Fruit Slots (Admin Test)", web_app=WebAppInfo(url=self._slots_url()))
+        ]])
+        await update.message.reply_text(
+            "🎰 Fruit Slots is in private testing - only admins can open it right now.\n"
+            "Tap below to try it:",
+            reply_markup=keyboard,
+        )
 
     # ------------------------------------------------------------------
     # Callback routing

@@ -40,6 +40,10 @@
         </header>
         <div id="live-game-banner"></div>
         <div id="overview-stats" class="stat-grid"></div>
+        <div class="section-card">
+          <div class="section-title">🎰 Fruit Slots <span class="slots-beta-tag">BETA</span></div>
+          <div id="slots-dashboard-card"></div>
+        </div>
         <div id="recent-games-dashboard"></div>
       </section>
 
@@ -98,8 +102,13 @@
         </div>
 
         <div class="section-card">
-          <div class="section-title">📈 Lifetime totals</div>
+          <div class="section-title">📈 Lifetime totals (Safari Bingo)</div>
           <div id="economy-summary" class="stat-grid"></div>
+        </div>
+
+        <div class="section-card">
+          <div class="section-title">🎰 Fruit Slots economy <span class="slots-beta-tag">BETA</span></div>
+          <div id="economy-slots-stats" class="stat-grid"></div>
         </div>
 
         <div class="section-card">
@@ -125,6 +134,7 @@
       <!-- Games -->
       <section id="tab-games" class="tab-panel" data-title="Games History">
         <header class="view-header">
+<<<<<<< HEAD
           <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div></div>
           <div class="chip-row">
             <button class="filter-chip active" data-game-filter="all">📜 All history</button>
@@ -133,8 +143,34 @@
             <button class="filter-chip" data-game-filter="ended">✅ Ended</button>
             <button class="filter-chip" data-game-filter="terminated">⛔ Terminated</button>
           </div>
+=======
+          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent rounds/spins and winners.</p></div></div>
+>>>>>>> e642931 (claude ai - feat: add Fruit Slots (3x3 slot machine) as a second game, admin-only for now)
         </header>
-        <div id="games-list" class="record-list"></div>
+
+        <div class="leader-toggle" style="margin-bottom:0.9rem;">
+          <button class="active" data-game-type-tab="bingo">🎲 Safari Bingo</button>
+          <button data-game-type-tab="slots">🎰 Fruit Slots</button>
+        </div>
+
+        <div id="games-bingo-panel">
+          <div class="chip-row" style="margin-bottom:0.75rem;">
+            <button class="filter-chip active" data-game-filter="all">📜 All history</button>
+            <button class="filter-chip" data-game-filter="waiting">⏳ Waiting</button>
+            <button class="filter-chip" data-game-filter="running">🟢 Running</button>
+            <button class="filter-chip" data-game-filter="ended">✅ Ended</button>
+            <button class="filter-chip" data-game-filter="terminated">⛔ Terminated</button>
+          </div>
+          <div id="games-list" class="record-list"></div>
+        </div>
+
+        <div id="games-slots-panel" class="hidden">
+          <div class="chip-row" style="margin-bottom:0.75rem;">
+            <button class="filter-chip active" data-slots-filter="all">📜 All spins</button>
+            <button class="filter-chip" data-slots-filter="wins">🏆 Wins only</button>
+          </div>
+          <div id="slot-spins-list" class="record-list"></div>
+        </div>
       </section>
 
       <!-- Users Directory -->
@@ -279,6 +315,11 @@
         <form id="settings-form" class="admin-form">
 
           <div class="settings-group">
+            <div class="settings-group-title">🇪🇹 Safari Bingo settings</div>
+            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">Everything below configures Bingo only. Fruit Slots has its own settings group further down.</p>
+          </div>
+
+          <div class="settings-group">
             <div class="settings-group-title">🤖 Automated systems</div>
             <div class="toggle-row" style="margin-bottom:1.1rem;">
               <div class="trow-text">
@@ -339,8 +380,74 @@
             </div>
           </div>
 
-          <button type="submit" class="primary-btn">Save settings</button>
+          <button type="submit" class="primary-btn">Save Safari Bingo settings</button>
         </form>
+
+        <!-- Fruit Slots has its OWN settings row/table (slots_settings) and its
+             own save endpoint (/api/admin/slots/settings) - deliberately a
+             separate <form> from Bingo's above, per-game not shared. -->
+        <form id="slots-settings-form" class="admin-form" style="margin-top:1.75rem;">
+          <div class="settings-group">
+            <div class="settings-group-title">🎰 Fruit Slots settings <span id="slots-settings-beta-tag" class="slots-beta-tag">BETA</span></div>
+            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">A separate 3×3 slot game. Uses the same real balance as Bingo; its bonus balance is its own, never Bingo's.</p>
+
+            <div class="toggle-row" style="margin-bottom:0.9rem;">
+              <div class="trow-text">
+                <div class="toggle-label">Game enabled</div>
+                <p class="muted small">Master switch. Off = nobody, including admins, can play.</p>
+              </div>
+              <label class="toggle-switch"><input type="checkbox" id="ss-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+            </div>
+            <div class="toggle-row" style="margin-bottom:1.1rem;">
+              <div class="trow-text">
+                <div class="toggle-label">Admin-only (private testing)</div>
+                <p class="muted small">While on, only accounts in the Admins tab may open /slots. Turn off to launch publicly.</p>
+              </div>
+              <label class="toggle-switch"><input type="checkbox" id="ss-admin-only" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+            </div>
+
+            <div class="form-grid">
+              <div class="field"><label for="ss-min-bet">Min bet (ETB)</label><input type="number" id="ss-min-bet" min="1" /></div>
+              <div class="field"><label for="ss-max-bet">Max bet (ETB)</label><input type="number" id="ss-max-bet" min="1" /></div>
+              <div class="field"><label for="ss-bet-step">Bet step (ETB)</label><input type="number" id="ss-bet-step" min="1" /></div>
+              <div class="field"><label for="ss-default-bet">Default bet (ETB)</label><input type="number" id="ss-default-bet" min="1" /></div>
+            </div>
+
+            <div class="settings-divider">
+              <div class="toggle-row" style="margin-bottom:0.6rem;">
+                <div class="trow-text">
+                  <div class="toggle-label">First-deposit welcome bonus</div>
+                  <p class="muted small">Credited to Fruit Slots' own bonus balance the first time - and only the first time - a player's deposit is approved (via bot or admin panel).</p>
+                </div>
+                <label class="toggle-switch"><input type="checkbox" id="ss-deposit-bonus-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+              </div>
+              <div class="field">
+                <label for="ss-deposit-bonus-percent">Bonus percent of first deposit (0–100)</label>
+                <input type="number" id="ss-deposit-bonus-percent" min="0" max="100" placeholder="25" />
+                <p class="field-help">Typical range 20–30%. E.g. 25% on a 100 ETB first deposit credits 25 ETB in Fruit Slots bonus balance.</p>
+              </div>
+            </div>
+
+            <div class="settings-divider">
+              <div class="toggle-row" style="margin-bottom:0.5rem;">
+                <div class="trow-text">
+                  <div class="toggle-label">Paytable &amp; symbol odds</div>
+                  <p class="muted small">Payout = multiplier × bet for 3-in-a-row on one of 5 paylines. Weight = how often a symbol appears (higher = more common). Estimated RTP updates live as you edit.</p>
+                </div>
+              </div>
+              <div class="slots-paytable-editor">
+                <div class="slots-paytable-editor-header">
+                  <span>Symbol</span><span>Weight</span><span>Payout ×</span>
+                </div>
+                <div id="slots-paytable-editor-rows"></div>
+              </div>
+              <p class="field-help" style="margin-top:0.6rem;">Estimated RTP (return to player): <strong id="ss-estimated-rtp">—</strong></p>
+            </div>
+          </div>
+
+          <button type="submit" class="primary-btn">Save Fruit Slots settings</button>
+        </form>
+
       </section>
 
     </main>

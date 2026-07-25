@@ -547,3 +547,33 @@ input::placeholder, textarea::placeholder { color: var(--text-faint); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ===========================================================================
+   Fruit Slots (admin panel additions) - kept visually distinct (purple
+   accent) from Bingo's own gold/blue accents used everywhere else, so the
+   two games' settings/economy/history are never mistaken for one another
+   at a glance.
+   =========================================================================== */
+.slots-beta-tag {
+  display: inline-flex; align-items: center; font-size: 0.62rem; font-weight: 800;
+  letter-spacing: 0.04em; padding: 0.1rem 0.4rem; border-radius: var(--r-full);
+  background: rgba(168, 85, 247, 0.18); color: #d6b1fb; border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.slots-paytable-editor { margin-top: 0.4rem; }
+.slots-paytable-editor-header {
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0.5rem;
+  font-size: 0.7rem; font-weight: 800; color: var(--text-dim); text-transform: uppercase;
+  letter-spacing: 0.03em; padding: 0 0.2rem 0.35rem;
+}
+.slots-paytable-editor-row {
+  display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 0.5rem; align-items: center;
+  padding: 0.4rem 0.2rem; border-top: 1px solid var(--border);
+}
+.slots-paytable-editor-row .spe-symbol { font-size: 0.86rem; font-weight: 700; display: flex; align-items: center; gap: 0.35rem; }
+.slots-paytable-editor-row input {
+  width: 100%; padding: 0.4rem 0.5rem; border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: var(--bg-elevated); color: var(--text); font-size: 0.85rem;
+}
+
+.slots-spin-grid-mini { font-size: 0.85rem; letter-spacing: -1px; }

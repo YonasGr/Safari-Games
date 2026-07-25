@@ -15,6 +15,9 @@ from .player_repository import PlayerRepository
 from .referral_repository import ReferralRepository
 from .room_repository import RoomRepository
 from .settings_repository import SettingsRepository
+from .slot_spin_repository import SlotSpinRepository
+from .slots_settings_repository import SlotsSettingsRepository
+from .slots_wallet_repository import SlotsWalletRepository
 from .transaction_repository import TransactionRepository
 from .wallet_repository import WalletRepository
 
@@ -32,4 +35,7 @@ __all__ = [
     "ReferralRepository",
     "LinkCodeRepository",
     "BotRepository",
+    "SlotsSettingsRepository",
+    "SlotsWalletRepository",
+    "SlotSpinRepository",
 ]

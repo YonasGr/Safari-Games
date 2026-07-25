@@ -357,3 +357,83 @@ class LinkCode(BaseModel):
     session_token: Optional[str] = None  # issued once linked; the web page's new long-lived credential
     created_at: datetime = Field(default_factory=utcnow)
     expires_at: Optional[datetime] = None  # set explicitly at creation (short TTL)
+
+
+# ============================================================================
+# Fruit Slots - a second game, sharing players/wallets (real balance) with
+# Bingo but with its own settings and its own promotional bonus ledger. See
+# supabase/migrations/20260725_add_fruit_slots.sql for the schema design
+# rationale behind keeping these fully separate from the Bingo tables.
+# ============================================================================
+
+# The 7 symbols used everywhere (RNG weights, payouts, grid contents) - a
+# single source of truth so the backend and frontend can never drift on
+# what a valid symbol key is.
+SLOT_SYMBOLS = ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven"]
+
+# Index triples for the 5 paylines on a row-major 3x3 grid (0..8):
+#   0 1 2
+#   3 4 5
+#   6 7 8
+SLOT_PAYLINES = [
+    ("top", (0, 1, 2)),
+    ("middle", (3, 4, 5)),
+    ("bottom", (6, 7, 8)),
+    ("diagonal_tl_br", (0, 4, 8)),
+    ("diagonal_tr_bl", (2, 4, 6)),
+]
+
+
+class SlotsSettings(BaseModel):
+    """Singleton document (id is always "global") for everything Fruit
+    Slots-specific - kept entirely separate from Bingo's SystemSettings so
+    the two games are tuned independently in the admin panel."""
+
+    id: str = "global"
+    enabled: bool = True  # master kill switch, independent of admin_only_mode
+    admin_only_mode: bool = True  # while true, only accounts in `admins` may play
+    min_bet: int = 5
+    max_bet: int = 200
+    bet_step: int = 5
+    default_bet: int = 10
+    deposit_bonus_enabled: bool = True
+    deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
+    symbol_weights: Dict[str, int] = Field(default_factory=lambda: {
+        "cherry": 30, "lemon": 25, "orange": 19, "watermelon": 12, "bell": 7, "star": 4, "seven": 3,
+    })
+    payouts: Dict[str, int] = Field(default_factory=lambda: {
+        "cherry": 3, "lemon": 4, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55,
+    })
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SlotsWallet(BaseModel):
+    """A player's Fruit Slots promotional bonus balance - ONLY this. Real,
+    withdrawable balance lives on the shared `Wallet` (wallets table) and
+    is never duplicated here; see WalletService/SlotsService for how a
+    spin's stake and payout are split across the two."""
+
+    id: str = Field(default_factory=new_id)
+    player_id: str
+    bonus_balance: int = 0
+    lifetime_bonus_granted: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class SlotSpin(BaseModel):
+    """One resolved spin - the Fruit Slots equivalent of a Bingo DrawLog +
+    Claim combined into a single audit row, since a spin resolves
+    completely and atomically server-side in one request."""
+
+    id: str = Field(default_factory=new_id)
+    player_id: str
+    bet_amount: int
+    funded_by: str  # "real" | "bonus" | "mixed:<real>:<bonus>"
+    grid: List[str]  # 9 symbol keys, row-major
+    win_lines: List[Dict[str, Any]] = Field(default_factory=list)
+    payout_amount: int = 0
+    is_win: bool = False
+    real_balance_after: int = 0
+    bonus_balance_after: int = 0
+    created_at: datetime = Field(default_factory=utcnow)

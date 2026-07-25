@@ -38,7 +38,7 @@ from src.core.config import settings
 from src.core.db import close_db, init_db
 from src.core.admin_auth import ADMIN_SESSION_TTL_SECONDS, create_admin_session, verify_admin_session, verify_totp
 from src.core.telegram_auth import extract_telegram_id
-from src.models.schemas import LinkCode
+from src.models.schemas import SLOT_SYMBOLS, LinkCode
 from src.repositories import LinkCodeRepository, PaymentMethodRepository, PlayerRepository
 from src.services import (
     CartelaTakenError,
@@ -46,6 +46,8 @@ from src.services import (
     InvalidStateError,
     RoomNotFoundError,
     RoomService,
+    SlotsService,
+    SlotsUnavailableError,
     TooManyCartelasError,
     WalletService,
 )
@@ -120,6 +122,16 @@ def get_wallet_service() -> WalletService:
     if _wallet_service is None:
         _wallet_service = WalletService()
     return _wallet_service
+
+
+_slots_service: SlotsService | None = None
+
+
+def get_slots_service() -> SlotsService:
+    global _slots_service
+    if _slots_service is None:
+        _slots_service = SlotsService()
+    return _slots_service
 
 
 def get_admin_service() -> AdminService:
@@ -301,7 +313,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # in index.html so clients always fetch fresh CSS/JS after a deploy. Without
 # it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
 # (broken grid, missing winner screen) appear to "never get fixed".
-APP_VERSION = "8"
+APP_VERSION = "9"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
 class CacheStaticFiles(_StaticFiles):
@@ -373,6 +385,18 @@ async def health_check():
 async def mini_app(request: Request):
     """Serve the Telegram Mini App frontend."""
     return templates.TemplateResponse("index.html", {"request": request, "APP_VERSION": APP_VERSION})
+
+
+@app.get("/slots", response_class=HTMLResponse)
+async def fruit_slots_app(request: Request):
+    """Serve the Fruit Slots Mini App frontend. The page itself renders
+    for anyone - real gating (admin-only while in testing, see
+    slots_settings.admin_only_mode) happens server-side on every
+    /api/slots/* call, exactly like the rest of this app's security model
+    (see _require_player_identity). A logged-out or non-admin visitor
+    simply sees a clear "not available yet" state instead of a working
+    game, rather than the page failing to load at all."""
+    return templates.TemplateResponse("fruitslots.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/admin", response_class=HTMLResponse)
@@ -1862,6 +1886,225 @@ async def admin_economy_user(player_id: str, admin_id: str = Depends(require_adm
             for t in transactions
         ],
     }
+
+
+# ---------------------------------------------------------------------------
+# Fruit Slots - a second game. Real balance is shared with Bingo (same
+# wallets table); the bonus balance below is Fruit-Slots-only (slots_wallets)
+# and never touches Bingo's wallets.bonus_balance. See SlotsService for the
+# game/economy logic and supabase/migrations/20260725_add_fruit_slots.sql
+# for the schema rationale.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/slots/state")
+async def slots_state(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Everything the Fruit Slots screen needs on load/poll: whether this
+    account is allowed to play right now, the bet limits and paytable,
+    and both balances (shared real balance + this game's own bonus
+    balance). Always returns 200 even when play isn't allowed - the page
+    itself is a legitimate "not available yet" screen, not an error."""
+    await _require_player_identity(player_id, x_telegram_init_data)
+    telegram_id = player_id.removeprefix("tg_")
+    service = get_slots_service()
+    settings_ = await service.get_settings()
+    allowed, reason = True, None
+    try:
+        await service.assert_can_play(telegram_id, settings_)
+    except SlotsUnavailableError as e:
+        allowed, reason = False, str(e)
+    banned = False
+    player = await PlayerRepository().get_by_id(player_id)
+    if player and player.is_banned:
+        allowed, banned = False, True
+        reason = "Your account has been suspended. Contact support if you believe this is a mistake."
+    wallet, slots_wallet = await service.get_balances(player_id)
+    return {
+        "allowed": allowed,
+        "banned": banned,
+        "reason": reason,
+        "enabled": settings_.enabled,
+        "admin_only_mode": settings_.admin_only_mode,
+        "min_bet": settings_.min_bet,
+        "max_bet": settings_.max_bet,
+        "bet_step": settings_.bet_step,
+        "default_bet": settings_.default_bet,
+        "payouts": settings_.payouts,
+        "real_balance": wallet.balance,
+        "won_balance": wallet.won_balance,
+        "bonus_balance": slots_wallet.bonus_balance,
+    }
+
+
+@app.post("/api/slots/spin")
+async def slots_spin(
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Resolve one spin, fully atomically: by the time this returns, the
+    stake is already debited, any payout is already credited, and the
+    spin is already written to slot_spins - there is nothing left for a
+    client-side retry or reload to catch mid-way, mirroring how /claim
+    works for Bingo."""
+    player_id = payload.get("player_id")
+    bet_amount = payload.get("bet_amount")
+    if not player_id or not isinstance(bet_amount, int):
+        raise HTTPException(status_code=400, detail="player_id and an integer bet_amount are required")
+    await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
+    telegram_id = player_id.removeprefix("tg_")
+
+    service = get_slots_service()
+    try:
+        spin = await service.spin(player_id, telegram_id, bet_amount)
+    except SlotsUnavailableError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except InvalidAmountError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except InsufficientBalanceError:
+        raise HTTPException(status_code=400, detail="Not enough balance for that bet.")
+
+    wallet, slots_wallet = await service.get_balances(player_id)
+    return {
+        "grid": spin.grid,
+        "win_lines": spin.win_lines,
+        "bet_amount": spin.bet_amount,
+        "payout_amount": spin.payout_amount,
+        "is_win": spin.is_win,
+        "funded_by": spin.funded_by,
+        "real_balance": wallet.balance,
+        "won_balance": wallet.won_balance,
+        "bonus_balance": slots_wallet.bonus_balance,
+    }
+
+
+@app.get("/api/slots/history")
+async def slots_history(
+    player_id: str,
+    limit: int = 30,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """A player's own recent spins - shown in the Fruit Slots "My Spins" panel."""
+    await _require_player_identity(player_id, x_telegram_init_data)
+    spins = await get_slots_service().list_player_history(player_id, limit=min(limit, 100))
+    return {
+        "spins": [
+            {
+                "id": s.id,
+                "bet_amount": s.bet_amount,
+                "grid": s.grid,
+                "win_lines": s.win_lines,
+                "payout_amount": s.payout_amount,
+                "is_win": s.is_win,
+                "funded_by": s.funded_by,
+                "created_at": s.created_at.isoformat(),
+            }
+            for s in spins
+        ]
+    }
+
+
+_SLOTS_SETTINGS_FIELDS = {
+    "enabled", "admin_only_mode", "min_bet", "max_bet", "bet_step", "default_bet",
+    "deposit_bonus_enabled", "deposit_bonus_percent", "symbol_weights", "payouts",
+}
+
+
+@app.get("/api/admin/slots/settings")
+async def admin_get_slots_settings(admin_id: str = Depends(require_admin_dep)):
+    """Fruit Slots' own settings - deliberately a separate response/form
+    from /api/admin/settings (Bingo's) so the two games are configured
+    independently in the admin panel."""
+    service = get_slots_service()
+    s = await service.get_settings()
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat()
+    data["estimated_rtp"] = service.estimate_rtp(s.symbol_weights, s.payouts)
+    return data
+
+
+@app.put("/api/admin/slots/settings")
+async def admin_update_slots_settings(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    """Partial update - only send the fields you're changing. Validates
+    bet limits and the paytable/weights before saving, since a malformed
+    payout table would break every subsequent spin, not just be
+    cosmetically wrong."""
+    fields = {k: v for k, v in payload.items() if k in _SLOTS_SETTINGS_FIELDS}
+    if not fields:
+        raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+
+    if "deposit_bonus_percent" in fields:
+        pct = fields["deposit_bonus_percent"]
+        if not isinstance(pct, int) or not (0 <= pct <= 100):
+            raise HTTPException(status_code=400, detail="deposit_bonus_percent must be an integer between 0 and 100")
+    for bet_field in ("min_bet", "max_bet", "bet_step", "default_bet"):
+        if bet_field in fields and (not isinstance(fields[bet_field], int) or fields[bet_field] <= 0):
+            raise HTTPException(status_code=400, detail=f"{bet_field} must be a positive integer")
+    if "min_bet" in fields and "max_bet" in fields and fields["min_bet"] > fields["max_bet"]:
+        raise HTTPException(status_code=400, detail="min_bet cannot be greater than max_bet")
+    for jsonb_field in ("symbol_weights", "payouts"):
+        if jsonb_field in fields:
+            value = fields[jsonb_field]
+            if not isinstance(value, dict) or set(value.keys()) != set(SLOT_SYMBOLS):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"{jsonb_field} must include exactly these symbols: {', '.join(SLOT_SYMBOLS)}",
+                )
+            if any((not isinstance(v, int)) or v < 0 for v in value.values()):
+                raise HTTPException(status_code=400, detail=f"{jsonb_field} values must be non-negative integers")
+
+    service = get_slots_service()
+    s = await service.update_settings(fields)
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat()
+    data["estimated_rtp"] = service.estimate_rtp(s.symbol_weights, s.payouts)
+    return data
+
+
+@app.get("/api/admin/slots/spins")
+async def admin_list_slot_spins(limit: int = 50, wins_only: bool = False, admin_id: str = Depends(require_admin_dep)):
+    """Recent spins across all players - the Fruit Slots equivalent of
+    /api/admin/games, shown as its own filterable list in the admin
+    panel's Games History tab."""
+    spins = await get_slots_service().spins.list_recent(limit=min(limit, 200), wins_only=wins_only)
+    player_ids = list({s.player_id for s in spins})
+    players_by_id = {p.id: p for p in await PlayerRepository().list_by_ids(player_ids)} if player_ids else {}
+    return {
+        "spins": [
+            {
+                "id": s.id,
+                "player_id": s.player_id,
+                "player_name": players_by_id.get(s.player_id).display_name if players_by_id.get(s.player_id) else s.player_id,
+                "bet_amount": s.bet_amount,
+                "funded_by": s.funded_by,
+                "grid": s.grid,
+                "win_lines": s.win_lines,
+                "payout_amount": s.payout_amount,
+                "is_win": s.is_win,
+                "real_balance_after": s.real_balance_after,
+                "bonus_balance_after": s.bonus_balance_after,
+                "created_at": s.created_at.isoformat(),
+            }
+            for s in spins
+        ],
+        "total_shown": len(spins),
+    }
+
+
+@app.get("/api/admin/slots/stats")
+async def admin_slots_stats(admin_id: str = Depends(require_admin_dep)):
+    """Fruit Slots' own dashboard/economy numbers - kept as a distinct
+    response from /api/admin/economy so the two games' figures are never
+    silently blended together in the UI."""
+    service = get_slots_service()
+    stats = await service.admin_stats()
+    stats["total_bonus_liability"] = await service.slots_wallets.total_bonus_balance()
+    return stats
 
 
 # ---------------------------------------------------------------------------

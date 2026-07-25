@@ -285,6 +285,7 @@ class WalletService:
         if txn.status != "pending":
             return txn  # already resolved, avoid double-crediting
         wallet = await self.get_or_create_wallet(txn.player_id)
+        is_first_ever_deposit = wallet.lifetime_deposited == 0
         new_balance = wallet.balance + txn.amount
         # IMPORTANT: won_balance is NOT touched here - deposited money is
         # playable but never withdrawable on its own (see request_withdrawal).
@@ -306,6 +307,19 @@ class WalletService:
         txn.status = "completed"
         txn.balance_after = new_balance
         await self._sync_notification(txn, "✅", "Deposit approved", admin_id, source, f"{txn.amount} ETB credited.")
+        # Fruit Slots' welcome bonus (first deposit only) - deliberately a
+        # completely separate ledger from this wallet's own bonus_balance
+        # (see SlotsService/slots_wallets). A failure here must never
+        # break deposit approval itself, which is why it's best-effort and
+        # logged rather than awaited as part of the critical path above.
+        try:
+            from src.services.slots_service import SlotsService
+
+            await SlotsService().grant_first_deposit_bonus_if_eligible(
+                txn.player_id, txn.amount, is_first_ever_deposit
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to grant Fruit Slots first-deposit bonus for %s", txn.player_id)
         return txn
 
     async def reject_topup(self, transaction_id: str, admin_id: str, note: str = "", source: str = "web") -> Transaction:

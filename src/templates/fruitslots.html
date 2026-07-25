@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fruit Slots - Safari Games</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/css/style.css?v={{ APP_VERSION }}">
+<link rel="stylesheet" href="/static/css/fruitslots.css?v={{ APP_VERSION }}">
+</head>
+<body class="slots-body">
+<div id="slots-shell">
+
+  <!-- Loading screen: shown until /api/slots/state resolves. -->
+  <div id="slots-loading-view" class="slots-view active">
+    <div class="slots-loading-inner">
+      <div class="slots-loading-emoji">🎰</div>
+      <p>Loading Fruit Slots…</p>
+    </div>
+  </div>
+
+  <!-- Gate screen: shown when the account isn't allowed to play yet
+       (admin_only_mode and not an admin, game disabled, banned, or the
+       Mini App wasn't opened from Telegram at all). -->
+  <div id="slots-gate-view" class="slots-view">
+    <div class="slots-gate-inner">
+      <div class="slots-gate-emoji">🔒</div>
+      <h1>Fruit Slots</h1>
+      <p id="slots-gate-message" class="muted">This game isn't available to your account yet.</p>
+      <p class="muted small">Safari Games · Bingo is still open as usual in the main app.</p>
+    </div>
+  </div>
+
+  <!-- Main game view -->
+  <div id="slots-game-view" class="slots-view">
+    <header id="slots-top-bar">
+      <div class="slots-brand">
+        <span class="slots-brand-emoji">🎰</span>
+        <span class="slots-brand-text">Fruit Slots</span>
+        <span id="slots-beta-badge" class="slots-beta-badge hidden">TEST</span>
+      </div>
+      <div class="slots-balances">
+        <button id="slots-balance-real-btn" class="slots-balance-pill" title="Real balance, shared with Bingo">
+          <span class="slots-balance-label">Balance</span>
+          <span><strong id="slots-balance-real">0</strong> ETB</span>
+        </button>
+        <button id="slots-balance-bonus-pill" class="slots-balance-pill bonus hidden" title="Fruit Slots bonus - playable here only, not withdrawable">
+          <span class="slots-balance-label">Bonus</span>
+          <span><strong id="slots-balance-bonus">0</strong> ETB</span>
+        </button>
+      </div>
+      <div class="slots-top-actions">
+        <button id="slots-history-btn" class="slots-icon-btn" title="My spins" aria-label="History">🕓</button>
+        <button id="slots-paytable-btn" class="slots-icon-btn" title="Paytable" aria-label="Paytable">ℹ️</button>
+      </div>
+    </header>
+
+    <main class="slots-main">
+      <div class="slots-machine">
+        <div class="slots-machine-glow"></div>
+        <div id="slots-reel-grid" class="slots-reel-grid">
+          <!-- 9 cells injected by JS -->
+        </div>
+        <!-- Payline overlay lines are drawn/highlighted by JS after a win -->
+        <svg id="slots-payline-svg" class="slots-payline-svg" viewBox="0 0 300 300" preserveAspectRatio="none"></svg>
+      </div>
+
+      <div id="slots-result-banner" class="slots-result-banner hidden"></div>
+
+      <div class="slots-bet-panel">
+        <div class="slots-bet-row">
+          <span class="slots-bet-label">Bet</span>
+          <div class="slots-bet-stepper">
+            <button id="slots-bet-minus" class="slots-stepper-btn" aria-label="Decrease bet">−</button>
+            <span id="slots-bet-amount">10</span>
+            <button id="slots-bet-plus" class="slots-stepper-btn" aria-label="Increase bet">+</button>
+          </div>
+          <button id="slots-bet-max" class="slots-max-btn">MAX</button>
+        </div>
+        <button id="slots-spin-btn" class="slots-spin-btn">
+          <span class="slots-spin-btn-label">SPIN</span>
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Paytable modal -->
+  <div id="slots-paytable-modal" class="slots-modal-overlay hidden">
+    <div class="slots-modal">
+      <div class="slots-modal-header">
+        <h2>Paytable</h2>
+        <button class="slots-modal-close" data-close="slots-paytable-modal" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">3 matching symbols on any of the 5 lines below pays that symbol's multiplier × your bet. Multiple winning lines on one spin all pay.</p>
+      <div id="slots-paytable-list" class="slots-paytable-list"></div>
+      <div class="slots-paylines-diagram">
+        <p class="muted small" style="margin-bottom:0.5rem;">Paylines</p>
+        <svg viewBox="0 0 300 300" class="slots-paylines-preview">
+          <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg"/>
+          <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top"/>
+          <line x1="15" y1="150" x2="285" y2="150" class="slots-payline-preview-line line-mid"/>
+          <line x1="15" y1="250" x2="285" y2="250" class="slots-payline-preview-line line-bot"/>
+          <line x1="15" y1="50" x2="285" y2="250" class="slots-payline-preview-line line-d1"/>
+          <line x1="285" y1="50" x2="15" y2="250" class="slots-payline-preview-line line-d2"/>
+        </svg>
+      </div>
+    </div>
+  </div>
+
+  <!-- History modal -->
+  <div id="slots-history-modal" class="slots-modal-overlay hidden">
+    <div class="slots-modal">
+      <div class="slots-modal-header">
+        <h2>My Spins</h2>
+        <button class="slots-modal-close" data-close="slots-history-modal" aria-label="Close">✕</button>
+      </div>
+      <div id="slots-history-list" class="slots-history-list">
+        <p class="muted small">Loading…</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="slots-toast" class="slots-toast hidden"></div>
+</div>
+
+<script src="/static/js/fruitslots.js?v={{ APP_VERSION }}"></script>
+</body>
+</html>

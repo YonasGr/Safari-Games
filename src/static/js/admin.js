@@ -152,13 +152,17 @@ const LOADERS = {
   deposits: () => loadDeposits(),
   withdrawals: () => loadWithdrawals(),
   economy: loadEconomy,
+<<<<<<< HEAD
   games: () => loadGames(),
+=======
+  games: () => (document.getElementById("games-slots-panel")?.classList.contains("hidden") === false ? loadSlotSpins() : loadGames()),
+>>>>>>> e642931 (claude ai - feat: add Fruit Slots (3x3 slot machine) as a second game, admin-only for now)
   users: () => loadUsers(),
   referrals: loadReferrals,
   payments: loadPaymentMethods,
   broadcast: () => Promise.resolve(),
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
-  settings: loadSettings,
+  settings: () => Promise.all([loadSettings(), loadSlotsSettings()]),
 };
 
 function startLiveTabPolling() {
@@ -430,6 +434,25 @@ function wireAuditFilterButtons() {
       loadGames(btn.dataset.gameFilter).catch((err) => toast(err.message, "error"));
     });
   });
+<<<<<<< HEAD
+=======
+  document.querySelectorAll("[data-game-type-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-game-type-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      const showSlots = btn.dataset.gameTypeTab === "slots";
+      document.getElementById("games-bingo-panel").classList.toggle("hidden", showSlots);
+      document.getElementById("games-slots-panel").classList.toggle("hidden", !showSlots);
+      if (showSlots) loadSlotSpins().catch((err) => toast(err.message, "error"));
+    });
+  });
+  document.querySelectorAll("[data-slots-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-slots-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadSlotSpins(btn.dataset.slotsFilter === "wins").catch((err) => toast(err.message, "error"));
+    });
+  });
+>>>>>>> e642931 (claude ai - feat: add Fruit Slots (3x3 slot machine) as a second game, admin-only for now)
 }
 
 /* ===========================================================================
@@ -459,8 +482,32 @@ async function loadOverviewStats() {
     `).join("");
 
     renderDashboardRecentGames(s.recent_games_list || []);
+    await loadSlotsDashboardCard();
   } catch (e) {
     toast("Failed to load overview stats", "error");
+  }
+}
+
+async function loadSlotsDashboardCard() {
+  const el = document.getElementById("slots-dashboard-card");
+  if (!el) return;
+  try {
+    const stats = await api("/api/admin/slots/stats");
+    const today = stats.today;
+    el.innerHTML = `
+      <div class="stat-grid cols-3">
+        <div class="stat-card"><div class="stat-label">Spins today</div><div class="stat-value">${today.spin_count}</div></div>
+        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
+        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      </div>
+      <p class="muted small" style="margin-top:0.5rem;">
+        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
+        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
+        · Estimated RTP: <strong>${stats.estimated_rtp}%</strong>
+      </p>
+    `;
+  } catch (e) {
+    el.innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
   }
 }
 
@@ -588,6 +635,40 @@ async function loadGames(filter = state.currentGameFilter) {
     }).join("");
   } catch (e) {
     toast("Failed to load games", "error");
+  }
+}
+
+/* ---------------------------------------------------------------------
+   Fruit Slots spin history - same record-card look as Bingo's Games
+   list above, kept as a fully separate list/endpoint so the two never
+   get merged together.
+   --------------------------------------------------------------------- */
+async function loadSlotSpins(winsOnly = false) {
+  try {
+    const { spins } = await api(`/api/admin/slots/spins?limit=50&wins_only=${winsOnly}`);
+    const list = document.getElementById("slot-spins-list");
+    if (!spins || !spins.length) { list.innerHTML = emptyState("🎰", "No spins yet."); return; }
+    list.innerHTML = spins.map((s) => {
+      const gridEmoji = s.grid.map((sym) => SLOTS_SYMBOL_EMOJI[sym] || "❔").join("");
+      const detailRows = [
+        ["Player", escapeHtml(s.player_name)],
+        ["Funded by", escapeHtml(s.funded_by)],
+        ["Grid", `<span class="slots-spin-grid-mini">${gridEmoji}</span>`],
+        ["Winning lines", s.win_lines.length ? s.win_lines.map((wl) => escapeHtml(`${wl.line} (${wl.symbol} ${wl.multiplier}×)`)).join(", ") : "None"],
+        ["Real balance after", money(s.real_balance_after)],
+        ["Bonus balance after", money(s.bonus_balance_after)],
+      ];
+      return recordCard({
+        id: s.id,
+        statusHtml: `<span class="pill ${s.is_win ? "approved" : "waiting"}">${s.is_win ? "🏆 Win" : "Spin"}</span>`,
+        title: `${escapeHtml(s.player_name)} · bet ${money(s.bet_amount)}`,
+        amountHtml: s.is_win ? `<span class="rc-amount pos">+${money(s.payout_amount)}</span>` : "",
+        meta: [gridEmoji, new Date(s.created_at).toLocaleString()],
+        detailRows,
+      });
+    }).join("");
+  } catch (e) {
+    toast("Failed to load Fruit Slots spins", "error");
   }
 }
 
@@ -993,6 +1074,101 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
   }
 });
 
+/* ---------------------------------------------------------------------
+   Fruit Slots settings - a completely separate form/endpoint from Bingo's
+   above. The paytable editor renders one row per symbol (weight + payout
+   inputs) and recomputes the estimated RTP live as the admin types,
+   using the exact same formula the backend uses in SlotsService.estimate_rtp,
+   so what's shown here always matches what saving will actually produce.
+   --------------------------------------------------------------------- */
+const SLOTS_SYMBOLS = ["seven", "star", "bell", "watermelon", "orange", "lemon", "cherry"];
+const SLOTS_SYMBOL_EMOJI = { cherry: "🍒", lemon: "🍋", orange: "🍊", watermelon: "🍉", bell: "🔔", star: "⭐", seven: "7️⃣" };
+const SLOTS_SYMBOL_LABEL = { cherry: "Cherry", lemon: "Lemon", orange: "Orange", watermelon: "Watermelon", bell: "Bell", star: "Star", seven: "Seven" };
+const SLOTS_PAYLINE_COUNT = 5;
+
+function renderSlotsPaytableEditor(weights, payouts) {
+  const container = document.getElementById("slots-paytable-editor-rows");
+  container.innerHTML = SLOTS_SYMBOLS.map((sym) => `
+    <div class="slots-paytable-editor-row" data-symbol="${sym}">
+      <div class="spe-symbol">${SLOTS_SYMBOL_EMOJI[sym]} ${SLOTS_SYMBOL_LABEL[sym]}</div>
+      <input type="number" min="0" class="spe-weight" value="${weights[sym] ?? 0}" />
+      <input type="number" min="0" class="spe-payout" value="${payouts[sym] ?? 0}" />
+    </div>
+  `).join("");
+  container.querySelectorAll("input").forEach((input) => {
+    input.addEventListener("input", updateEstimatedRtp);
+  });
+  updateEstimatedRtp();
+}
+
+function readSlotsPaytableEditor() {
+  const weights = {}, payouts = {};
+  document.querySelectorAll("#slots-paytable-editor-rows .slots-paytable-editor-row").forEach((row) => {
+    const sym = row.dataset.symbol;
+    weights[sym] = Math.max(0, Number(row.querySelector(".spe-weight").value) || 0);
+    payouts[sym] = Math.max(0, Number(row.querySelector(".spe-payout").value) || 0);
+  });
+  return { weights, payouts };
+}
+
+// Same math as SlotsService.estimate_rtp() server-side: for each symbol,
+// P(3-in-a-row) = (weight/total_weight)^3, expected return = that × payout,
+// summed across symbols and multiplied by the 5 paylines.
+function updateEstimatedRtp() {
+  const { weights, payouts } = readSlotsPaytableEditor();
+  const totalWeight = SLOTS_SYMBOLS.reduce((sum, s) => sum + weights[s], 0);
+  const rtpEl = document.getElementById("ss-estimated-rtp");
+  if (totalWeight <= 0) { rtpEl.textContent = "—"; return; }
+  const perLine = SLOTS_SYMBOLS.reduce((sum, s) => {
+    const p = weights[s] / totalWeight;
+    return sum + (p ** 3) * payouts[s];
+  }, 0);
+  const rtp = perLine * SLOTS_PAYLINE_COUNT * 100;
+  rtpEl.textContent = `${rtp.toFixed(1)}%`;
+  rtpEl.style.color = rtp > 100 ? "var(--neg)" : rtp < 75 ? "var(--warn)" : "var(--pos)";
+}
+
+async function loadSlotsSettings() {
+  const s = await api("/api/admin/slots/settings");
+  document.getElementById("ss-enabled").checked = s.enabled !== false;
+  document.getElementById("ss-admin-only").checked = s.admin_only_mode !== false;
+  document.getElementById("ss-min-bet").value = s.min_bet;
+  document.getElementById("ss-max-bet").value = s.max_bet;
+  document.getElementById("ss-bet-step").value = s.bet_step;
+  document.getElementById("ss-default-bet").value = s.default_bet;
+  document.getElementById("ss-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
+  document.getElementById("ss-deposit-bonus-percent").value = s.deposit_bonus_percent;
+  document.getElementById("slots-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+  renderSlotsPaytableEditor(s.symbol_weights, s.payouts);
+}
+
+document.getElementById("slots-settings-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const { weights, payouts } = readSlotsPaytableEditor();
+  try {
+    await api("/api/admin/slots/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: document.getElementById("ss-enabled").checked,
+        admin_only_mode: document.getElementById("ss-admin-only").checked,
+        min_bet: Number(document.getElementById("ss-min-bet").value),
+        max_bet: Number(document.getElementById("ss-max-bet").value),
+        bet_step: Number(document.getElementById("ss-bet-step").value),
+        default_bet: Number(document.getElementById("ss-default-bet").value),
+        deposit_bonus_enabled: document.getElementById("ss-deposit-bonus-enabled").checked,
+        deposit_bonus_percent: Number(document.getElementById("ss-deposit-bonus-percent").value),
+        symbol_weights: weights,
+        payouts: payouts,
+      }),
+    });
+    toast("Fruit Slots settings saved", "success");
+    document.getElementById("slots-settings-beta-tag").textContent =
+      document.getElementById("ss-admin-only").checked ? "ADMIN-ONLY" : "PUBLIC";
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
 document.getElementById("s-bot-system-enabled")?.addEventListener("change", async (e) => {
   const enabled = e.target.checked;
   try {
@@ -1196,8 +1372,39 @@ async function loadEconomy() {
     renderLeaderList("winners", data.top_winners);
     wireLeaderToggle();
     wireEconomySearch();
+
+    await loadSlotsEconomy();
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
+  }
+}
+
+async function loadSlotsEconomy() {
+  try {
+    const stats = await api("/api/admin/slots/stats");
+    const life = stats.lifetime, today = stats.today;
+    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
+    document.getElementById("economy-slots-stats").innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+      { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
+      { label: "Outstanding bonus liability", value: money(stats.total_bonus_liability), accent: "var(--accent)" },
+      { label: "Lifetime spins", value: `${life.spin_count}`, accent: "var(--text)" },
+      { label: "Win rate", value: life.spin_count ? `${((life.win_count / life.spin_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
+      { label: "Estimated RTP", value: `${stats.estimated_rtp}%`, accent: "var(--gold)" },
+      { label: "Spins today", value: `${today.spin_count}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
+      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+    ].map((k) => `
+      <div class="stat-card" style="border-left-color:${k.accent};">
+        <div class="stat-label">${k.label}</div>
+        <div class="stat-value" style="color:${k.accent};font-size:1rem;">${k.value}</div>
+      </div>
+    `).join("");
+  } catch (e) {
+    document.getElementById("economy-slots-stats").innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
   }
 }
 
