@@ -524,6 +524,23 @@ async function terminateGame(roomId, btn) {
   }
 }
 
+async function deleteGame(roomId, btn) {
+  if (!roomId) return;
+  if (!confirm("Are you sure you want to delete this waiting room? This will permanently remove the room and all associated reserved card selections.")) return;
+
+  btn.disabled = true;
+  btn.textContent = "Deleting…";
+  try {
+    await api(`/api/admin/games/${roomId}`, { method: "DELETE" });
+    toast("Waiting room deleted successfully.", "success");
+    await Promise.all([loadOverviewStats(), loadGames()]);
+  } catch (e) {
+    toast(e.message || "Failed to delete waiting room", "error");
+    btn.disabled = false;
+    btn.textContent = "🗑️ Delete waiting room";
+  }
+}
+
 /* ===========================================================================
    Games history
    =========================================================================== */
@@ -553,9 +570,12 @@ async function loadGames(filter = state.currentGameFilter) {
       const winners = (g.winners || []).map((w) =>
         `<div class="winner-line">🏆 <strong>${escapeHtml(w.player_name)}</strong> — Cartela #${w.cartela_number} — ${money(w.payout)}</div>`
       ).join("");
-      const actionsHtml = (g.state === "running" && !g.terminated && state.isSuperAdmin)
-        ? `<div class="rc-actions"><button class="btn-terminate" data-action="terminate-game" data-id="${g.id}">⛔ Terminate round</button></div>`
-        : "";
+      let actionsHtml = "";
+      if (g.state === "running" && !g.terminated && state.isSuperAdmin) {
+        actionsHtml = `<div class="rc-actions"><button class="btn-terminate" data-action="terminate-game" data-id="${g.id}">⛔ Terminate round</button></div>`;
+      } else if (g.state === "waiting" && state.isSuperAdmin) {
+        actionsHtml = `<div class="rc-actions"><button class="btn-delete" data-action="delete-game" data-id="${g.id}">🗑️ Delete waiting room</button></div>`;
+      }
       return recordCard({
         id: g.id,
         statusHtml: `<span class="pill ${stateCls}">${g.terminated ? "terminated" : g.state}</span>`,
@@ -1334,6 +1354,7 @@ document.addEventListener("click", async (e) => {
   if (action === "load-user-economy") { loadUserEconomy(id); return; }
   if (action === "manage-user") { const u = findUserById(id); if (u) openUserManageModal(u); return; }
   if (action === "terminate-game") { terminateGame(id, btn); return; }
+  if (action === "delete-game") { deleteGame(id, btn); return; }
   if (action === "edit-method") {
     const m = _paymentMethods.find((x) => x.id === id);
     if (m) {

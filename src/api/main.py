@@ -1678,6 +1678,31 @@ async def admin_terminate_game(
     }
 
 
+@app.delete("/api/admin/games/{room_id}")
+async def admin_delete_game(
+    room_id: str,
+    requester: str = Depends(require_super_admin_dep),
+):
+    """Super-admin-only: delete a waiting game room and associated card choices."""
+    try:
+        room = await get_room_service().get_room(room_id)
+    except RoomNotFoundError:
+        raise HTTPException(status_code=404, detail="Game not found")
+
+    if room.state != "waiting":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Only a waiting game room can be deleted (current state: {room.state})",
+        )
+
+    # Delete any associated cards and the room itself
+    await get_room_service().rooms._execute("DELETE FROM cards WHERE room_id = $1", room_id)
+    await get_room_service().rooms._execute("DELETE FROM game_rooms WHERE id = $1", room_id)
+
+    logger.warning("Admin %s deleted waiting room %s", requester, room_id)
+    return {"success": True, "message": "Waiting room deleted successfully."}
+
+
 @app.get("/api/admin/report")
 async def admin_report(admin_id: str = Depends(require_admin_dep)):
     room = await get_room_service().get_or_create_waiting_session()
