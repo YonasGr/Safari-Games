@@ -6,11 +6,11 @@ from src.models.schemas import GameRoom, utcnow
 from src.repositories.base import BaseRepository
 
 _COLUMNS = (
-    "id", "host_id", "variant", "number_range_min", "number_range_max",
+    "id", "track", "host_id", "variant", "number_range_min", "number_range_max",
     "cards_per_player", "pattern", "state", "called_numbers", "draw_pool",
     "winners", "end_reason", "pending_winner", "advanced", "draw_interval",
-    "auto_draw", "stake_amount", "prize_pool", "taken_cartelas",
-    "min_players_to_start", "countdown_seconds", "cartela_min", "cartela_max",
+    "auto_draw", "stake_amount", "prize_pool", "prize_pool_real", "prize_pool_bonus",
+    "taken_cartelas", "min_players_to_start", "countdown_seconds", "cartela_min", "cartela_max",
     "countdown_started_at", "created_at", "updated_at",
 )
 
@@ -33,7 +33,11 @@ class RoomRepository(BaseRepository):
         return room
 
     async def create_if_no_active(self, room: GameRoom) -> bool:
-        """Atomically create a waiting room only when no room is live.
+        """Atomically create a waiting room only when no room is live on
+        this track. Each track (real_10, real_50, bonus) gets its own
+        advisory lock key, so the 3 tracks can each have a live room at
+        the same time - the invariant is "one active room per track",
+        not "one active room total".
 
         PostgreSQL's advisory lock makes this invariant hold across API
         workers and deployments, not merely inside one Python process.
@@ -41,9 +45,10 @@ class RoomRepository(BaseRepository):
         pool = await self._pool()
         async with pool.acquire() as conn:
             async with conn.transaction():
-                await conn.execute("SELECT pg_advisory_xact_lock(784201)")
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"room-create:{room.track}")
                 active = await conn.fetchval(
-                    "SELECT 1 FROM game_rooms WHERE state IN ('waiting', 'running') LIMIT 1"
+                    "SELECT 1 FROM game_rooms WHERE state IN ('waiting', 'running') AND track = $1 LIMIT 1",
+                    room.track,
                 )
                 if active:
                     return False
@@ -59,20 +64,22 @@ class RoomRepository(BaseRepository):
         fields = {**fields, "updated_at": utcnow()}
         await self._update_fields("game_rooms", "id", room_id, fields)
 
-    async def get_latest(self) -> Optional[GameRoom]:
-        """The most recently created global session, if any. Used to check
-        whether a live round is already in progress before starting a new
-        one - only one may be active (state waiting/running) at a time."""
+    async def get_latest(self, track: str) -> Optional[GameRoom]:
+        """The most recently created session for this track, if any. Used
+        to check whether a live round is already in progress on that
+        track before starting a new one, and to decide whether an
+        ended-but-not-yet-advanced round should still be shown."""
         row = await self._fetchrow(
-            "SELECT * FROM game_rooms ORDER BY created_at DESC LIMIT 1"
+            "SELECT * FROM game_rooms WHERE track = $1 ORDER BY created_at DESC LIMIT 1", track
         )
         return GameRoom(**row) if row else None
 
-    async def get_active(self) -> Optional[GameRoom]:
-        """Return the one live global room, preferring a running round."""
+    async def get_active(self, track: str) -> Optional[GameRoom]:
+        """Return the one live room for this track, preferring a running round."""
         row = await self._fetchrow(
-            "SELECT * FROM game_rooms WHERE state IN ('waiting', 'running') "
-            "ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, created_at DESC LIMIT 1"
+            "SELECT * FROM game_rooms WHERE state IN ('waiting', 'running') AND track = $1 "
+            "ORDER BY CASE state WHEN 'running' THEN 0 ELSE 1 END, created_at DESC LIMIT 1",
+            track,
         )
         return GameRoom(**row) if row else None
 

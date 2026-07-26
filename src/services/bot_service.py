@@ -2,6 +2,7 @@
 Bot service - manages 50 automated Ethiopian bot players, joining active rounds with random cartelas,
 initiating rounds when enabled, and auto-claiming bingo wins.
 """
+import asyncio
 import random
 import logging
 from typing import List, Optional
@@ -22,17 +23,24 @@ class BotService:
         return await self.bot_repo.ensure_bots_seeded(50)
 
     async def fill_room_with_bots(self, room_service, room_id: str) -> None:
-        """Fill the specified waiting room with 50 bots, picking random available cartelas."""
-        s = await self.settings_repo.get_or_create()
-        if not s.bot_system_enabled:
-            return
-
+        """Fill the specified waiting room with bots, one at a time, at
+        random intervals, each picking a random available cartela - and
+        rotate through the full 50-bot pool so a different slice of bots
+        tends to join each round instead of the same ones every time.
+        Which track's bot toggle/count applies is read from the room's
+        own track (real_10, real_50, or bonus) - each is independently
+        configured in the admin panel."""
         room = await room_service.get_room(room_id)
         if room.state != "waiting":
             return
 
-        bots = await self.ensure_bots_initialized()
-        target_max_bots = getattr(s, "max_bots_to_join", 10)
+        s = await self.settings_repo.get_or_create()
+        track_cfg = room_service._track_settings(s, room.track)
+        if not track_cfg["bot_enabled"]:
+            return
+
+        await self.ensure_bots_initialized()
+        target_max_bots = track_cfg["max_bots"]
         cards_in_room = await room_service.cards.list_by_room(room_id)
         existing_owner_ids = {c.owner_id for c in cards_in_room}
         existing_bot_count = len([c for c in cards_in_room if c.owner_id.startswith("bot_player_")])
@@ -41,14 +49,23 @@ class BotService:
         if needed_bots <= 0:
             return
 
+        # Rotation: bots that haven't played in the longest time (or ever)
+        # come first, so a fresh set of ~`needed_bots` bots from the pool
+        # of 50 gets picked this round, and a different fresh set next
+        # round, cycling through everyone before anyone repeats.
+        rotation = await self.bot_repo.list_bots_for_rotation()
+        bot_queue = [b for b in rotation if b.player_id not in existing_owner_ids][:needed_bots]
+        random.shuffle(bot_queue)  # don't always offer them cartelas in the same rotation order either
+
         all_possible_cartelas = set(range(room.cartela_min, room.cartela_max + 1))
+        joined_player_ids: List[str] = []
 
-        import asyncio
-        batch_sizes = [1, 2, 3, 4, 5]
-        bot_queue = [b for b in bots if b.player_id not in existing_owner_ids][:needed_bots]
-        random.shuffle(bot_queue)
+        for bot in bot_queue:
+            # Random pause before THIS bot decides to join - independent
+            # per bot, not a shared batch delay, so joins land scattered
+            # across time instead of clumping together.
+            await asyncio.sleep(random.uniform(1.5, 6.0))
 
-        while bot_queue:
             fresh_room = await room_service.get_room(room_id)
             if fresh_room.state != "waiting":
                 break
@@ -58,25 +75,15 @@ class BotService:
             if not available:
                 break
 
-            batch_count = min(random.choice(batch_sizes), len(bot_queue))
-            current_batch = [bot_queue.pop(0) for _ in range(batch_count)]
+            cartela = random.choice(available)
+            try:
+                await room_service.select_cartela(room_id, bot.player_id, cartela)
+                joined_player_ids.append(bot.player_id)
+            except Exception as e:
+                logger.warning(f"Bot {bot.player_id} failed to select cartela {cartela}: {e}")
 
-            for bot in current_batch:
-                if bot.player_id in existing_owner_ids:
-                    continue
-                if not available:
-                    break
-
-                cartela = random.choice(available)
-                available.remove(cartela)
-                try:
-                    await room_service.select_cartela(room_id, bot.player_id, cartela)
-                    existing_owner_ids.add(bot.player_id)
-                except Exception as e:
-                    logger.warning(f"Bot {bot.player_id} failed to select cartela {cartela}: {e}")
-
-            # Small delay between batches to feel organic and realistic
-            await asyncio.sleep(random.uniform(0.3, 0.8))
+        if joined_player_ids:
+            await self.bot_repo.mark_played(joined_player_ids)
 
     async def check_and_claim_bot_wins(self, room_service, room_id: str) -> Optional[dict]:
         """Check if any bot in the running room has completed a winning pattern, and submit claim_win."""

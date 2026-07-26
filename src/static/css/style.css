@@ -1680,3 +1680,57 @@ input:checked + .slider:before {
 }
 .referral-share-btn:hover  { filter: brightness(1.1); }
 .referral-share-btn:active { transform: scale(0.97); }
+
+/* =========================================================================
+   Room select screen - the 3 lobby tracks (real_10, real_50, bonus)
+   ========================================================================= */
+.track-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.track-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.1rem;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out-expo), border-color 0.15s, background 0.15s;
+}
+.track-card:hover  { border-color: var(--trust-blue); }
+.track-card:active { transform: scale(0.98); }
+
+.track-card-real   { border-left: 4px solid var(--success-green); }
+.track-card-bonus  { border-left: 4px solid var(--festival-gold); }
+
+.track-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-bottom: 0.5rem;
+}
+.track-card-icon { font-size: 1.8rem; line-height: 1; }
+.track-card-titles h3 { font-size: 1.05rem; margin: 0; }
+.track-card-subtitle { font-size: 0.85rem; color: var(--ink-muted); }
+
+.track-card-desc {
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  margin-bottom: 0.7rem;
+  line-height: 1.4;
+}
+
+.track-card-stats {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.track-card-stat { color: var(--ink); }

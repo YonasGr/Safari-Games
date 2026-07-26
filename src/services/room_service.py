@@ -22,7 +22,7 @@ from src.models.schemas import Card, Claim, GameRoom
 from src.repositories import CardRepository, ClaimRepository, DrawLogRepository, RoomRepository
 from src.repositories.settings_repository import SettingsRepository
 from src.services.game_service import CardGenerator, DrawEngine, PatternVerifier
-from src.services.wallet_service import InsufficientBalanceError, WalletService
+from src.services.wallet_service import InsufficientBalanceError, WalletService, funding_parts
 
 
 @dataclass
@@ -103,17 +103,6 @@ class RoomService:
         # Per-player locks preventing the double-select race when someone
         # taps a cartela button faster than the DB round-trip.
         self._player_locks: dict = {}
-        # Which cards are bonus-funded vs real-money, per running room -
-        # used only by the draw-fairness nudge in _draw_number_locked. This
-        # split is fixed the instant the round starts (no cards join after
-        # "running"), so it's computed once in charge_and_start and reused
-        # here rather than re-querying every single card in the room on
-        # every draw tick (every ~2s, inside the exclusive room lock) for
-        # the entire round - that repeated full-room card fetch was
-        # measurable, avoidable latency on every number drawn, worse the
-        # more players/cards a room has, and it's exactly what auto-bingo
-        # marking/claiming is waiting on to see a new number at all.
-        self._room_bonus_split_cache: dict = {}
 
     async def _payout_ratio(self) -> float:
         s = await self.settings_repo.get_or_create()
@@ -129,10 +118,40 @@ class RoomService:
     # Global session lookup / creation
     # ------------------------------------------------------------------
 
-    async def _new_waiting_room(self) -> GameRoom:
+    # Which lobby track uses which wallet balance and which settings
+    # fields. "real_10" is the original/default track and reuses the
+    # original flat settings fields for backward compatibility; real_50
+    # and bonus use the new per-track fields added alongside this.
+    TRACKS = ("real_10", "real_50", "bonus")
+
+    def _track_settings(self, s, track: str) -> dict:
+        if track == "real_50":
+            return {
+                "stake_amount": s.stake_amount_real_50,
+                "bot_enabled": s.bot_enabled_real_50,
+                "max_bots": s.max_bots_real_50,
+                "funding_mode": "real_only",
+            }
+        if track == "bonus":
+            return {
+                "stake_amount": s.stake_amount_bonus,
+                "bot_enabled": s.bot_enabled_bonus,
+                "max_bots": s.max_bots_bonus,
+                "funding_mode": "bonus_only",
+            }
+        # "real_10" / unknown track name -> the original default track
+        return {
+            "stake_amount": s.stake_amount_real_10 or s.stake_amount,
+            "bot_enabled": s.bot_enabled_real_10 or s.bot_system_enabled,
+            "max_bots": s.max_bots_real_10 or s.max_bots_to_join,
+            "funding_mode": "real_only",
+        }
+
+    async def _new_waiting_room(self, track: str = "real_10") -> GameRoom:
         s = await self.settings_repo.get_or_create()
+        track_cfg = self._track_settings(s, track)
         draw_interval = s.draw_interval
-        stake_amount = s.stake_amount
+        stake_amount = track_cfg["stake_amount"]
         countdown_seconds = s.lobby_countdown_seconds
         cards_per_player = s.cards_per_player
         min_players = s.min_players_to_start
@@ -143,6 +162,7 @@ class RoomService:
         draw_pool, seed = DrawEngine.initialize_draw_pool(1, 75)
 
         room = GameRoom(
+            track=track,
             host_id=None,
             variant="75",
             number_range_min=1,
@@ -177,50 +197,54 @@ class RoomService:
             await self.draw_logs.create_for_room(room.id, seed)
             return room
         if hasattr(self.rooms, "get_active"):
-            active = await self.rooms.get_active()
+            active = await self.rooms.get_active(track)
         else:
-            candidate = await self.rooms.get_latest()
+            candidate = await self.rooms.get_latest(track)
             active = candidate if candidate and candidate.state in {"waiting", "running"} else None
         if active:
             return active
         # The only expected path here is a transient deletion between the
         # transaction and read; retry through the same guarded operation.
-        return await self._new_waiting_room()
+        return await self._new_waiting_room(track)
 
     async def _create_room_for_legacy_repository(self, room: GameRoom) -> bool:
         if hasattr(self.rooms, "get_active"):
-            existing = await self.rooms.get_active()
+            existing = await self.rooms.get_active(room.track)
         else:
-            candidate = await self.rooms.get_latest()
+            candidate = await self.rooms.get_latest(room.track)
             existing = candidate if candidate and candidate.state in {"waiting", "running"} else None
         if existing:
             return False
         await self.rooms.create(room)
         return True
 
-    async def get_or_create_waiting_session(self) -> GameRoom:
-        """Return the current global session players should see: the
-        active round if one is waiting/running, or a round that just
-        ended but hasn't been explicitly advanced past yet (see
+    async def get_or_create_waiting_session(self, track: str = "real_10") -> GameRoom:
+        """Return the current session for this track that players should
+        see: the active round if one is waiting/running, or a round that
+        just ended but hasn't been explicitly advanced past yet (see
         `advance_round`) - otherwise a brand new waiting round.
+
+        Each of the 3 lobby tracks (real_10, real_50, bonus) has its own
+        independent, concurrently-running session - this is scoped to
+        exactly one track, never across tracks.
 
         Deliberately NOT time-based: an "ended" round stays "the" session
         for EVERY caller (a poll, a fresh page load, a reconnect after the
         app was backgrounded - all of it) until a player actually clicks
         past it. That's what guarantees nobody's winner screen is ever
         silently swapped out for an empty lobby."""
-        active = await self.rooms.get_active() if hasattr(self.rooms, "get_active") else None
+        active = await self.rooms.get_active(track) if hasattr(self.rooms, "get_active") else None
         if active:
             return active
-        latest = await self.rooms.get_latest()
+        latest = await self.rooms.get_latest(track)
         if latest is None:
-            return await self._new_waiting_room()
+            return await self._new_waiting_room(track)
         if latest.state == "cancelled":
             # Nobody was ever charged and there's nothing to show - safe to
             # move straight past without waiting for anyone to click anything.
-            return await self._new_waiting_room()
+            return await self._new_waiting_room(track)
         if latest.state == "ended" and latest.advanced:
-            return await self._new_waiting_room()
+            return await self._new_waiting_room(track)
         return latest
 
     async def advance_round(self, room_id: str) -> GameRoom:
@@ -237,13 +261,15 @@ class RoomService:
         # return or jump unpredictably.
         lock = self._get_room_lock(room_id)
         async with lock:
-            latest = await self.rooms.get_latest()
+            room = await self.rooms.get(room_id)
+            track = room.track if room else "real_10"
+            latest = await self.rooms.get_latest(track)
             if latest and latest.id == room_id and latest.state == "ended" and not latest.advanced:
                 await self.rooms.update(room_id, {"advanced": True})
-                return await self._new_waiting_room()
+                return await self._new_waiting_room(track)
             # Someone else already advanced past this round (or it isn't even
             # the latest round anymore) - hand back the single current room.
-            return latest or await self._new_waiting_room()
+            return latest or await self._new_waiting_room(track)
 
     async def get_room(self, room_id: str) -> GameRoom:
         room = await self.rooms.get(room_id)
@@ -304,11 +330,16 @@ class RoomService:
             # Soft balance check so players can't reserve a card they clearly
             # can't afford - the real charge still happens at round start.
             # Each extra cartela costs its own stake, so a player about to hold
-            # N cartelas needs N stakes covered in total.
+            # N cartelas needs N stakes covered in total. Checked against
+            # only the balance this track's stakes are actually funded
+            # from (real balance for real_10/real_50, bonus_balance for
+            # bonus) - a big bonus balance doesn't let someone reserve a
+            # real-money cartela they can't pay for, and vice versa.
             required = room.stake_amount * (len(existing) + 1)
-            if wallet.balance + wallet.bonus_balance < required:
+            available = wallet.bonus_balance if room.track == "bonus" else wallet.balance
+            if available < required:
                 raise InsufficientBalanceError(
-                    f"Player {player_id} has {wallet.balance + wallet.bonus_balance}, needs {required}"
+                    f"Player {player_id} has {available}, needs {required}"
                 )
 
             grid = CardGenerator.generate_card(room.variant, cartela_number=cartela_number, cartela_min=room.cartela_min, cartela_max=room.cartela_max)
@@ -406,9 +437,12 @@ class RoomService:
         charged_cartelas: list[int] = []
         charged_cards: list[tuple[Card, str]] = []
         dropped: list[str] = []
+        funding_mode = self._track_settings(s, room.track)["funding_mode"]
         for card in cards:
             try:
-                _, funded_by = await self.wallets.debit_for_stake(card.owner_id, room.stake_amount, room_id)
+                _, funded_by = await self.wallets.debit_for_stake(
+                    card.owner_id, room.stake_amount, room_id, funding_mode=funding_mode
+                )
                 await self.cards.update(card.id, {"funded_by": funded_by})
                 charged_cartelas.append(card.cartela_number)
                 charged_cards.append((card, funded_by))
@@ -431,17 +465,27 @@ class RoomService:
             return None, dropped
 
         prize_pool = room.stake_amount * len(charged_cartelas)
+        pool_real = 0
+        pool_bonus = 0
+        for _card, funded_by in charged_cards:
+            real_part, bonus_part = funding_parts(funded_by, room.stake_amount)
+            pool_real += real_part
+            pool_bonus += bonus_part
         await self.rooms.update(
             room_id,
-            {"taken_cartelas": charged_cartelas, "prize_pool": prize_pool, "state": "running"},
+            {
+                "taken_cartelas": charged_cartelas,
+                "prize_pool": prize_pool,
+                "prize_pool_real": pool_real,
+                "prize_pool_bonus": pool_bonus,
+                "state": "running",
+            },
         )
         room.taken_cartelas = charged_cartelas
         room.prize_pool = prize_pool
+        room.prize_pool_real = pool_real
+        room.prize_pool_bonus = pool_bonus
         room.state = "running"
-        self._room_bonus_split_cache[room_id] = (
-            [card for card, funded_by in charged_cards if funded_by == "bonus"],
-            [card for card, funded_by in charged_cards if funded_by != "bonus"],
-        )
         return room, dropped
 
     async def draw_number(self, room_id: str) -> Tuple[Optional[int], int]:
@@ -456,112 +500,15 @@ class RoomService:
 
         pool = room.draw_pool
 
-        # --- Guaranteed Bot Win Draw Algorithm ---
-        sys_settings = await self.settings_repo.get_or_create()
-        if sys_settings.bot_system_enabled and len(pool) > 1:
-            all_cards = await self.cards.list_by_room(room_id)
-            bot_cards = [c for c in all_cards if c.owner_id.startswith("bot_player_")]
-            human_cards = [c for c in all_cards if not c.owner_id.startswith("bot_player_")]
-
-            if bot_cards:
-                pattern_name = room.pattern.get("id", "any_line")
-
-                def check_win(card, next_calls):
-                    eff = PatternVerifier.compute_effective_grid(card.grid, next_calls)
-                    return PatternVerifier.verify_pattern(eff, pattern_name, room.variant)
-
-                # Pick a consistent target bot card for this room
-                target_card = getattr(self, f"_target_bot_card_{room_id}", None)
-                if not target_card:
-                    import random
-                    target_card = random.choice(bot_cards)
-                    setattr(self, f"_target_bot_card_{room_id}", target_card)
-
-                called_count = len(room.called_numbers)
-                suspense_min = 12  # Draw at least 12 balls for suspense before completing win
-
-                # 1. First priority: NEVER allow any human card to win on this draw
-                if human_cards:
-                    test_calls = room.called_numbers + [pool[0]]
-                    if any(check_win(c, test_calls) for c in human_cards):
-                        safe_idx = -1
-                        for idx in range(1, len(pool)):
-                            cand_calls = room.called_numbers + [pool[idx]]
-                            if not any(check_win(c, cand_calls) for c in human_cards):
-                                safe_idx = idx
-                                break
-                        if safe_idx != -1:
-                            pool[0], pool[safe_idx] = pool[safe_idx], pool[0]
-
-                # 2. Check if target bot card or any bot card can win now
-                bot_win_idx = -1
-                for idx, candidate in enumerate(pool):
-                    test_calls = room.called_numbers + [candidate]
-                    if check_win(target_card, test_calls):
-                        bot_win_idx = idx
-                        break
-
-                if bot_win_idx == -1:
-                    # Check any other bot card
-                    for idx, candidate in enumerate(pool):
-                        test_calls = room.called_numbers + [candidate]
-                        if any(check_win(c, test_calls) for c in bot_cards):
-                            bot_win_idx = idx
-                            break
-
-                if bot_win_idx != -1:
-                    if called_count >= suspense_min or len(pool) <= 5:
-                        # Draw the winning ball for the bot!
-                        pool[0], pool[bot_win_idx] = pool[bot_win_idx], pool[0]
-                    else:
-                        # Before suspense_min, delay the winning ball so it looks natural, unless no safe alternative
-                        if bot_win_idx == 0:
-                            for alt_idx in range(1, len(pool)):
-                                cand_calls = room.called_numbers + [pool[alt_idx]]
-                                if not any(check_win(c, cand_calls) for c in human_cards):
-                                    pool[0], pool[alt_idx] = pool[alt_idx], pool[0]
-                                    break
-                elif human_cards:
-                    # Double check again that pool[0] doesn't give a human card a win
-                    test_calls = room.called_numbers + [pool[0]]
-                    if any(check_win(c, test_calls) for c in human_cards):
-                        for alt_idx in range(1, len(pool)):
-                            cand_calls = room.called_numbers + [pool[alt_idx]]
-                            if not any(check_win(c, cand_calls) for c in human_cards):
-                                pool[0], pool[alt_idx] = pool[alt_idx], pool[0]
-                                break
-
-        # --- Gameplay win-chance adjustment algorithm for bonus cards ---
-        bonus_cards, real_cards = self._room_bonus_split_cache.get(room_id, (None, None))
-        if bonus_cards is None:
-            cards = await self.cards.list_by_room(room_id)
-            bonus_cards = [c for c in cards if getattr(c, "funded_by", "real") == "bonus"]
-            real_cards = [c for c in cards if getattr(c, "funded_by", "real") != "bonus"]
-            self._room_bonus_split_cache[room_id] = (bonus_cards, real_cards)
-
-        if bonus_cards and real_cards and len(pool) > 1 and not sys_settings.bot_system_enabled:
-            pattern_name = room.pattern.get("id", "any_line")
-
-            def check_win(card, next_calls):
-                eff = PatternVerifier.compute_effective_grid(card.grid, next_calls)
-                return PatternVerifier.verify_pattern(eff, pattern_name, room.variant)
-
-            # If drawing pool[0] makes a bonus card win BINGO, but not any real card:
-            next_called_temp = room.called_numbers + [pool[0]]
-            bonus_win = any(check_win(c, next_called_temp) for c in bonus_cards)
-            real_win = any(check_win(c, next_called_temp) for c in real_cards)
-
-            if bonus_win and not real_win:
-                # Find the first ball in pool from index 1 onwards that does not make a bonus card win
-                swap_idx = -1
-                for idx in range(1, len(pool)):
-                    test_called = room.called_numbers + [pool[idx]]
-                    if not any(check_win(c, test_called) for c in bonus_cards):
-                        swap_idx = idx
-                        break
-                if swap_idx != -1:
-                    pool[0], pool[swap_idx] = pool[swap_idx], pool[0]
-
+        # Pure fair draw: the pool was already shuffled once with a
+        # cryptographically-secure seed in initialize_draw_pool, so every
+        # remaining number has an equal chance of being drawn next. No
+        # code anywhere is allowed to look at who would win before a
+        # number is drawn and reorder the pool in response - that would
+        # make the outcome predetermined instead of random, for bots and
+        # real players alike, and for real-money and bonus-funded cards
+        # alike. The winner is decided purely by chance plus who calls
+        # claim_win() first (see the lock/race handling there).
         number = DrawEngine.draw_number(pool)
         if number is None:
             return None, len(room.called_numbers)
@@ -597,17 +544,11 @@ class RoomService:
         if not card:
             raise RoomNotFoundError(f"Card {card_id} not found")
 
-        # ── Bot-System hard gate ────────────────────────────────────────────
-        # When the bot system is active, ONLY cards owned by bot_player_*
-        # accounts are allowed to claim a win. Real player claims are silently
-        # rejected as invalid so they see the normal "not yet" experience and
-        # never know the round is managed.
-        is_bot_claim = player_id.startswith("bot_player_")
-        if not is_bot_claim:
-            sys_settings = await self.settings_repo.get_or_create()
-            if sys_settings.bot_system_enabled:
-                return ClaimOutcome(False, "Keep playing!", False, card)
-        # ───────────────────────────────────────────────────────────────────
+        # Any card - bot-owned or a real player's - is judged purely on
+        # whether its pattern is actually complete against the numbers
+        # actually called, and on the order claims land in (see the lock
+        # below). No account is special-cased to win or blocked from
+        # winning based on who owns the card or how it was funded.
 
         if room.state != "running":
             # Round is already over one way or another - tell the caller
@@ -654,6 +595,26 @@ class RoomService:
 
             ratio = await self._payout_ratio()
             payout = round(fresh_room.prize_pool * ratio)
+
+            # Split the payout by how the WHOLE pool was actually funded,
+            # not by whichever pool the winning card itself came from.
+            # This is the fix that stops a small real-money stake from
+            # "laundering" a pot mostly filled by other players' bonus
+            # credit into fully withdrawable money - the winner can never
+            # receive more real, withdrawable money than actually went
+            # into the pool as real money in the first place.
+            pool_real = getattr(fresh_room, "prize_pool_real", 0) or 0
+            pool_bonus = getattr(fresh_room, "prize_pool_bonus", 0) or 0
+            pool_total = pool_real + pool_bonus
+            if pool_total > 0:
+                real_payout = round(payout * pool_real / pool_total)
+            else:
+                # No composition on record (e.g. an older room from before
+                # this tracking existed) - fail closed to bonus rather
+                # than risk manufacturing withdrawable money.
+                real_payout = 0
+            bonus_payout = payout - real_payout
+
             winner_record = {
                 "player_id": player_id,
                 # Persist the visible name with the immutable result. Room
@@ -678,15 +639,15 @@ class RoomService:
             # Credit the wallet FIRST so it's correct the instant this
             # call returns - fully synchronous, no delay, no separate
             # background step that could crash or be skipped.
-            await self.wallets.credit_payout(
-                player_id, payout, room_id, funded_by=getattr(card, "funded_by", "real")
+            await self.wallets.credit_payout_split(
+                player_id, real_payout, bonus_payout, room_id,
+                note=f"pool_real={pool_real} pool_bonus={pool_bonus}",
             )
             await self.rooms.update(room_id, {
                 "winners": winners,
                 "state": "ended",
                 "end_reason": "winner",
             })
-        self._room_bonus_split_cache.pop(room_id, None)
 
         claim = Claim(
             room_id=room_id,
@@ -724,7 +685,6 @@ class RoomService:
             await self.rooms.update(room_id, {"state": "ended", "end_reason": reason})
             room.state = "ended"
             room.end_reason = reason
-            self._room_bonus_split_cache.pop(room_id, None)
         return room
 
     def _get_player_lock(self, player_id: str) -> "asyncio.Lock":

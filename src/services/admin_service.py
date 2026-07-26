@@ -178,14 +178,34 @@ class AdminService:
             "bot_system_enabled",
             "deposits_enabled",
             "max_bots_to_join",
+            "stake_amount_real_10",
+            "stake_amount_real_50",
+            "stake_amount_bonus",
+            "bot_enabled_real_10",
+            "bot_enabled_real_50",
+            "bot_enabled_bonus",
+            "max_bots_real_10",
+            "max_bots_real_50",
+            "max_bots_bonus",
         }
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if "min_players_to_start" in clean and int(clean["min_players_to_start"]) < 2:
             raise ValueError("At least 2 players are required to start a game")
         return await self.settings_repo.update(clean)
 
-    async def toggle_bot_system(self, requester_telegram_id: str, enabled: bool) -> SystemSettings:
-        return await self.update_settings(requester_telegram_id, {"bot_system_enabled": enabled})
+    _TRACK_BOT_FIELD = {
+        "real_10": "bot_enabled_real_10",
+        "real_50": "bot_enabled_real_50",
+        "bonus": "bot_enabled_bonus",
+    }
+
+    async def toggle_bot_system(self, requester_telegram_id: str, enabled: bool, track: str = "real_10") -> SystemSettings:
+        field = self._TRACK_BOT_FIELD.get(track, "bot_enabled_real_10")
+        # Keep the legacy global flag in sync with the real_10 track only,
+        # so any old code/UI still reading `bot_system_enabled` sees a
+        # sensible value rather than a stale one.
+        extra = {"bot_system_enabled": enabled} if track == "real_10" else {}
+        return await self.update_settings(requester_telegram_id, {field: enabled, **extra})
 
     async def toggle_deposits(self, requester_telegram_id: str, enabled: bool) -> SystemSettings:
         return await self.update_settings(requester_telegram_id, {"deposits_enabled": enabled})

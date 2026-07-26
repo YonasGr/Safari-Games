@@ -52,6 +52,12 @@ def _funding_parts(funded_by: str, amount: int) -> tuple[int, int]:
     return (amount, 0) if funded_by == "real" else (0, amount)
 
 
+def funding_parts(funded_by: str, amount: int) -> tuple[int, int]:
+    """Public wrapper around `_funding_parts` for other modules (e.g.
+    RoomService, to total up a room's real vs bonus prize pool)."""
+    return _funding_parts(funded_by, amount)
+
+
 class TransactionNotFoundError(Exception):
     pass
 
@@ -481,31 +487,60 @@ class WalletService:
     # Game stakes / payouts
     # ------------------------------------------------------------------
 
-    async def debit_for_stake(self, player_id: str, amount: int, room_id: str) -> Tuple[Wallet, str]:
-        """Charge the entry stake when a round starts. Spends real balance
-        first, then bonus balance - and within real balance, spends the
-        deposited portion before touching won_balance, so a player's
-        withdrawable winnings are preserved as long as possible. Returns
-        (wallet, funded_by) where funded_by is "bonus", "real", or a
-        recorded mixed split - the caller must remember this per card so a
-        win/refund is returned to the correct pools."""
+    async def debit_for_stake(
+        self, player_id: str, amount: int, room_id: str, funding_mode: str = "any"
+    ) -> Tuple[Wallet, str]:
+        """Charge the entry stake when a round starts.
+
+        `funding_mode` enforces which lobby track this stake belongs to,
+        so real money and bonus credit can never mix in the same prize
+        pool:
+          - "real_only": must come entirely from real `balance` (the
+            real-money rooms). Raises InsufficientBalanceError if the
+            player doesn't have enough real balance, even if they have
+            plenty of bonus balance sitting unused.
+          - "bonus_only": must come entirely from `bonus_balance` (the
+            bonus room). Same fail-closed behavior in reverse.
+          - "any" (default, legacy behavior): spends real balance first,
+            then bonus balance, and can produce a mixed split. Only used
+            where no track segregation applies.
+
+        Within real balance, spends the deposited portion before touching
+        won_balance, so a player's withdrawable winnings are preserved as
+        long as possible. Returns (wallet, funded_by) where funded_by is
+        "bonus", "real", or a recorded mixed split - the caller must
+        remember this per card so a win/refund is returned to the correct
+        pools."""
         wallet = await self.get_or_create_wallet(player_id)
-        total = wallet.balance + wallet.bonus_balance
-        if total < amount:
-            raise InsufficientBalanceError(
-                f"Player {player_id} has {total} ETB total, needs {amount}"
-            )
 
-        remaining = min(wallet.balance, amount)
-        spend_from_bonus = amount - remaining
-        new_bonus = wallet.bonus_balance - spend_from_bonus
-        if spend_from_bonus == 0:
-            funded_by = "real"
-        elif remaining == 0:
-            funded_by = "bonus"
+        if funding_mode == "real_only":
+            if wallet.balance < amount:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {wallet.balance} ETB real balance, needs {amount}"
+                )
+            remaining, spend_from_bonus, funded_by = amount, 0, "real"
+        elif funding_mode == "bonus_only":
+            if wallet.bonus_balance < amount:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {wallet.bonus_balance} ETB bonus balance, needs {amount}"
+                )
+            remaining, spend_from_bonus, funded_by = 0, amount, "bonus"
         else:
-            funded_by = f"mixed:{remaining}:{spend_from_bonus}"
+            total = wallet.balance + wallet.bonus_balance
+            if total < amount:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {total} ETB total, needs {amount}"
+                )
+            remaining = min(wallet.balance, amount)
+            spend_from_bonus = amount - remaining
+            if spend_from_bonus == 0:
+                funded_by = "real"
+            elif remaining == 0:
+                funded_by = "bonus"
+            else:
+                funded_by = f"mixed:{remaining}:{spend_from_bonus}"
 
+        new_bonus = wallet.bonus_balance - spend_from_bonus
         new_balance = wallet.balance - remaining
         deposited_portion = wallet.balance - wallet.won_balance
         spend_from_deposited = min(deposited_portion, remaining)
@@ -598,15 +633,38 @@ class WalletService:
         stakes win real, WITHDRAWABLE money (credited to both `balance`
         and `won_balance`); bonus-funded stakes win more bonus balance
         (playable, still not withdrawable). This is disclosed to players
-        in the UI rather than hidden."""
+        in the UI rather than hidden.
+
+        NOTE: for prize-pool payouts (RoomService.claim_win), prefer
+        `credit_payout_split` instead - a payout can legitimately contain
+        BOTH real and bonus money at once (the pool is everyone's stakes
+        mixed together, not just the winner's own), and splitting by the
+        winner's own funding alone lets a small real stake "launder" a
+        pot mostly filled by other players' bonus credit into fully
+        withdrawable money. This method is kept for other real/bonus
+        payouts that genuinely are single-sourced (e.g. referral bonus
+        credit, admin adjustments modeled as a payout).
+        """
         wallet = await self.get_or_create_wallet(player_id)
         stake_real, stake_bonus = _funding_parts(funded_by, amount)
         stake_total = stake_real + stake_bonus
         real_payout = round(amount * stake_real / stake_total) if stake_total else amount
         bonus_payout = amount - real_payout
-        new_bonus = wallet.bonus_balance + bonus_payout
-        new_balance = wallet.balance + real_payout
-        new_won = wallet.won_balance + real_payout
+        return await self.credit_payout_split(player_id, real_payout, bonus_payout, room_id, note=f"funded_by={funded_by}")
+
+    async def credit_payout_split(
+        self, player_id: str, real_amount: int, bonus_amount: int, room_id: str, note: str = ""
+    ) -> Wallet:
+        """Credit a payout using an EXPLICIT real/bonus split, computed by
+        the caller from the actual composition of the money being paid
+        out (e.g. a room's prize_pool_real / prize_pool_bonus), not from
+        any one player's own stake. Only `real_amount` is ever
+        withdrawable; `bonus_amount` always lands in bonus_balance no
+        matter who wins."""
+        wallet = await self.get_or_create_wallet(player_id)
+        new_bonus = wallet.bonus_balance + bonus_amount
+        new_balance = wallet.balance + real_amount
+        new_won = wallet.won_balance + real_amount
         await self.wallet_repo.update(
             player_id, {"balance": new_balance, "bonus_balance": new_bonus, "won_balance": new_won}
         )
@@ -614,11 +672,11 @@ class WalletService:
             Transaction(
                 player_id=player_id,
                 type="win_payout",
-                amount=amount,
+                amount=real_amount + bonus_amount,
                 balance_after=new_balance,
                 status="completed",
                 room_id=room_id,
-                note=f"funded_by={funded_by}",
+                note=note or f"real={real_amount} bonus={bonus_amount}",
             )
         )
         wallet.balance = new_balance

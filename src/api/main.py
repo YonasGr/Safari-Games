@@ -109,6 +109,10 @@ _link_codes: LinkCodeRepository | None = None
 # running for it, so we never double-schedule background tasks.
 _active_lobby_timers: Set[str] = set()
 _active_draw_loops: Set[str] = set()
+# room_id -> True while a background bot-fill task is already trickling
+# bots into that room, so a burst of /api/session polls doesn't launch
+# several overlapping fill tasks for the same room.
+_active_bot_fills: Set[str] = set()
 
 def get_room_service() -> RoomService:
     global _room_service
@@ -240,27 +244,32 @@ async def resume_active_room_if_needed():
     task is gone - but the database still says the round is "waiting" or
     "running", so it would otherwise sit there forever with no numbers
     being drawn until the process happens to restart again. This resumes
-    it immediately on startup instead."""
+    it immediately on startup instead - for each of the 3 independent
+    lobby tracks, since each can have its own in-flight round."""
     room_service = get_room_service()
-    room = await room_service.rooms.get_latest()
-    if not room:
-        return
+    for track in RoomService.TRACKS:
+        room = await room_service.rooms.get_latest(track)
+        if not room:
+            continue
 
-    if room.state == "running":
-        logger.info("Resuming auto-draw loop for room %s after restart", room.id)
-        if room.id not in _active_draw_loops:
-            _active_draw_loops.add(room.id)
-            asyncio.create_task(auto_draw_task(room.id))
-    elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
-        started_at = room.countdown_started_at
-        if started_at.tzinfo is None:
-            started_at = started_at.replace(tzinfo=timezone.utc)
-        elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
-        remaining = max(room.countdown_seconds - elapsed, 0)
-        logger.info("Resuming lobby countdown for room %s (%.0fs remaining) after restart", room.id, remaining)
-        if room.id not in _active_lobby_timers:
-            _active_lobby_timers.add(room.id)
-            asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
+        if room.state == "running":
+            logger.info("Resuming auto-draw loop for room %s (%s) after restart", room.id, track)
+            if room.id not in _active_draw_loops:
+                _active_draw_loops.add(room.id)
+                asyncio.create_task(auto_draw_task(room.id))
+        elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
+            started_at = room.countdown_started_at
+            if started_at.tzinfo is None:
+                started_at = started_at.replace(tzinfo=timezone.utc)
+            elapsed = (datetime.now(timezone.utc) - started_at).total_seconds()
+            remaining = max(room.countdown_seconds - elapsed, 0)
+            logger.info(
+                "Resuming lobby countdown for room %s (%s, %.0fs remaining) after restart",
+                room.id, track, remaining,
+            )
+            if room.id not in _active_lobby_timers:
+                _active_lobby_timers.add(room.id)
+                asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
 
 
 app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
@@ -478,20 +487,44 @@ async def _player_count_in_room(room_id: str) -> int:
 # ---------------------------------------------------------------------------
 
 @app.get("/api/session")
-async def get_session():
-    """Always returns *the* current global session - waiting, running, or
-    an ended round that hasn't been advanced past yet (see the
-    /advance endpoint). The mini app polls/loads this on open to decide
-    whether to show the cartela picker, the live game, or the results
-    screen for a round that just ended."""
-    room = await get_room_service().get_or_create_waiting_session()
-    if room.state == "waiting":
-        s = await get_admin_service().get_settings()
-        if s.bot_system_enabled:
-            await get_bot_service().fill_room_with_bots(get_room_service(), room.id)
-            room = await get_room_service().get_room(room.id)
+async def get_session(track: str = "real_10"):
+    """Always returns *the* current session for one lobby track - waiting,
+    running, or an ended round that hasn't been advanced past yet (see
+    the /advance endpoint). The mini app polls/loads this per-track to
+    decide whether to show the cartela picker, the live game, or the
+    results screen for a round that just ended on that track."""
+    if track not in RoomService.TRACKS:
+        raise HTTPException(status_code=400, detail=f"Unknown track '{track}'")
+    room = await get_room_service().get_or_create_waiting_session(track)
+    if room.state == "waiting" and room.id not in _active_bot_fills:
+        _active_bot_fills.add(room.id)
+
+        async def _run_bot_fill(room_id: str):
+            try:
+                await get_bot_service().fill_room_with_bots(get_room_service(), room_id)
+            finally:
+                _active_bot_fills.discard(room_id)
+
+        asyncio.create_task(_run_bot_fill(room.id))
     player_count = await _player_count_in_room(room.id)
     return await _room_summary(room, player_count)
+
+
+@app.get("/api/lobby")
+async def get_lobby():
+    """All 3 lobby tracks at once (real_10, real_50, bonus) - powers the
+    lobby screen the mini app shows first, where the player picks which
+    room to join. Each track's session is independent and concurrently
+    live; this just fetches all 3 in parallel."""
+    room_service = get_room_service()
+
+    async def _track_summary(track: str):
+        room = await room_service.get_or_create_waiting_session(track)
+        player_count = await _player_count_in_room(room.id)
+        return await _room_summary(room, player_count)
+
+    summaries = await asyncio.gather(*(_track_summary(t) for t in RoomService.TRACKS))
+    return {track: summary for track, summary in zip(RoomService.TRACKS, summaries)}
 
 
 @app.get("/api/session/{room_id}")
@@ -602,6 +635,16 @@ async def select_cartela(
     except TooManyCartelasError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except InsufficientBalanceError:
+        try:
+            failed_room = await get_room_service().get_room(room_id)
+            track = failed_room.track
+        except RoomNotFoundError:
+            track = "real_10"
+        if track == "bonus":
+            raise HTTPException(
+                status_code=402,
+                detail="Not enough bonus balance to join. Earn bonus credit through referrals or promotions, then come back.",
+            )
         raise HTTPException(status_code=402, detail="Insufficient balance - please deposit to join")
 
     # Telling every OTHER connected player "someone just took a cartela"
@@ -1356,7 +1399,14 @@ async def admin_get_bot_status(admin_id: str = Depends(require_admin_dep)):
     s = await get_admin_service().get_settings()
     bots = await get_bot_service().ensure_bots_initialized()
     return {
-        "bot_system_enabled": s.bot_system_enabled,
+        "tracks": {
+            "real_10": {"enabled": s.bot_enabled_real_10, "max_bots": s.max_bots_real_10, "stake_amount": s.stake_amount_real_10},
+            "real_50": {"enabled": s.bot_enabled_real_50, "max_bots": s.max_bots_real_50, "stake_amount": s.stake_amount_real_50},
+            "bonus": {"enabled": s.bot_enabled_bonus, "max_bots": s.max_bots_bonus, "stake_amount": s.stake_amount_bonus},
+        },
+        # Legacy fields kept for any older admin-panel build still reading
+        # them - they mirror the real_10 track only.
+        "bot_system_enabled": s.bot_enabled_real_10,
         "deposits_enabled": s.deposits_enabled,
         "bot_count": len(bots),
         "bots": [b.model_dump() for b in bots],
@@ -1366,12 +1416,15 @@ async def admin_get_bot_status(admin_id: str = Depends(require_admin_dep)):
 @app.post("/api/admin/bot-system/toggle")
 async def admin_toggle_bot_system(payload: dict = Body(...), requester: str = Depends(require_admin_dep)):
     enabled = bool(payload.get("enabled", False))
-    s = await get_admin_service().toggle_bot_system(requester, enabled)
+    track = payload.get("track", "real_10")
+    if track not in RoomService.TRACKS:
+        raise HTTPException(status_code=400, detail=f"Unknown track '{track}'")
+    s = await get_admin_service().toggle_bot_system(requester, enabled, track=track)
     if enabled:
-        room = await get_room_service().get_or_create_waiting_session()
+        room = await get_room_service().get_or_create_waiting_session(track)
         if room.state == "waiting":
             await get_bot_service().fill_room_with_bots(get_room_service(), room.id)
-    return {"bot_system_enabled": s.bot_system_enabled}
+    return {"track": track, "enabled": enabled}
 
 
 @app.post("/api/admin/deposits/toggle")
@@ -1729,7 +1782,18 @@ async def admin_delete_game(
 
 @app.get("/api/admin/report")
 async def admin_report(admin_id: str = Depends(require_admin_dep)):
-    room = await get_room_service().get_or_create_waiting_session()
+    room_service = get_room_service()
+    tracks = {}
+    for t in RoomService.TRACKS:
+        r = await room_service.get_or_create_waiting_session(t)
+        tracks[t] = {
+            "room_id": r.id,
+            "room_state": r.state,
+            "players_in_round": len(r.taken_cartelas),
+            "prize_pool": r.prize_pool,
+            "called_numbers": len(r.called_numbers),
+        }
+    room = await room_service.get_or_create_waiting_session("real_10")  # legacy top-level fields below
     pending_deposits = await get_wallet_service().list_pending_topups()
     pending_withdrawals = await get_wallet_service().list_pending_withdrawals()
     recent_games = await get_room_service().rooms.list_recent(limit=200)
@@ -1740,6 +1804,7 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
     for r in recent_games[:10]:
         recent_list.append({
             "id": r.id,
+            "track": getattr(r, "track", "real_10"),
             "state": r.state,
             "prize_pool": r.prize_pool or 0,
             "players_count": len(r.taken_cartelas),
@@ -1749,6 +1814,9 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
             "created_at": r.created_at.isoformat() if r.created_at else None,
         })
     return {
+        "tracks": tracks,
+        # Legacy top-level fields (real_10 track only) kept for any older
+        # admin-panel build still reading them directly.
         "room_id": room.id,
         "room_state": room.state,
         "players_in_round": len(room.taken_cartelas),
@@ -2265,19 +2333,12 @@ async def auto_draw_task(room_id: str):
                     if cards:
                         owner_ids = list({c.owner_id for c in cards})
                         players = await _PR().list_by_ids(owner_ids)
-                        # When the bot system is active, only bot-owned cards
-                        # should auto-claim.  Real players with auto_bingo can
-                        # still have a complete pattern, but we must NOT let the
-                        # server auto-submit it for them — the bot-system hard
-                        # gate in claim_win already blocks it, but skipping the
-                        # check here avoids a misleading server-side race.
-                        from src.repositories import SettingsRepository as _SR
-                        _sys = await _SR().get_or_create()
-                        if _sys.bot_system_enabled:
-                            # Only auto-claim for bot cards during bot-managed rounds
-                            auto_players = {c.owner_id for c in cards if c.owner_id.startswith("bot_player_")}
-                        else:
-                            auto_players = {p.id for p in players if p.auto_bingo_enabled}
+                        # Real players with auto_bingo enabled, plus bot-owned
+                        # cards (bots always auto-claim), get checked equally -
+                        # no account type is singled out or excluded here.
+                        auto_players = {p.id for p in players if p.auto_bingo_enabled} | {
+                            c.owner_id for c in cards if c.owner_id.startswith("bot_player_")
+                        }
                         if auto_players:
                             pattern_name = room_after.pattern.get("id", "any_line")
                             for card in cards:

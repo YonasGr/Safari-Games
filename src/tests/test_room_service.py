@@ -35,10 +35,11 @@ class FakeRoomRepository:
         for key, value in fields.items():
             setattr(room, key, value)
 
-    async def get_latest(self):
-        if not self.rooms:
+    async def get_latest(self, track: str = "real_10"):
+        candidates = [r for r in self.rooms.values() if getattr(r, "track", "real_10") == track]
+        if not candidates:
             return None
-        return sorted(self.rooms.values(), key=lambda r: r.created_at)[-1]
+        return sorted(candidates, key=lambda r: r.created_at)[-1]
 
 
 class FakeCardRepository:
@@ -231,12 +232,11 @@ async def test_cannot_pick_same_cartela_twice(service):
 
 @pytest.mark.asyncio
 async def test_draw_number_does_not_refetch_cards_every_tick(service, wallet_service):
-    """The bonus/real card split used by the draw-fairness nudge is fixed
-    the instant a round starts (no cards join after "running"), so it
-    should be computed once in charge_and_start and reused for every draw
-    of the round - not re-queried from the database on every single tick,
-    which was direct, avoidable latency sitting in front of every
-    number_drawn broadcast (and therefore every auto-bingo mark/claim)."""
+    """draw_number() decides the next ball purely from the pre-shuffled
+    draw pool - it never inspects who holds which card, so it should
+    never trigger a full-room card fetch on any tick (not just an
+    amortized/cached one). This is what keeps the draw immune to any
+    accidental reintroduction of outcome-based reshuffling."""
     await service.settings_repo.update({"min_players_to_start": 2})
     room = await service.get_or_create_waiting_session()
     await service.select_cartela(room.id, "player-1", 1)
@@ -250,12 +250,11 @@ async def test_draw_number_does_not_refetch_cards_every_tick(service, wallet_ser
         if number is None:
             break
 
-    # Ten more draws, zero additional full-room card fetches.
+    # Ten more draws, zero additional card fetches - the draw never looks
+    # at who would win before picking the next number.
     assert service.cards.list_by_room_calls == calls_after_start
 
-    # Cache is cleared once the round actually ends.
     await service.end_round_without_winner(room.id, "test cleanup")
-    assert room.id not in service._room_bonus_split_cache
 
 
 @pytest.mark.asyncio

@@ -13,7 +13,11 @@ _COLUMNS = (
     "max_withdrawal", "payout_ratio", "referral_bonus", "max_referrals_per_user",
     "cards_per_player", "min_players_to_start", "cartela_min", "cartela_max",
     "game_inactivity_timeout_minutes", "support_contact", "bot_system_enabled",
-    "deposits_enabled", "max_bots_to_join", "updated_at",
+    "deposits_enabled", "max_bots_to_join",
+    "stake_amount_real_10", "stake_amount_real_50", "stake_amount_bonus",
+    "bot_enabled_real_10", "bot_enabled_real_50", "bot_enabled_bonus",
+    "max_bots_real_10", "max_bots_real_50", "max_bots_bonus",
+    "updated_at",
 )
 
 # These settings change only when an admin edits them in the panel, yet

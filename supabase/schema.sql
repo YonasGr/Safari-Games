@@ -54,6 +54,7 @@ CREATE INDEX IF NOT EXISTS idx_players_created_at ON players (created_at DESC);
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS game_rooms (
     id                    TEXT PRIMARY KEY,
+    track                 TEXT NOT NULL DEFAULT 'real_10',
     host_id               TEXT,
     variant               TEXT NOT NULL DEFAULT '75',
     number_range_min      INTEGER NOT NULL DEFAULT 1,
@@ -71,6 +72,8 @@ CREATE TABLE IF NOT EXISTS game_rooms (
     auto_draw              BOOLEAN NOT NULL DEFAULT TRUE,
     stake_amount          INTEGER NOT NULL DEFAULT 10,
     prize_pool            INTEGER NOT NULL DEFAULT 0,
+    prize_pool_real       INTEGER NOT NULL DEFAULT 0,
+    prize_pool_bonus      INTEGER NOT NULL DEFAULT 0,
     taken_cartelas        JSONB NOT NULL DEFAULT '[]'::jsonb,
     min_players_to_start  INTEGER NOT NULL DEFAULT 1,
     countdown_seconds     INTEGER NOT NULL DEFAULT 30,
@@ -207,13 +210,16 @@ CREATE TABLE IF NOT EXISTS system_settings (
 -- bot_players
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS bot_players (
-    id            TEXT PRIMARY KEY,
-    player_id     TEXT NOT NULL UNIQUE,
-    display_name  TEXT NOT NULL,
-    avatar_url    TEXT,
-    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    id              TEXT PRIMARY KEY,
+    player_id       TEXT NOT NULL UNIQUE,
+    display_name    TEXT NOT NULL,
+    avatar_url      TEXT,
+    is_active       BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_played_at  TIMESTAMPTZ
 );
+CREATE INDEX IF NOT EXISTS idx_bot_players_last_played_at
+    ON bot_players (last_played_at ASC NULLS FIRST);
 
 -- ----------------------------------------------------------------------------
 -- referrals

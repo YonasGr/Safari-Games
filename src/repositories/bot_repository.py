@@ -42,6 +42,30 @@ class BotRepository(BaseRepository):
         row = await self._fetchrow("SELECT * FROM bot_players WHERE player_id = $1", player_id)
         return BotPlayer(**row) if row else None
 
+    async def list_bots_for_rotation(self, active_only: bool = True) -> List[BotPlayer]:
+        """Bots ordered least-recently-played first (never-played bots
+        come first of all). Picking bots off the front of this list is
+        how the bot service rotates through the whole pool of 50 instead
+        of the same handful tending to get picked every round."""
+        query = "SELECT * FROM bot_players"
+        if active_only:
+            query += " WHERE is_active = TRUE"
+        query += " ORDER BY last_played_at ASC NULLS FIRST, created_at ASC"
+        rows = await self._fetch(query)
+        return [BotPlayer(**r) for r in rows]
+
+    async def mark_played(self, player_ids: List[str]) -> None:
+        """Stamp last_played_at = now() for the given bots, right after
+        they join a room, so the next round's rotation picks different
+        bots first."""
+        if not player_ids:
+            return
+        pool = await self._pool()
+        await pool.execute(
+            "UPDATE bot_players SET last_played_at = now() WHERE player_id = ANY($1::text[])",
+            player_ids,
+        )
+
     async def ensure_bots_seeded(self, count: int = 50) -> List[BotPlayer]:
         """Ensure `count` bot players are registered in bot_players, players, and pre-funded in wallets."""
         existing = await self.list_bots(active_only=False)
@@ -71,18 +95,23 @@ class BotRepository(BaseRepository):
                 )
                 await player_repo.create(p)
 
-            # 2. Ensure Wallet record with 50,000 ETB
+            # 2. Ensure Wallet record with 50,000 ETB in both real and
+            # bonus balance, so a bot can fund a stake in any of the 3
+            # lobby tracks (real_10, real_50, bonus). None of this is
+            # actual user money either way - it's simulated house
+            # liquidity so bots can play as genuine, fairly-random
+            # opponents in every room.
             w = await wallet_repo.get_by_player(player_id)
             if not w:
                 w = Wallet(
                     player_id=player_id,
                     balance=50000,
                     won_balance=50000,
-                    bonus_balance=0,
+                    bonus_balance=50000,
                 )
                 await wallet_repo.create(w)
             elif w.balance < 1000:
-                await wallet_repo.update(player_id, {"balance": 50000, "won_balance": 50000})
+                await wallet_repo.update(player_id, {"balance": 50000, "won_balance": 50000, "bonus_balance": 50000})
 
             # 3. Ensure bot_players record
             b_row = await self._fetchrow("SELECT * FROM bot_players WHERE player_id = $1", player_id)

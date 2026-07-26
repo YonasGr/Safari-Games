@@ -67,10 +67,19 @@ class Player(BaseModel):
 
 
 class GameRoom(BaseModel):
-    """The single global Bingo session. Only one may be active
-    (state in {waiting, running}) at any time - see `RoomService`."""
+    """A Bingo session on one of the 3 lobby tracks (real_10, real_50,
+    bonus). At most one room per TRACK may be active (state in
+    {waiting, running}) at any time - the 3 tracks run independently and
+    concurrently, but within a track it's still one room at a time. See
+    `RoomService`."""
 
     id: str = Field(default_factory=new_id)
+    # Which lobby room this belongs to: "real_10", "real_50", or "bonus".
+    # Determines which wallet balance stakes are drawn from (real balance
+    # for the real_* tracks, bonus_balance for "bonus") - see
+    # WalletService.debit_for_stake's funding_mode. Real and bonus money
+    # never share a room, so they can never share a prize pool either.
+    track: str = "real_10"
     host_id: Optional[str] = None  # None: system/bot-owned global session
     variant: str = "75"  # only "75" is offered to hosts; kept for the pattern engine
     number_range_min: int = 1
@@ -107,6 +116,16 @@ class GameRoom(BaseModel):
     auto_draw: bool = True
     stake_amount: int = 10  # ETB cost to join, deducted from wallet on cartela selection
     prize_pool: int = 0  # sum of stakes collected so far this round
+    # How much of `prize_pool` actually came from real (deposited) money
+    # vs bonus credit - set once, from every charged card's funded_by, the
+    # instant the round starts. This is what any payout must be split
+    # against, NOT the winning card's own funding: the whole pot's money
+    # is real money's money and bonus credit's money mixed together, and
+    # a payout can only ever contain as much real, withdrawable money as
+    # actually went into the pot - regardless of whose card happens to
+    # win it.
+    prize_pool_real: int = 0
+    prize_pool_bonus: int = 0
     taken_cartelas: List[int] = Field(default_factory=list)  # cartela numbers already claimed this round
     # Admin-managed threshold. The admin service rejects values below two;
     # this model default keeps new deployments safe.
@@ -277,9 +296,25 @@ class SystemSettings(BaseModel):
     # a migration; the draw loop no longer reads it.
     game_inactivity_timeout_minutes: int = 0
     support_contact: str = "@safari_support_1"
-    bot_system_enabled: bool = False
+    bot_system_enabled: bool = False  # legacy/global fallback, superseded by per-track fields below
     deposits_enabled: bool = True
-    max_bots_to_join: int = 10
+    max_bots_to_join: int = 10  # legacy/global fallback, superseded by per-track fields below
+
+    # ------------------------------------------------------------------
+    # Per-track settings: the lobby offers 3 independent, concurrently
+    # running rooms - a 10 birr real-money room, a 50 birr real-money
+    # room, and a bonus-balance-only room. Each is tuned and toggled
+    # independently in the admin panel.
+    # ------------------------------------------------------------------
+    stake_amount_real_10: int = 10  # kept in sync with legacy `stake_amount`
+    stake_amount_real_50: int = 50
+    stake_amount_bonus: int = 10
+    bot_enabled_real_10: bool = False
+    bot_enabled_real_50: bool = False
+    bot_enabled_bonus: bool = False
+    max_bots_real_10: int = 10
+    max_bots_real_50: int = 10
+    max_bots_bonus: int = 10
     updated_at: datetime = Field(default_factory=utcnow)
 
 
@@ -292,6 +327,10 @@ class BotPlayer(BaseModel):
     avatar_url: Optional[str] = None
     is_active: bool = True
     created_at: datetime = Field(default_factory=utcnow)
+    # When this bot last joined a room. None means it has never played.
+    # Used to rotate through the full bot pool (least-recently-used
+    # first) instead of the same bots tending to get picked every round.
+    last_played_at: Optional[datetime] = None
 
 
 class Referral(BaseModel):

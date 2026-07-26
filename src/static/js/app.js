@@ -20,6 +20,7 @@ const state = {
   playerId: null,
   telegramId: null,
   displayName: "Player",
+  track: null, // "real_10" | "real_50" | "bonus" - which of the 3 rooms the player is currently in
   room: null,
   myCards: [], // up to `room.cards_per_player` cartelas (optional 2nd cartela)
   cardsPerPlayer: null, // populated from room data
@@ -64,6 +65,33 @@ const BINGO_LETTERS = ["B", "I", "N", "G", "O"];
 const BINGO_COLUMN_SIZE = 15;
 const BINGO_MIN_BALL = 1;
 const BINGO_MAX_BALL = 75;
+
+// Labels/descriptions for the 3 rooms shown on the room-select screen.
+// Order here is display order.
+const TRACK_META = {
+  real_10: {
+    icon: "💵",
+    title: "Real Money Room",
+    subtitle: "10 Birr per game",
+    desc: "Play with your deposited balance. Winnings are real money and withdrawable.",
+    balanceKind: "real",
+  },
+  real_50: {
+    icon: "🔥",
+    title: "High Stakes Room",
+    subtitle: "50 Birr per game",
+    desc: "Bigger stake, bigger pot. Play with your deposited balance - winnings are real and withdrawable.",
+    balanceKind: "real",
+  },
+  bonus: {
+    icon: "🎁",
+    title: "Bonus Room",
+    subtitle: "Free to play with bonus credit",
+    desc: "Play using bonus balance earned from referrals and promotions. Winnings stay as bonus credit - not withdrawable, but free to keep playing with.",
+    balanceKind: "bonus",
+  },
+};
+const TRACK_ORDER = ["real_10", "real_50", "bonus"];
 
 // A 75-ball bingo ball is always 1-75. Anything outside that range (e.g. a
 // stray cartela number like 240) is NOT a valid ball and must never be shown
@@ -411,15 +439,97 @@ async function onReleaseCartela(cardId) {
 // ---------------------------------------------------------------------
 
 // First load (or after Telegram's WebView suspends/resumes the page):
-// find whatever the current global session is, no matter its state.
+// find whatever the current session is FOR THE CHOSEN TRACK, no matter
+// its state. No-ops if the player hasn't picked a room yet (they're on
+// the room-select screen - see loadTrackSelect()/selectTrack()).
 async function bootstrapSession() {
-  const room = await api("/api/session");
+  if (!state.track) return;
+  const room = await api(`/api/session?track=${state.track}`);
   await renderRoom(room);
+}
+
+// ---------------------------------------------------------------------
+// Room select - the first screen a player sees. Shows the 3 rooms
+// (real_10, real_50, bonus) with live status pulled from /api/lobby, and
+// lets the player switch rooms at any time via the header 🏠 button.
+// ---------------------------------------------------------------------
+function trackStateLabel(track) {
+  if (track.state === "running") return `● Live · Round in progress`;
+  if (track.state === "waiting") {
+    return track.player_count > 0 ? `Waiting · ${track.player_count} joined` : "Waiting for players";
+  }
+  return "Round just ended";
+}
+
+async function loadTrackSelect() {
+  const container = document.getElementById("track-cards");
+  let lobby;
+  try {
+    lobby = await api("/api/lobby");
+  } catch (e) {
+    container.innerHTML = "";
+    const err = document.createElement("p");
+    err.className = "muted small";
+    err.textContent = "Couldn't load rooms - pull down to retry.";
+    container.appendChild(err);
+    return;
+  }
+
+  container.innerHTML = "";
+  TRACK_ORDER.forEach((trackId) => {
+    const meta = TRACK_META[trackId];
+    const track = lobby[trackId];
+    if (!meta || !track) return;
+
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `track-card track-card-${meta.balanceKind}`;
+    card.innerHTML = `
+      <div class="track-card-top">
+        <span class="track-card-icon">${meta.icon}</span>
+        <div class="track-card-titles">
+          <h3>${meta.title}</h3>
+          <span class="track-card-subtitle">${meta.subtitle}</span>
+        </div>
+      </div>
+      <p class="track-card-desc">${meta.desc}</p>
+      <div class="track-card-stats">
+        <span class="track-card-stat">${trackStateLabel(track)}</span>
+        <span class="track-card-stat">🏆 ${track.prize_pool} ETB pot</span>
+      </div>
+    `;
+    card.addEventListener("click", () => selectTrack(trackId));
+    container.appendChild(card);
+  });
+}
+
+async function selectTrack(trackId) {
+  if (!TRACK_META[trackId]) return;
+  state.track = trackId;
+  state.room = null;
+  document.getElementById("rooms-btn")?.classList.remove("hidden");
+  showView("loading-view");
+  try {
+    await bootstrapSession();
+  } catch (e) {
+    toast(e.message || "Couldn't join that room - please try again.", "error");
+    await switchToTrackSelect();
+  }
+}
+
+async function switchToTrackSelect() {
+  state.track = null;
+  state.room = null;
+  state.ws?.close();
+  state.ws = null;
+  showView("track-select-view");
+  await loadTrackSelect();
 }
 
 // Re-sync with the room we're already in - used by polling, and by
 // WebSocket messages that signal "something changed, go look".
 async function refreshCurrentRoom() {
+  if (!state.track) return; // on the room-select screen, nothing to refresh
   if (state.room?.state === "ended") {
     // Personal results screen: once a round has ended, every player gets
     // their own copy of this screen and reads it at their own pace. It
@@ -1694,6 +1804,13 @@ function wireEvents() {
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
+  document.getElementById("rooms-btn")?.addEventListener("click", () => {
+    if (state.room?.state === "running") {
+      toast("You can switch rooms once this round finishes.", "info");
+      return;
+    }
+    switchToTrackSelect();
+  });
   document.getElementById("winner-close-btn")?.addEventListener("click", goToLobby);
   document.getElementById("winner-close-x")?.addEventListener("click", goToLobby);
   wireDepositScreenshotInput();
@@ -1727,7 +1844,7 @@ async function main() {
     } catch (e) {
       state.supportContact = "@safari_support_1";
     }
-    await bootstrapSession();
+    await switchToTrackSelect();
     startPolling();
     setInterval(refreshWallet, 8000);
   } catch (e) {
