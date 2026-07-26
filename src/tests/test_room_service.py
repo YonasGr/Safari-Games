@@ -78,6 +78,17 @@ class FakeClaimRepository:
         self.claims.append(claim)
         return claim
 
+    async def list_recent_winner_ids(self, within_seconds: int) -> set:
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=within_seconds)
+        return {
+            c.player_id for c in self.claims
+            if c.status == "accepted" and (
+                c.verified_at.replace(tzinfo=timezone.utc)
+                if c.verified_at.tzinfo is None
+                else c.verified_at
+            ) > cutoff
+        }
+
 
 class FakeDrawLogRepository:
     def __init__(self):
@@ -928,3 +939,67 @@ async def test_pool_exhausted_never_ends_the_round(service, wallet_service):
     ended_room = await service.get_room(room.id)
     assert ended_room.state == "ended"
     assert ended_room.end_reason == "winner"
+
+
+
+@pytest.mark.asyncio
+async def test_recent_winner_cooldown_guard(service, wallet_service):
+    """Rigorous test for the recent winner cooldown guard:
+    - Player 1 wins first round and is registered as a recent winner.
+    - Player 1 and Player 2 play in a second round.
+    - Player 1 completes pattern first, but claim is blocked because of cooldown
+      and because another non-recent player (Player 2) is in the room.
+    - Player 2 then completes pattern and claims, winning successfully.
+    - Player 1 plays in a third round ALONE (no non-recent players are present).
+    - Player 1 is allowed to win, even with the recent win cooldown, because there is no other non-recent player in the room.
+    """
+    # Round 1: Player 1 wins
+    await service.settings_repo.update({"min_players_to_start": 1})
+    room = await service.get_or_create_waiting_session()
+    room, card1 = await service.select_cartela(room.id, "player-1", 1)
+    await service.charge_and_start(room.id)
+    while True:
+        number, _ = await service.draw_number(room.id)
+        if number is None:
+            break
+    outcome1 = await service.claim_win(room.id, "player-1", card1.id)
+    assert outcome1.won is True
+
+    # Round 2: Player 1 (recent winner) and Player 2 (non-recent winner)
+    await service.settings_repo.update({"min_players_to_start": 2})
+    room2 = await service.advance_round(room.id)
+    room2, card1_r2 = await service.select_cartela(room2.id, "player-1", 1)
+    room2, card2_r2 = await service.select_cartela(room2.id, "player-2", 2)
+    await service.charge_and_start(room2.id)
+
+    # Draw numbers for Round 2 so players cards have complete patterns
+    while True:
+        number, _ = await service.draw_number(room2.id)
+        if number is None:
+            break
+
+    # Player 1 completes a pattern and claims. It must be rejected because they won recently
+    # and Player 2 is in the room (who is non-recent).
+    outcome2_p1 = await service.claim_win(room2.id, "player-1", card1_r2.id)
+    assert outcome2_p1.won is False
+    assert "won recently" in outcome2_p1.message
+
+    # Player 2 claims. It must succeed.
+    outcome2_p2 = await service.claim_win(room2.id, "player-2", card2_r2.id)
+    assert outcome2_p2.won is True
+
+    # Round 3: Player 1 plays alone (min_players_to_start set to 1)
+    await service.settings_repo.update({"min_players_to_start": 1})
+    room3 = await service.advance_round(room2.id)
+    room3, card1_r3 = await service.select_cartela(room3.id, "player-1", 1)
+    await service.charge_and_start(room3.id)
+
+    # Draw numbers for Round 3
+    while True:
+        number, _ = await service.draw_number(room3.id)
+        if number is None:
+            break
+
+    # Player 1 claims and should succeed because they are the only player in the room (no non-recent owners exist)
+    outcome3 = await service.claim_win(room3.id, "player-1", card1_r3.id)
+    assert outcome3.won is True
