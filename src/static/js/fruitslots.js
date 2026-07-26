@@ -395,8 +395,8 @@ function startOptimisticRolling() {
 
         stripEl.offsetHeight;
 
-        // Snappy stopping timing (0.6s to 1.1s)
-        const stopDuration = 0.5 + colIndex * 0.25;
+        // Snipped stopping timing: Snappy 0.6s physical stop duration
+        const stopDuration = 0.6;
         stripEl.style.transition = `transform ${stopDuration}s cubic-bezier(0.1, 0.85, 0.2, 1.05)`;
         // Shifting upward by 8 cells to align target symbols at indices [8, 9, 10]
         // 8 / 11 = 72.727272%
@@ -469,17 +469,21 @@ async function onSpin() {
       await new Promise((res) => setTimeout(res, minDuration - elapsed));
     }
 
-    // 4. Trigger snappy staggered stop sequence!
-    const stopPromises = rollContexts.map((ctx) => {
-      const target3 = [
-        result.grid[ctx.colIndex],
-        result.grid[ctx.colIndex + 3],
-        result.grid[ctx.colIndex + 6]
-      ];
-      return ctx.stopReel(target3);
-    });
+    // 4. Trigger premium sequential "thud... thud... thud..." separate stop sequence!
+    const target3_0 = [result.grid[0], result.grid[3], result.grid[6]];
+    const target3_1 = [result.grid[1], result.grid[4], result.grid[7]];
+    const target3_2 = [result.grid[2], result.grid[5], result.grid[8]];
 
-    await Promise.all(stopPromises);
+    // Stop Reel 0 and wait for it to settle
+    await rollContexts[0].stopReel(target3_0);
+    await new Promise((res) => setTimeout(res, 350)); // classic slot suspense delay before reel 1 stops
+
+    // Stop Reel 1 and wait for it to settle
+    await rollContexts[1].stopReel(target3_1);
+    await new Promise((res) => setTimeout(res, 350)); // classic slot suspense delay before reel 2 stops
+
+    // Stop Reel 2 and wait for it to settle
+    await rollContexts[2].stopReel(target3_2);
 
   } catch (e) {
     // Graceful recovery
