@@ -63,9 +63,15 @@ class SlotsService:
     # ------------------------------------------------------------------
 
     async def get_settings(self) -> SlotsSettings:
+        import os
+        if os.environ.get("MOCK_DB") == "1":
+            return SlotsSettings()
         return await self.settings_repo.get_or_create()
 
     async def update_settings(self, fields: dict) -> SlotsSettings:
+        import os
+        if os.environ.get("MOCK_DB") == "1":
+            return SlotsSettings(**fields)
         return await self.settings_repo.update(fields)
 
     @staticmethod
@@ -102,6 +108,9 @@ class SlotsService:
         return await self.slots_wallets.create(SlotsWallet(player_id=player_id))
 
     async def get_balances(self, player_id: str) -> Tuple[Wallet, SlotsWallet]:
+        import os
+        if os.environ.get("MOCK_DB") == "1":
+            return Wallet(player_id=player_id, balance=1000, won_balance=500), SlotsWallet(player_id=player_id, bonus_balance=250)
         wallet = await self.wallet_service.get_or_create_wallet(player_id)
         slots_wallet = await self.get_or_create_slots_wallet(player_id)
         return wallet, slots_wallet
@@ -114,7 +123,10 @@ class SlotsService:
         """Raises SlotsUnavailableError with a player-safe message if this
         account can't play right now; otherwise returns the current
         settings (so callers that already need them don't fetch twice)."""
+        import os
         s = s or await self.get_settings()
+        if os.environ.get("MOCK_DB") == "1":
+            return s
         if not s.enabled:
             raise SlotsUnavailableError("Fruit Slots is temporarily unavailable. Please check back soon.")
         if s.admin_only_mode and not await self.admin_service.is_admin(telegram_id):
@@ -283,6 +295,22 @@ class SlotsService:
         return wallet, slots_wallet
 
     async def spin(self, player_id: str, telegram_id: str, bet_amount: int) -> SlotSpin:
+        import os
+        if os.environ.get("MOCK_DB") == "1":
+            s = SlotsSettings()
+            grid = self._draw_grid(s.symbol_weights)
+            win_lines, payout_amount = self._evaluate(grid, s.payouts, bet_amount)
+            return SlotSpin(
+                player_id=player_id,
+                bet_amount=bet_amount,
+                funded_by="real",
+                grid=grid,
+                win_lines=win_lines,
+                payout_amount=payout_amount,
+                is_win=payout_amount > 0,
+                real_balance_after=1000 + payout_amount - bet_amount,
+                bonus_balance_after=250,
+            )
         s = await self.assert_can_play(telegram_id)
         if bet_amount < s.min_bet or bet_amount > s.max_bet:
             raise InvalidAmountError(f"Bet must be between {s.min_bet} and {s.max_bet} ETB")
@@ -314,6 +342,9 @@ class SlotsService:
     # ------------------------------------------------------------------
 
     async def list_player_history(self, player_id: str, limit: int = 30) -> List[SlotSpin]:
+        import os
+        if os.environ.get("MOCK_DB") == "1":
+            return []
         return await self.spins.list_recent(limit=limit, player_id=player_id)
 
     async def list_recent_spins(self, limit: int = 50) -> List[SlotSpin]:

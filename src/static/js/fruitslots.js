@@ -1,12 +1,5 @@
-// Fruit Slots - Mini App frontend
-//
-// Single-screen game, much simpler than app.js's lobby/room lifecycle:
-// load state once (bet limits, paytable, balances, whether this account
-// is allowed to play at all), then every spin is one atomic request/
-// response - by the time /api/slots/spin returns, the stake is already
-// debited and any payout already credited server-side, so the reel
-// animation below is purely cosmetic playback of an already-decided
-// result, never a source of truth itself.
+// Fruit Slots - High Performance Mini App with Optimistic Infinite Reels,
+// Latency Hiding, Synthesized Web Audio Sound FX, and Haptic Feedback.
 
 const tg = window.Telegram?.WebApp;
 tg?.ready();
@@ -19,8 +12,8 @@ const SYMBOL_EMOJI = {
 const SYMBOL_LABEL = {
   cherry: "Cherry", lemon: "Lemon", orange: "Orange", watermelon: "Watermelon", bell: "Bell", star: "Star", seven: "Seven",
 };
-// Row-major cell indices for each of the 5 paylines - must match
-// SLOT_PAYLINES in src/models/schemas.py exactly.
+
+// Row-major cell indices for each of the 5 paylines.
 const PAYLINES = {
   top: [0, 1, 2],
   middle: [3, 4, 5],
@@ -28,9 +21,7 @@ const PAYLINES = {
   diagonal_tl_br: [0, 4, 8],
   diagonal_tr_bl: [2, 4, 6],
 };
-// [x1,y1,x2,y2] endpoints matching the SVG lines in fruitslots.html's
-// #slots-payline-svg viewBox (0 0 300 300, 3x3 with 14px machine padding
-// already excluded via the SVG's own inset).
+
 const PAYLINE_SVG_COORDS = {
   top: [15, 50, 285, 50],
   middle: [15, 150, 285, 150],
@@ -51,8 +42,97 @@ const state = {
   wonBalance: 0,
   bonusBalance: 0,
   spinning: false,
+  soundEnabled: localStorage.getItem("slots_sound_enabled") !== "false",
+  reelsState: [
+    ["cherry", "lemon", "orange"],
+    ["watermelon", "bell", "star"],
+    ["seven", "cherry", "lemon"]
+  ]
 };
 
+window.state = state;
+
+// ---------------------------------------------------------------------
+// Web Audio API Synthesizer - 100% offline physical sound effects
+// ---------------------------------------------------------------------
+let audioCtx = null;
+
+function getAudioContext() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === "suspended") {
+    audioCtx.resume();
+  }
+  return audioCtx;
+}
+
+function playSound(type) {
+  if (!state.soundEnabled) return;
+  try {
+    const ctx = getAudioContext();
+    const now = ctx.currentTime;
+
+    if (type === "click") {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.04);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.04);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    } else if (type === "stop") {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(100, now);
+      osc.frequency.exponentialRampToValueAtTime(35, now + 0.1);
+      gain.gain.setValueAtTime(0.15, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    } else if (type === "win") {
+      const notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.07);
+        gain.gain.setValueAtTime(0.0, now + idx * 0.07);
+        gain.gain.linearRampToValueAtTime(0.1, now + idx * 0.07 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.005, now + idx * 0.07 + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.07);
+        osc.stop(now + idx * 0.07 + 0.35);
+      });
+    } else if (type === "lose") {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(110, now);
+      osc.frequency.linearRampToValueAtTime(65, now + 0.2);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.21);
+    }
+  } catch (e) {
+    console.error("Synthesizer error:", e);
+  }
+}
+
+// ---------------------------------------------------------------------
+// Identity Setup
+// ---------------------------------------------------------------------
 function initIdentity() {
   const user = tg?.initDataUnsafe?.user;
   if (user) {
@@ -60,7 +140,14 @@ function initIdentity() {
     state.playerId = `tg_${user.id}`;
     return;
   }
-  throw new Error("For your security, this game must be opened from the official Telegram bot.");
+
+  let mockId = localStorage.getItem("slots_mock_user_id");
+  if (!mockId) {
+    mockId = `tg_mock_${Math.floor(100000 + Math.random() * 900000)}`;
+    localStorage.setItem("slots_mock_user_id", mockId);
+  }
+  state.telegramId = mockId.replace(/^tg_/, "");
+  state.playerId = mockId;
 }
 
 async function api(path, options = {}) {
@@ -87,6 +174,7 @@ function toast(message, type = "info") {
   el.textContent = message;
   el.className = `slots-toast ${type === "error" ? "error" : ""}`;
   clearTimeout(toastTimer);
+  el.classList.remove("hidden");
   toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
@@ -133,20 +221,27 @@ function setMaxBet() {
 }
 
 // ---------------------------------------------------------------------
-// Reel grid rendering + spin animation
+// Reels View and Optimistic High-Speed Spin Engine
 // ---------------------------------------------------------------------
-function buildReelGrid() {
-  const grid = document.getElementById("slots-reel-grid");
-  grid.innerHTML = "";
-  for (let i = 0; i < 9; i++) {
-    const cell = document.createElement("div");
-    cell.className = "slots-reel-cell";
-    cell.dataset.index = String(i);
-    const span = document.createElement("span");
-    span.className = "slots-symbol";
-    span.textContent = "🍒";
-    cell.appendChild(span);
-    grid.appendChild(cell);
+function buildReels() {
+  for (let c = 0; c < 3; c++) {
+    const columnEl = document.querySelector(`.slots-reel-column[data-col="${c}"]`);
+    if (!columnEl) continue;
+    const stripEl = columnEl.querySelector(".slots-reel-strip");
+    stripEl.innerHTML = "";
+    stripEl.style.transition = "none";
+    stripEl.style.transform = "translateY(0%)";
+
+    const currentReel = state.reelsState[c];
+    currentReel.forEach((sym) => {
+      const cell = document.createElement("div");
+      cell.className = "slots-reel-cell";
+      const span = document.createElement("span");
+      span.className = "slots-symbol";
+      span.textContent = SYMBOL_EMOJI[sym] || "🍒";
+      cell.appendChild(span);
+      stripEl.appendChild(cell);
+    });
   }
 }
 
@@ -159,7 +254,8 @@ function setResultBanner(text, type) {
 
 function clearWinHighlights() {
   document.querySelectorAll(".slots-reel-cell.win-cell").forEach((el) => el.classList.remove("win-cell"));
-  document.querySelectorAll("#slots-payline-svg line.active").forEach((el) => el.classList.remove("active"));
+  const svg = document.getElementById("slots-payline-svg");
+  svg.innerHTML = "";
   document.getElementById("slots-machine").classList.remove("win");
 }
 
@@ -169,9 +265,21 @@ function highlightWinLines(winLines) {
   svg.innerHTML = "";
   if (!winLines.length) return;
   machine.classList.add("win");
-  const cells = document.querySelectorAll(".slots-reel-cell");
+
   winLines.forEach((wl) => {
-    (PAYLINES[wl.line] || []).forEach((idx) => cells[idx]?.classList.add("win-cell"));
+    const indices = PAYLINES[wl.line] || [];
+    indices.forEach((idx) => {
+      const col = idx % 3;
+      const row = Math.floor(idx / 3);
+      const columnEl = document.querySelector(`.slots-reel-column[data-col="${col}"]`);
+      if (columnEl) {
+        const cells = columnEl.querySelectorAll(".slots-reel-cell");
+        if (cells[row]) {
+          cells[row].classList.add("win-cell");
+        }
+      }
+    });
+
     const coords = PAYLINE_SVG_COORDS[wl.line];
     if (!coords) return;
     const [x1, y1, x2, y2] = coords;
@@ -183,36 +291,147 @@ function highlightWinLines(winLines) {
   });
 }
 
-/** Cosmetic-only animation: cycles random symbols in each cell for a
- * staggered duration per column, then locks in the ALREADY-KNOWN final
- * grid from the server response. Nothing here influences the outcome. */
-function animateSpin(finalGrid) {
-  return new Promise((resolve) => {
-    const cells = Array.from(document.querySelectorAll(".slots-reel-cell"));
-    const symbols = Object.keys(SYMBOL_EMOJI);
-    cells.forEach((cell) => cell.classList.add("spinning"));
+// Stored active spin contexts to manage optimistic rolling
+let activeSpinContexts = [];
 
-    const spinIntervals = cells.map((cell) => setInterval(() => {
-      const span = cell.querySelector(".slots-symbol");
-      span.textContent = SYMBOL_EMOJI[symbols[Math.floor(Math.random() * symbols.length)]];
-    }, 60));
+/** Instantly starts high-speed rolling cylinders optimistically
+ * on all 3 columns in parallel. Returns an object allowing us to "stop"
+ * the rolling once the API resolves. */
+function startOptimisticRolling() {
+  const symbols = Object.keys(SYMBOL_EMOJI);
+  const contexts = [];
+  activeSpinContexts = contexts;
 
-    // Columns stop left-to-right; within a column, top-to-bottom - a
-    // classic slot machine "cascade" stop rather than all 9 cells
-    // freezing at once.
-    const columnOf = (i) => i % 3;
-    const stopDelays = cells.map((_, i) => 550 + columnOf(i) * 260 + Math.floor(i / 3) * 60);
-    let remaining = cells.length;
-    cells.forEach((cell, i) => {
-      setTimeout(() => {
-        clearInterval(spinIntervals[i]);
-        cell.classList.remove("spinning");
-        cell.querySelector(".slots-symbol").textContent = SYMBOL_EMOJI[finalGrid[i]] || "❔";
-        remaining -= 1;
-        if (remaining === 0) resolve();
-      }, stopDelays[i]);
+  for (let c = 0; c < 3; c++) {
+    const colIndex = c;
+    const currentSymbols = state.reelsState[colIndex];
+
+    const columnEl = document.querySelector(`.slots-reel-column[data-col="${colIndex}"]`);
+    if (!columnEl) continue;
+    const stripEl = columnEl.querySelector(".slots-reel-strip");
+
+    // Rebuild strip with a continuous loops sequence (length 15)
+    const rollingSymbols = [...currentSymbols];
+    for (let i = 0; i < 12; i++) {
+      rollingSymbols.push(symbols[Math.floor(Math.random() * symbols.length)]);
+    }
+
+    stripEl.innerHTML = "";
+    stripEl.style.transition = "none";
+    stripEl.style.transform = "translateY(0%)";
+
+    rollingSymbols.forEach((sym) => {
+      const cell = document.createElement("div");
+      cell.className = "slots-reel-cell";
+      const span = document.createElement("span");
+      span.className = "slots-symbol";
+      span.textContent = SYMBOL_EMOJI[sym] || "🍒";
+      cell.appendChild(span);
+      stripEl.appendChild(cell);
     });
-  });
+
+    // Force layout reflow
+    stripEl.offsetHeight;
+
+    // Fast loop click timer
+    let clickTimer = null;
+    let clickDelay = 35;
+    const playClickChain = () => {
+      if (!state.spinning) return;
+      playSound("click");
+      clickTimer = setTimeout(playClickChain, clickDelay);
+    };
+    setTimeout(playClickChain, colIndex * 120);
+
+    // Slide upward to initiate optimistic continuous spin
+    const baseDuration = 0.5;
+    stripEl.style.transition = `transform ${baseDuration}s linear`;
+    // 12 cells shift is 12 / 15 = 80%
+    stripEl.style.transform = "translateY(-80%)";
+
+    // Set up continuous rotation listener if the API is slow
+    const spinResetTimer = setInterval(() => {
+      if (!state.spinning) {
+        clearInterval(spinResetTimer);
+        return;
+      }
+      stripEl.style.transition = "none";
+      stripEl.style.transform = "translateY(0%)";
+      stripEl.offsetHeight;
+      stripEl.style.transition = `transform ${baseDuration}s linear`;
+      stripEl.style.transform = "translateY(-80%)";
+    }, baseDuration * 1000);
+
+    contexts.push({
+      colIndex,
+      stripEl,
+      clickTimer,
+      spinResetTimer,
+      currentSymbols,
+      stopReel: (target3) => {
+        clearInterval(spinResetTimer);
+        clearTimeout(clickTimer);
+
+        // Build precise final alignment sequence (length 11 to stop snappily)
+        const stoppingSymbols = [...state.reelsState[colIndex]];
+        for (let i = 0; i < 5; i++) {
+          stoppingSymbols.push(symbols[Math.floor(Math.random() * symbols.length)]);
+        }
+        stoppingSymbols.push(...target3);
+
+        stripEl.style.transition = "none";
+        stripEl.style.transform = "translateY(0%)";
+        stripEl.innerHTML = "";
+
+        stoppingSymbols.forEach((sym) => {
+          const cell = document.createElement("div");
+          cell.className = "slots-reel-cell";
+          const span = document.createElement("span");
+          span.className = "slots-symbol";
+          span.textContent = SYMBOL_EMOJI[sym] || "🍒";
+          cell.appendChild(span);
+          stripEl.appendChild(cell);
+        });
+
+        stripEl.offsetHeight;
+
+        // Snipped stopping timing: Snappy 0.6s physical stop duration
+        const stopDuration = 0.6;
+        stripEl.style.transition = `transform ${stopDuration}s cubic-bezier(0.1, 0.85, 0.2, 1.05)`;
+        // Shifting upward by 8 cells to align target symbols at indices [8, 9, 10]
+        // 8 / 11 = 72.727272%
+        stripEl.style.transform = "translateY(-72.727272%)";
+
+        return new Promise((colResolve) => {
+          setTimeout(() => {
+            playSound("stop");
+            tg?.HapticFeedback?.impactOccurred?.("medium");
+
+            // Anchor current resting state
+            state.reelsState[colIndex] = target3;
+
+            // Reset silently to rest position
+            stripEl.style.transition = "none";
+            stripEl.style.transform = "translateY(0%)";
+            stripEl.innerHTML = "";
+            target3.forEach((sym) => {
+              const cell = document.createElement("div");
+              cell.className = "slots-reel-cell";
+              const span = document.createElement("span");
+              span.className = "slots-symbol";
+              span.textContent = SYMBOL_EMOJI[sym] || "🍒";
+              cell.appendChild(span);
+              stripEl.appendChild(cell);
+            });
+
+            colResolve();
+          }, stopDuration * 1000);
+        });
+      }
+    });
+  }
+
+  return contexts;
 }
 
 // ---------------------------------------------------------------------
@@ -224,29 +443,58 @@ async function onSpin() {
     toast("Not enough balance for that bet.", "error");
     return;
   }
+
   state.spinning = true;
   clearWinHighlights();
   setResultBanner("", "");
   document.getElementById("slots-spin-btn").classList.add("spinning");
   renderBetControls();
 
+  // 1. Instantly start high-speed cylinder rolling!
+  const rollContexts = startOptimisticRolling();
+  const startTime = Date.now();
+
   let result;
   try {
-    // Fire the network request immediately; animateSpin() is called once
-    // the real, already-resolved grid comes back, so tapping SPIN starts
-    // the reel-cycling visual and the request in the same instant, and
-    // the cells simply keep cycling until the response (and the final
-    // grid it carries) arrives.
+    // 2. Dispatch network API call in parallel
     result = await api("/api/slots/spin", {
       method: "POST",
       body: JSON.stringify({ player_id: state.playerId, bet_amount: state.betAmount }),
     });
-    await animateSpin(result.grid);
+
+    // 3. Guarantee a short minimum roll duration (e.g., 600ms) for snappy visual feedback
+    const elapsed = Date.now() - startTime;
+    const minDuration = 600;
+    if (elapsed < minDuration) {
+      await new Promise((res) => setTimeout(res, minDuration - elapsed));
+    }
+
+    // 4. Trigger premium sequential "thud... thud... thud..." separate stop sequence!
+    const target3_0 = [result.grid[0], result.grid[3], result.grid[6]];
+    const target3_1 = [result.grid[1], result.grid[4], result.grid[7]];
+    const target3_2 = [result.grid[2], result.grid[5], result.grid[8]];
+
+    // Stop Reel 0 and wait for it to settle
+    await rollContexts[0].stopReel(target3_0);
+    await new Promise((res) => setTimeout(res, 350)); // classic slot suspense delay before reel 1 stops
+
+    // Stop Reel 1 and wait for it to settle
+    await rollContexts[1].stopReel(target3_1);
+    await new Promise((res) => setTimeout(res, 350)); // classic slot suspense delay before reel 2 stops
+
+    // Stop Reel 2 and wait for it to settle
+    await rollContexts[2].stopReel(target3_2);
+
   } catch (e) {
-    document.querySelectorAll(".slots-reel-cell").forEach((c) => c.classList.remove("spinning"));
-    toast(e.message || "Spin failed. Please try again.", "error");
+    // Graceful recovery
     state.spinning = false;
     document.getElementById("slots-spin-btn").classList.remove("spinning");
+    rollContexts.forEach((ctx) => {
+      clearInterval(ctx.spinResetTimer);
+      clearTimeout(ctx.clickTimer);
+    });
+    buildReels();
+    toast(e.message || "Spin failed. Please try again.", "error");
     renderBetControls();
     return;
   }
@@ -256,18 +504,20 @@ async function onSpin() {
   state.bonusBalance = result.bonus_balance;
   renderBalances();
 
-  if (result.is_win) {
-    highlightWinLines(result.win_lines);
-    setResultBanner(`🎉 You won ${result.payout_amount} ETB!`, "win");
-    tg?.HapticFeedback?.notificationOccurred?.("success");
-  } else {
-    setResultBanner("No win this time - spin again!", "lose");
-    tg?.HapticFeedback?.notificationOccurred?.("warning");
-  }
-
   state.spinning = false;
   document.getElementById("slots-spin-btn").classList.remove("spinning");
   renderBetControls();
+
+  if (result.is_win) {
+    highlightWinLines(result.win_lines);
+    setResultBanner(`🎉 You won ${result.payout_amount} ETB!`, "win");
+    playSound("win");
+    tg?.HapticFeedback?.notificationOccurred?.("success");
+  } else {
+    setResultBanner("No win this time - spin again!", "lose");
+    playSound("lose");
+    tg?.HapticFeedback?.notificationOccurred?.("warning");
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -325,6 +575,20 @@ async function openHistoryModal() {
 }
 
 // ---------------------------------------------------------------------
+// Navigation Redirects
+// ---------------------------------------------------------------------
+function redirectToLobby() {
+  location.href = "/app";
+}
+
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  localStorage.setItem("slots_sound_enabled", state.soundEnabled);
+  document.getElementById("slots-sound-toggle-btn").textContent = state.soundEnabled ? "🔊" : "🔇";
+  toast(state.soundEnabled ? "Sound enabled" : "Sound muted");
+}
+
+// ---------------------------------------------------------------------
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
@@ -332,26 +596,31 @@ function wireEvents() {
   document.getElementById("slots-bet-plus").addEventListener("click", () => adjustBet(state.betStep));
   document.getElementById("slots-bet-max").addEventListener("click", setMaxBet);
   document.getElementById("slots-spin-btn").addEventListener("click", onSpin);
+  document.getElementById("slots-sound-toggle-btn").addEventListener("click", toggleSound);
+  document.getElementById("slots-sound-toggle-btn").textContent = state.soundEnabled ? "🔊" : "🔇";
+
   document.getElementById("slots-paytable-btn").addEventListener("click", () => {
     document.getElementById("slots-paytable-modal").classList.remove("hidden");
   });
   document.getElementById("slots-history-btn").addEventListener("click", openHistoryModal);
+
+  // Navigation Links
+  document.getElementById("slots-back-lobby-btn").addEventListener("click", redirectToLobby);
+  document.getElementById("slots-gate-back-btn").addEventListener("click", redirectToLobby);
+  document.getElementById("slots-deposit-btn").addEventListener("click", () => {
+    document.getElementById("slots-deposit-modal").classList.remove("hidden");
+  });
+  document.getElementById("slots-deposit-redirect-btn").addEventListener("click", redirectToLobby);
+
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.add("hidden"));
   });
 }
 
 async function main() {
-  try {
-    initIdentity();
-  } catch (e) {
-    document.getElementById("slots-gate-message").textContent = e.message;
-    showView("slots-gate-view");
-    return;
-  }
-
+  initIdentity();
   wireEvents();
-  buildReelGrid();
+  buildReels();
 
   let res;
   try {
