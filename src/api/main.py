@@ -109,6 +109,14 @@ _link_codes: LinkCodeRepository | None = None
 # running for it, so we never double-schedule background tasks.
 _active_lobby_timers: Set[str] = set()
 _active_draw_loops: Set[str] = set()
+
+# Tie-break-only fairness window: when two or more auto-eligible cards
+# complete a winning pattern on the exact same drawn number, anyone who
+# won within this many seconds is tried LAST among the tied candidates
+# (see auto_draw_task). This never blocks a genuine win - a recent
+# winner still wins if they're the only one who completed the pattern -
+# it only stops them from sweeping every close race.
+RECENT_WINNER_DEPRIORITIZE_SECONDS = 15 * 60
 # room_id -> True while a background bot-fill task is already trickling
 # bots into that room, so a burst of /api/session polls doesn't launch
 # several overlapping fill tasks for the same room.
@@ -2341,50 +2349,85 @@ async def auto_draw_task(room_id: str):
                         }
                         if auto_players:
                             pattern_name = room_after.pattern.get("id", "any_line")
-                            for card in cards:
-                                if card.owner_id not in auto_players:
-                                    continue
-                                from src.services.game_service import PatternVerifier
-                                eff = PatternVerifier.compute_effective_grid(
-                                    card.grid, room_after.called_numbers
+                            from src.services.game_service import PatternVerifier
+
+                            # Collect every auto-eligible card that has ALREADY
+                            # completed the pattern on this draw. 75-ball bingo
+                            # regularly produces more than one simultaneous
+                            # completion (especially with a room full of bots),
+                            # and `cards` above comes back in whatever order
+                            # the DB happens to return rows in - NOT a random
+                            # order. Deciding the winner by "first in that
+                            # list" would silently and permanently favor
+                            # whoever's card row sorts first (e.g. whoever
+                            # joined earliest), every single round, in every
+                            # room. That is the actual cause of a single
+                            # account appearing to "always win" - not the
+                            # draw itself, which is genuinely random.
+                            completed = [
+                                card for card in cards
+                                if card.owner_id in auto_players
+                                and PatternVerifier.verify_pattern(
+                                    PatternVerifier.compute_effective_grid(card.grid, room_after.called_numbers),
+                                    pattern_name, room_after.variant,
                                 )
-                                if PatternVerifier.verify_pattern(eff, pattern_name, room_after.variant):
-                                    # This player has bingo — claim the win server-side now.
-                                    owner = next((p for p in players if p.id == card.owner_id), None)
-                                    player_name = owner.display_name if owner else card.owner_id
-                                    outcome = await get_room_service().claim_win(
-                                        room_id, card.owner_id, card.id, player_name=player_name
+                            ]
+
+                            if completed:
+                                # Tie-break fairness: among everyone who
+                                # completed on this exact draw, prefer anyone
+                                # who HASN'T won very recently over someone
+                                # who just won. This never blocks a genuine
+                                # win - if the only person who completed the
+                                # pattern is a recent winner, they still win -
+                                # it only reorders who gets tried first when
+                                # there's a real tie to break.
+                                recent_winner_ids = await get_room_service().claims.list_recent_winner_ids(
+                                    within_seconds=RECENT_WINNER_DEPRIORITIZE_SECONDS
+                                )
+                                not_recent = [c for c in completed if c.owner_id not in recent_winner_ids]
+                                recent = [c for c in completed if c.owner_id in recent_winner_ids]
+                                random.shuffle(not_recent)
+                                random.shuffle(recent)
+                                completed = not_recent + recent
+
+                            for card in completed:
+                                # This player has bingo — claim the win server-side now.
+                                owner = next((p for p in players if p.id == card.owner_id), None)
+                                player_name = owner.display_name if owner else card.owner_id
+                                outcome = await get_room_service().claim_win(
+                                    room_id, card.owner_id, card.id, player_name=player_name
+                                )
+                                if outcome.won:
+                                    # Broadcast the win and stop the draw loop.
+                                    pattern_map = {
+                                        "any_line": "a Line, Diagonal, or 4 Corners",
+                                        "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
+                                        "horizontal_line": "a Horizontal Line",
+                                        "vertical_line": "a Vertical Line",
+                                        "diagonal": "a Diagonal Line",
+                                        "four_corners": "4 Corners",
+                                        "full_house": "a Full House",
+                                    }
+                                    nice_pattern = pattern_map.get(pattern_name, pattern_name.replace("_", " ").title())
+                                    await manager.broadcast(room_id, {
+                                        "type": "winner_announced",
+                                        "player_id": card.owner_id,
+                                        "player_name": player_name,
+                                        "card": {"cartela_number": card.cartela_number, "grid": outcome.card.grid if outcome.card else card.grid},
+                                        "pattern_name": nice_pattern,
+                                        "payout": outcome.payout,
+                                        "prize_pool": outcome.winner.get("prize_pool", 0) if outcome.winner else 0,
+                                        "auto_claimed": True,
+                                    })
+                                    logger.info(
+                                        "Auto-claim: server claimed win for player %s on card %s in room %s",
+                                        card.owner_id, card.id, room_id
                                     )
-                                    if outcome.won:
-                                        # Broadcast the win and stop the draw loop.
-                                        pattern_map = {
-                                            "any_line": "a Line, Diagonal, or 4 Corners",
-                                            "any_line_or_corners": "a Line, Diagonal, or 4 Corners",
-                                            "horizontal_line": "a Horizontal Line",
-                                            "vertical_line": "a Vertical Line",
-                                            "diagonal": "a Diagonal Line",
-                                            "four_corners": "4 Corners",
-                                            "full_house": "a Full House",
-                                        }
-                                        nice_pattern = pattern_map.get(pattern_name, pattern_name.replace("_", " ").title())
-                                        await manager.broadcast(room_id, {
-                                            "type": "winner_announced",
-                                            "player_id": card.owner_id,
-                                            "player_name": player_name,
-                                            "card": {"cartela_number": card.cartela_number, "grid": outcome.card.grid if outcome.card else card.grid},
-                                            "pattern_name": nice_pattern,
-                                            "payout": outcome.payout,
-                                            "prize_pool": outcome.winner.get("prize_pool", 0) if outcome.winner else 0,
-                                            "auto_claimed": True,
-                                        })
-                                        logger.info(
-                                            "Auto-claim: server claimed win for player %s on card %s in room %s",
-                                            card.owner_id, card.id, room_id
-                                        )
-                                        break  # first winner ends the round — stop checking cards
-                                    elif outcome.is_valid and not outcome.won:
-                                        # Another claim beat us to it — round is over.
-                                        break
+                                    break  # first winner ends the round — stop checking cards
+                                elif outcome.is_valid and not outcome.won:
+                                    # Another claim beat us to it — round is over.
+                                    break
             except Exception:
                 # Auto-claim errors must never crash the draw loop.
                 # The round continues; the player can still claim manually.

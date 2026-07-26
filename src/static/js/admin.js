@@ -669,7 +669,8 @@ async function loadSlotSpins(winsOnly = false) {
 /* ===========================================================================
    Users directory
    =========================================================================== */
-let _allUsers = [];
+let _allUsers = [];       // last unfiltered page - only used to restore the view when search is cleared
+let _lastRenderedUsers = []; // whatever is ACTUALLY on screen right now (filtered or not)
 let _selectedUserForManage = null;
 
 async function loadUsers(searchQuery = "") {
@@ -698,6 +699,9 @@ async function loadUsers(searchQuery = "") {
 }
 
 function renderUsers(users) {
+  // Always keep this in sync with what's actually rendered - search
+  // results included - so Manage buttons for those rows can be found.
+  _lastRenderedUsers = users || [];
   const list = document.getElementById("users-list");
   if (!users || !users.length) { list.innerHTML = emptyState("👥", "No registered users yet."); return; }
   list.innerHTML = users.map((u) => {
@@ -722,7 +726,9 @@ function renderUsers(users) {
   }).join("");
 }
 
-function findUserById(id) { return _allUsers.find((u) => u.id === id); }
+function findUserById(id) {
+  return _lastRenderedUsers.find((u) => u.id === id) || _allUsers.find((u) => u.id === id);
+}
 
 function openUserManageModal(user) {
   _selectedUserForManage = user;
