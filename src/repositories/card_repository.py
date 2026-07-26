@@ -43,7 +43,9 @@ class CardRepository(BaseRepository):
         return card
 
     async def list_by_room(self, room_id: str) -> List[Card]:
-        rows = await self._fetch("SELECT * FROM cards WHERE room_id = $1", room_id)
+        rows = await self._fetch(
+            "SELECT * FROM cards WHERE room_id = $1 ORDER BY created_at, id", room_id
+        )
         return [c for c in (self._parse(r) for r in rows) if c is not None]
 
     async def list_by_room_and_owner(self, room_id: str, owner_id: str) -> List[Card]:

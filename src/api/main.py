@@ -19,6 +19,7 @@ import logging
 import os
 import random
 import re
+import secrets
 import string
 import uuid
 from contextlib import asynccontextmanager
@@ -2387,8 +2388,23 @@ async def auto_draw_task(room_id: str):
                                 )
                                 not_recent = [c for c in completed if c.owner_id not in recent_winner_ids]
                                 recent = [c for c in completed if c.owner_id in recent_winner_ids]
-                                random.shuffle(not_recent)
-                                random.shuffle(recent)
+                                # Use the same cryptographically secure RNG as
+                                # the ball draw itself (secrets.SystemRandom),
+                                # not the Mersenne-Twister-backed `random`
+                                # module, so the tie-break shares the same
+                                # randomness guarantees as the rest of the game.
+                                _tie_rng = secrets.SystemRandom()
+                                _tie_rng.shuffle(not_recent)
+                                _tie_rng.shuffle(recent)
+                                if len(completed) > 1:
+                                    logger.info(
+                                        "Auto-claim tie in room %s on draw %s: %d cards completed "
+                                        "simultaneously (%d recent-winner deprioritized); "
+                                        "resolved order: %s",
+                                        room_id, room_after.called_numbers[-1] if room_after.called_numbers else None,
+                                        len(completed), len(recent),
+                                        [c.owner_id for c in (not_recent + recent)],
+                                    )
                                 completed = not_recent + recent
 
                             for card in completed:
