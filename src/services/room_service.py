@@ -139,11 +139,20 @@ class RoomService:
                 "max_bots": s.max_bots_bonus,
                 "funding_mode": "bonus_only",
             }
-        # "real_10" / unknown track name -> the original default track
+        # "real_10" / unknown track name -> the original default track.
+        # Deliberately NOT "or"-ing with the legacy stake_amount /
+        # bot_system_enabled / max_bots_to_join fields here: the 20260726
+        # migration backfills these _real_10 columns from the legacy ones
+        # exactly once, at migration time, so they always start correct.
+        # From then on the _real_10 column is the sole source of truth -
+        # falling back to the legacy field on every read would mean an
+        # admin explicitly turning real_10 bots OFF via the new per-track
+        # toggle could be silently overridden back ON by a stale legacy
+        # bot_system_enabled=True sitting untouched in the same row.
         return {
-            "stake_amount": s.stake_amount_real_10 or s.stake_amount,
-            "bot_enabled": s.bot_enabled_real_10 or s.bot_system_enabled,
-            "max_bots": s.max_bots_real_10 or s.max_bots_to_join,
+            "stake_amount": s.stake_amount_real_10,
+            "bot_enabled": s.bot_enabled_real_10,
+            "max_bots": s.max_bots_real_10,
             "funding_mode": "real_only",
         }
 

@@ -317,21 +317,59 @@
           </div>
 
           <div class="settings-group">
-            <div class="settings-group-title">🤖 Automated systems</div>
-            <div class="toggle-row" style="margin-bottom:1.1rem;">
+            <div class="settings-group-title">🤖 Automated systems (per room)</div>
+            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">
+              Each of the 3 rooms has its own bot toggle and its own max-bots count - turning bots
+              on for one room does NOT affect the others.
+            </p>
+
+            <div class="toggle-row" style="margin-bottom:0.6rem;">
               <div class="trow-text">
-                <div class="toggle-label">Automated bot system</div>
-                <p class="muted small">When active, Ethiopian bot players automatically enter rounds to keep games moving.</p>
+                <div class="toggle-label">💵 Real Money Room (10 birr) bots</div>
+                <p class="muted small">Bots joining this room stake and win/lose REAL, withdrawable money.</p>
               </div>
-              <label class="toggle-switch"><input type="checkbox" id="s-bot-system-enabled" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-10" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
             </div>
             <div class="field">
-              <label for="s-max-bots-to-join">Max bots per round (1–50)</label>
+              <label for="s-max-bots-real-10">Max bots per round - Real Money (10 birr)</label>
               <div class="inline-save-row">
-                <input type="number" id="s-max-bots-to-join" placeholder="10" min="1" max="50" />
-                <button type="button" id="save-max-bots-btn" class="btn btn-ghost">Save</button>
+                <input type="number" id="s-max-bots-real-10" placeholder="10" min="1" max="50" />
+                <button type="button" id="save-max-bots-real-10-btn" class="btn btn-ghost">Save</button>
               </div>
-              <p class="field-help">How many bots may enter a waiting round when the bot system is active.</p>
+            </div>
+
+            <div class="settings-divider"></div>
+
+            <div class="toggle-row" style="margin-bottom:0.6rem;">
+              <div class="trow-text">
+                <div class="toggle-label">🔥 High Stakes Room (50 birr) bots</div>
+                <p class="muted small">Bots joining this room stake and win/lose REAL, withdrawable money.</p>
+              </div>
+              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-50" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+            </div>
+            <div class="field">
+              <label for="s-max-bots-real-50">Max bots per round - High Stakes (50 birr)</label>
+              <div class="inline-save-row">
+                <input type="number" id="s-max-bots-real-50" placeholder="10" min="1" max="50" />
+                <button type="button" id="save-max-bots-real-50-btn" class="btn btn-ghost">Save</button>
+              </div>
+            </div>
+
+            <div class="settings-divider"></div>
+
+            <div class="toggle-row" style="margin-bottom:0.6rem;">
+              <div class="trow-text">
+                <div class="toggle-label">🎁 Bonus Room bots</div>
+                <p class="muted small">Bots joining this room stake and win/lose bonus credit ONLY - never real money.</p>
+              </div>
+              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-bonus" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+            </div>
+            <div class="field">
+              <label for="s-max-bots-bonus">Max bots per round - Bonus Room</label>
+              <div class="inline-save-row">
+                <input type="number" id="s-max-bots-bonus" placeholder="10" min="1" max="50" />
+                <button type="button" id="save-max-bots-bonus-btn" class="btn btn-ghost">Save</button>
+              </div>
             </div>
 
             <div class="settings-divider">
@@ -348,7 +386,9 @@
           <div class="settings-group">
             <div class="settings-group-title">🎮 Game economy</div>
             <div class="form-grid">
-              <div class="field"><label for="s-stake">Stake per round (ETB)</label><input type="number" id="s-stake" placeholder="50" /></div>
+              <div class="field"><label for="s-stake">💵 Real Money Room (10 birr) stake</label><input type="number" id="s-stake" placeholder="10" /></div>
+              <div class="field"><label for="s-stake-real-50">🔥 High Stakes Room stake</label><input type="number" id="s-stake-real-50" placeholder="50" /></div>
+              <div class="field"><label for="s-stake-bonus">🎁 Bonus Room stake (bonus credit)</label><input type="number" id="s-stake-bonus" placeholder="10" /></div>
               <div class="field"><label for="s-bonus">Registration bonus (ETB)</label><input type="number" id="s-bonus" placeholder="50" /></div>
               <div class="field"><label for="s-referral-bonus">Referral bonus per invite (ETB)</label><input type="number" id="s-referral-bonus" placeholder="20" /></div>
               <div class="field"><label for="s-referral-cap">Max referrals per user</label><input type="number" id="s-referral-cap" placeholder="3" min="0" /></div>

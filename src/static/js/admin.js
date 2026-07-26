@@ -1035,9 +1035,15 @@ async function loadSettings() {
   document.getElementById("s-cartela-max").value = s.cartela_max;
   document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
   document.getElementById("s-support-contact").value = s.support_contact || "@safric_support_1";
-  document.getElementById("s-bot-system-enabled").checked = !!s.bot_system_enabled;
   document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
-  document.getElementById("s-max-bots-to-join").value = s.max_bots_to_join || 10;
+  document.getElementById("s-bot-enabled-real-10").checked = !!s.bot_enabled_real_10;
+  document.getElementById("s-bot-enabled-real-50").checked = !!s.bot_enabled_real_50;
+  document.getElementById("s-bot-enabled-bonus").checked = !!s.bot_enabled_bonus;
+  document.getElementById("s-max-bots-real-10").value = s.max_bots_real_10 || 10;
+  document.getElementById("s-max-bots-real-50").value = s.max_bots_real_50 || 10;
+  document.getElementById("s-max-bots-bonus").value = s.max_bots_bonus || 10;
+  document.getElementById("s-stake-real-50").value = s.stake_amount_real_50 || 50;
+  document.getElementById("s-stake-bonus").value = s.stake_amount_bonus || 10;
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -1047,6 +1053,9 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
       method: "PUT",
       body: JSON.stringify({
         stake_amount: Number(document.getElementById("s-stake").value),
+        stake_amount_real_10: Number(document.getElementById("s-stake").value),
+        stake_amount_real_50: Number(document.getElementById("s-stake-real-50").value),
+        stake_amount_bonus: Number(document.getElementById("s-stake-bonus").value),
         free_credit_amount: Number(document.getElementById("s-bonus").value),
         referral_bonus: Number(document.getElementById("s-referral-bonus").value),
         max_referrals_per_user: Number(document.getElementById("s-referral-cap").value),
@@ -1063,9 +1072,13 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
         cartela_max: Number(document.getElementById("s-cartela-max").value),
         game_inactivity_timeout_minutes: Number(document.getElementById("s-timeout").value),
         support_contact: document.getElementById("s-support-contact").value.trim(),
-        bot_system_enabled: document.getElementById("s-bot-system-enabled").checked,
         deposits_enabled: document.getElementById("s-deposits-enabled").checked,
-        max_bots_to_join: Number(document.getElementById("s-max-bots-to-join").value),
+        bot_enabled_real_10: document.getElementById("s-bot-enabled-real-10").checked,
+        bot_enabled_real_50: document.getElementById("s-bot-enabled-real-50").checked,
+        bot_enabled_bonus: document.getElementById("s-bot-enabled-bonus").checked,
+        max_bots_real_10: Number(document.getElementById("s-max-bots-real-10").value),
+        max_bots_real_50: Number(document.getElementById("s-max-bots-real-50").value),
+        max_bots_bonus: Number(document.getElementById("s-max-bots-bonus").value),
       }),
     });
     toast("Settings saved", "success");
@@ -1169,15 +1182,35 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
   }
 });
 
-document.getElementById("s-bot-system-enabled")?.addEventListener("change", async (e) => {
-  const enabled = e.target.checked;
-  try {
-    await api("/api/admin/bot-system/toggle", { method: "POST", body: JSON.stringify({ enabled }) });
-    toast(enabled ? "Automated bot system ENABLED" : "Automated bot system DISABLED", enabled ? "success" : "info");
-  } catch (err) {
-    e.target.checked = !enabled;
-    toast(err.message, "error");
-  }
+const BOT_TRACKS = [
+  { track: "real_10", toggleId: "s-bot-enabled-real-10", maxBotsId: "s-max-bots-real-10", saveBtnId: "save-max-bots-real-10-btn", label: "Real Money Room (10 birr)" },
+  { track: "real_50", toggleId: "s-bot-enabled-real-50", maxBotsId: "s-max-bots-real-50", saveBtnId: "save-max-bots-real-50-btn", label: "High Stakes Room (50 birr)" },
+  { track: "bonus", toggleId: "s-bot-enabled-bonus", maxBotsId: "s-max-bots-bonus", saveBtnId: "save-max-bots-bonus-btn", label: "Bonus Room" },
+];
+
+BOT_TRACKS.forEach(({ track, toggleId, maxBotsId, saveBtnId, label }) => {
+  document.getElementById(toggleId)?.addEventListener("change", async (e) => {
+    const enabled = e.target.checked;
+    try {
+      await api("/api/admin/bot-system/toggle", { method: "POST", body: JSON.stringify({ enabled, track }) });
+      toast(enabled ? `${label} bots ENABLED` : `${label} bots DISABLED`, enabled ? "success" : "info");
+    } catch (err) {
+      e.target.checked = !enabled;
+      toast(err.message, "error");
+    }
+  });
+
+  document.getElementById(saveBtnId)?.addEventListener("click", async () => {
+    const val = Number(document.getElementById(maxBotsId).value);
+    if (!val || val < 1 || val > 50) { toast("Enter a valid number of bots between 1 and 50", "error"); return; }
+    const fieldMap = { real_10: "max_bots_real_10", real_50: "max_bots_real_50", bonus: "max_bots_bonus" };
+    try {
+      await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ [fieldMap[track]]: val }) });
+      toast(`${label}: max bots per round updated to ${val}`, "success");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
 });
 
 document.getElementById("s-deposits-enabled")?.addEventListener("change", async (e) => {
@@ -1187,17 +1220,6 @@ document.getElementById("s-deposits-enabled")?.addEventListener("change", async 
     toast(enabled ? "Player deposits OPENED" : "Player deposits CLOSED", enabled ? "success" : "info");
   } catch (err) {
     e.target.checked = !enabled;
-    toast(err.message, "error");
-  }
-});
-
-document.getElementById("save-max-bots-btn")?.addEventListener("click", async () => {
-  const val = Number(document.getElementById("s-max-bots-to-join").value);
-  if (!val || val < 1 || val > 50) { toast("Enter a valid number of bots between 1 and 50", "error"); return; }
-  try {
-    await api("/api/admin/settings", { method: "PUT", body: JSON.stringify({ max_bots_to_join: val }) });
-    toast(`Max bots per round updated to ${val}`, "success");
-  } catch (err) {
     toast(err.message, "error");
   }
 });

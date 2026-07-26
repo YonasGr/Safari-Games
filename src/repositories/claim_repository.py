@@ -12,9 +12,9 @@ class ClaimRepository(BaseRepository):
         """Player IDs that have an accepted (i.e. actually won) claim
         within the last `within_seconds`, across every room/track.
 
-        Used purely as a *tie-break* signal (see room draw loop's
-        simultaneous-completion handling) - never to block a genuine
-        win outright, only to avoid handing every close race to
+        Used purely as a *tie-break* signal (see the auto-claim tie-break
+        in main.py's draw loop) - never to block a genuine win outright,
+        only to avoid handing every close simultaneous-completion race to
         whoever happened to win most recently.
         """
         cutoff = datetime.now(timezone.utc) - timedelta(seconds=within_seconds)
