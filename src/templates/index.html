@@ -26,7 +26,7 @@
       </button>
     </div>
     <div class="topbar-actions">
-      <button id="rooms-btn" class="profile-icon-btn hidden" title="Switch Room" aria-label="Rooms">
+      <button id="rooms-btn" class="profile-icon-btn hidden" title="ክፍል ቀይር" aria-label="ክፍሎች">
         <span class="profile-icon-emoji">🏠</span>
       </button>
       <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
@@ -54,11 +54,13 @@
 
     <!-- The FIRST screen a player sees: pick which of the 3 rooms to
          play in. Each card is fetched live from /api/lobby (state,
-         player count, prize pool) - see loadTrackSelect() in app.js. -->
+         player count, prize pool) - see loadTrackSelect() in app.js.
+         This screen's text is in Amharic - all other screens stay
+         English (per explicit request: only the room-choosing screen). -->
     <div id="track-select-view" class="view">
       <div class="lobby-header">
-        <div class="view-title-row"><h2>🏠 Choose a Room</h2></div>
-        <p class="muted">Pick a room to join. You can switch rooms any time with the 🏠 button.</p>
+        <div class="view-title-row"><h2>🏠 ክፍል ይምረጡ</h2></div>
+        <p class="muted">የሚቀላቀሉበትን ክፍል ይምረጡ። በማንኛውም ጊዜ ከላይ ባለው 🏠 አዝራር ክፍል መቀየር ይችላሉ።</p>
       </div>
       <div id="track-cards" class="track-cards">
         <div class="loader" style="margin: 2rem auto;"></div>

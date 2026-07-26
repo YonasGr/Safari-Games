@@ -67,27 +67,30 @@ const BINGO_MIN_BALL = 1;
 const BINGO_MAX_BALL = 75;
 
 // Labels/descriptions for the 3 rooms shown on the room-select screen.
-// Order here is display order.
+// Order here is display order. In Amharic - this screen's text is
+// deliberately localized (the rest of the app stays English) since
+// players are Ethiopia-based and the new 3-room change could otherwise
+// be confusing.
 const TRACK_META = {
   real_10: {
     icon: "💵",
-    title: "Real Money Room",
-    subtitle: "10 Birr per game",
-    desc: "Play with your deposited balance. Winnings are real money and withdrawable.",
+    title: "እውነተኛ ገንዘብ ክፍል",
+    subtitle: "በጨዋታ 10 ብር",
+    desc: "በገባው ቀሪ ሂሳብዎ ይጫወቱ። ማሸነፍ እውነተኛ እና ሊወጣ የሚችል ገንዘብ ነው።",
     balanceKind: "real",
   },
   real_50: {
     icon: "🔥",
-    title: "High Stakes Room",
-    subtitle: "50 Birr per game",
-    desc: "Bigger stake, bigger pot. Play with your deposited balance - winnings are real and withdrawable.",
+    title: "ከፍተኛ ውርርድ ክፍል",
+    subtitle: "በጨዋታ 50 ብር",
+    desc: "ትልቅ ውርርድ፣ ትልቅ ሽልማት። በገባው ቀሪ ሂሳብዎ ይጫወቱ - ማሸነፍ እውነተኛ እና ሊወጣ የሚችል ገንዘብ ነው።",
     balanceKind: "real",
   },
   bonus: {
     icon: "🎁",
-    title: "Bonus Room",
-    subtitle: "Free to play with bonus credit",
-    desc: "Play using bonus balance earned from referrals and promotions. Winnings stay as bonus credit - not withdrawable, but free to keep playing with.",
+    title: "የቦነስ ክፍል",
+    subtitle: "በቦነስ ገንዘብ በነጻ ይጫወቱ",
+    desc: "ከሪፈራል እና ከፕሮሞሽን ያገኙትን የቦነስ ቀሪ ሂሳብ ተጠቅመው ይጫወቱ። ማሸነፍ የቦነስ ገንዘብ ሆኖ ይቀራል - ሊወጣ አይችልም፣ ግን ለተጨማሪ ጨዋታ ነጻ ነው።",
     balanceKind: "bonus",
   },
 };
@@ -454,11 +457,11 @@ async function bootstrapSession() {
 // lets the player switch rooms at any time via the header 🏠 button.
 // ---------------------------------------------------------------------
 function trackStateLabel(track) {
-  if (track.state === "running") return `● Live · Round in progress`;
+  if (track.state === "running") return `● በቀጥታ · ጨዋታ በመካሄድ ላይ`;
   if (track.state === "waiting") {
-    return track.player_count > 0 ? `Waiting · ${track.player_count} joined` : "Waiting for players";
+    return track.player_count > 0 ? `በመጠባበቅ ላይ · ${track.player_count} ተቀላቅለዋል` : "ተጫዋቾችን በመጠባበቅ ላይ";
   }
-  return "Round just ended";
+  return "ጨዋታው አሁን አብቅቷል";
 }
 
 async function loadTrackSelect() {
@@ -470,7 +473,7 @@ async function loadTrackSelect() {
     container.innerHTML = "";
     const err = document.createElement("p");
     err.className = "muted small";
-    err.textContent = "Couldn't load rooms - pull down to retry.";
+    err.textContent = "ክፍሎችን መጫን አልተቻለም - እንደገና ለመሞከር ወደ ታች ይጎትቱ።";
     container.appendChild(err);
     return;
   }
@@ -495,7 +498,7 @@ async function loadTrackSelect() {
       <p class="track-card-desc">${meta.desc}</p>
       <div class="track-card-stats">
         <span class="track-card-stat">${trackStateLabel(track)}</span>
-        <span class="track-card-stat">🏆 ${track.prize_pool} ETB pot</span>
+        <span class="track-card-stat">🏆 ${track.prize_pool} ብር ሽልማት</span>
       </div>
     `;
     card.addEventListener("click", () => selectTrack(trackId));
@@ -512,7 +515,7 @@ async function selectTrack(trackId) {
   try {
     await bootstrapSession();
   } catch (e) {
-    toast(e.message || "Couldn't join that room - please try again.", "error");
+    toast(e.message || "ክፍሉን መቀላቀል አልተቻለም - እባክዎ እንደገና ይሞክሩ።", "error");
     await switchToTrackSelect();
   }
 }
@@ -1806,7 +1809,7 @@ function wireEvents() {
   );
   document.getElementById("rooms-btn")?.addEventListener("click", () => {
     if (state.room?.state === "running") {
-      toast("You can switch rooms once this round finishes.", "info");
+      toast("ይህ ዙር ካለቀ በኋላ ክፍል መቀየር ይችላሉ።", "info");
       return;
     }
     switchToTrackSelect();
