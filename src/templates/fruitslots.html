@@ -19,15 +19,14 @@
     </div>
   </div>
 
-  <!-- Gate screen: shown when the account isn't allowed to play yet
-       (admin_only_mode and not an admin, game disabled, banned, or the
-       Mini App wasn't opened from Telegram at all). -->
+  <!-- Gate screen: shown when the account isn't allowed to play yet -->
   <div id="slots-gate-view" class="slots-view">
     <div class="slots-gate-inner">
       <div class="slots-gate-emoji">🔒</div>
       <h1>Fruit Slots</h1>
       <p id="slots-gate-message" class="muted">This game isn't available to your account yet.</p>
       <p class="muted small">Safari Games · Bingo is still open as usual in the main app.</p>
+      <button id="slots-gate-back-btn" class="slots-lobby-nav-btn" style="margin-top: 1.5rem;">Go to Safari Bingo</button>
     </div>
   </div>
 
@@ -35,6 +34,7 @@
   <div id="slots-game-view" class="slots-view">
     <header id="slots-top-bar">
       <div class="slots-brand">
+        <button id="slots-back-lobby-btn" class="slots-back-btn" title="Back to Safari Bingo" aria-label="Back to Safari Bingo">◀</button>
         <span class="slots-brand-emoji">🎰</span>
         <span class="slots-brand-text">Fruit Slots</span>
         <span id="slots-beta-badge" class="slots-beta-badge hidden">TEST</span>
@@ -50,16 +50,37 @@
         </button>
       </div>
       <div class="slots-top-actions">
+        <button id="slots-deposit-btn" class="slots-top-action-btn" title="Add Balance" aria-label="Deposit">💳 Deposit</button>
+        <button id="slots-sound-toggle-btn" class="slots-icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
         <button id="slots-history-btn" class="slots-icon-btn" title="My spins" aria-label="History">🕓</button>
         <button id="slots-paytable-btn" class="slots-icon-btn" title="Paytable" aria-label="Paytable">ℹ️</button>
       </div>
     </header>
 
     <main class="slots-main">
-      <div class="slots-machine">
+      <div id="slots-machine" class="slots-machine">
+        <div class="slots-cabinet-trim">
+          <div class="slots-trim-lines">
+            <div class="slots-trim-line short"></div>
+            <div class="slots-trim-line long"></div>
+          </div>
+          <div class="slots-status-leds">
+            <div class="slots-led active-gold" title="System Ready Indicator"></div>
+            <div class="slots-led active-green" title="Win Celebration Beacon"></div>
+          </div>
+        </div>
         <div class="slots-machine-glow"></div>
         <div id="slots-reel-grid" class="slots-reel-grid">
-          <!-- 9 cells injected by JS -->
+          <!-- 3 Vertical physical columns will be injected and animated by JS -->
+          <div class="slots-reel-column" data-col="0">
+            <div class="slots-reel-strip"></div>
+          </div>
+          <div class="slots-reel-column" data-col="1">
+            <div class="slots-reel-strip"></div>
+          </div>
+          <div class="slots-reel-column" data-col="2">
+            <div class="slots-reel-strip"></div>
+          </div>
         </div>
         <!-- Payline overlay lines are drawn/highlighted by JS after a win -->
         <svg id="slots-payline-svg" class="slots-payline-svg" viewBox="0 0 300 300" preserveAspectRatio="none"></svg>
@@ -84,24 +105,39 @@
     </main>
   </div>
 
+  <!-- Deposit modal -->
+  <div id="slots-deposit-modal" class="slots-modal-overlay hidden">
+    <div class="slots-modal">
+      <div class="slots-modal-header">
+        <h2>Deposit Funds</h2>
+        <button class="slots-modal-close" data-close="slots-deposit-modal" aria-label="Close Deposit Modal">✕</button>
+      </div>
+      <div class="slots-deposit-body">
+        <p class="muted small" style="margin-bottom:1rem;">To protect your security, automated deposit approval with verified SMS screenshots is fully integrated into the main Safari Bingo application.</p>
+        <p class="muted small" style="margin-bottom:1.5rem;">Click the button below to return to the Safari Bingo game lobby, where you can tap the Balance pill at the top of the screen to deposit funds safely and receive your slots balance instantly!</p>
+        <button id="slots-deposit-redirect-btn" class="slots-lobby-nav-btn">Deposit via Safari Bingo</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Paytable modal -->
   <div id="slots-paytable-modal" class="slots-modal-overlay hidden">
     <div class="slots-modal">
       <div class="slots-modal-header">
         <h2>Paytable</h2>
-        <button class="slots-modal-close" data-close="slots-paytable-modal" aria-label="Close">✕</button>
+        <button class="slots-modal-close" data-close="slots-paytable-modal" aria-label="Close Paytable Modal">✕</button>
       </div>
       <p class="muted small">3 matching symbols on any of the 5 lines below pays that symbol's multiplier × your bet. Multiple winning lines on one spin all pay.</p>
       <div id="slots-paytable-list" class="slots-paytable-list"></div>
       <div class="slots-paylines-diagram">
         <p class="muted small" style="margin-bottom:0.5rem;">Paylines</p>
         <svg viewBox="0 0 300 300" class="slots-paylines-preview">
-          <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg"/>
-          <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top"/>
-          <line x1="15" y1="150" x2="285" y2="150" class="slots-payline-preview-line line-mid"/>
-          <line x1="15" y1="250" x2="285" y2="250" class="slots-payline-preview-line line-bot"/>
-          <line x1="15" y1="50" x2="285" y2="250" class="slots-payline-preview-line line-d1"/>
-          <line x1="285" y1="50" x2="15" y2="250" class="slots-payline-preview-line line-d2"/>
+          <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg" aria-label="Payline grid background"/>
+          <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top" aria-label="Top horizontal line"/>
+          <line x1="15" y1="150" x2="285" y2="150" class="slots-payline-preview-line line-mid" aria-label="Middle horizontal line"/>
+          <line x1="15" y1="250" x2="285" y2="250" class="slots-payline-preview-line line-bot" aria-label="Bottom horizontal line"/>
+          <line x1="15" y1="50" x2="285" y2="250" class="slots-payline-preview-line line-d1" aria-label="Top-left to bottom-right diagonal line"/>
+          <line x1="285" y1="50" x2="15" y2="250" class="slots-payline-preview-line line-d2" aria-label="Top-right to bottom-left diagonal line"/>
         </svg>
       </div>
     </div>
@@ -112,7 +148,7 @@
     <div class="slots-modal">
       <div class="slots-modal-header">
         <h2>My Spins</h2>
-        <button class="slots-modal-close" data-close="slots-history-modal" aria-label="Close">✕</button>
+        <button class="slots-modal-close" data-close="slots-history-modal" aria-label="Close History Modal">✕</button>
       </div>
       <div id="slots-history-list" class="slots-history-list">
         <p class="muted small">Loading…</p>
