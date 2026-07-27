@@ -422,8 +422,8 @@ class EthioBingoBot:
         keyboard = [
             [InlineKeyboardButton("🎮 Play Now", callback_data="play_now")],
             [
-                InlineKeyboardButton("💳 Deposit", callback_data="topup"),
-                InlineKeyboardButton("🏧 Withdraw", callback_data="withdraw"),
+                InlineKeyboardButton("💳 ገንዘብ ማስገባት", callback_data="topup"),
+                InlineKeyboardButton("🏧 ገንዘብ ማውጣት", callback_data="withdraw"),
             ],
             [
                 InlineKeyboardButton("💰 Balance", callback_data="balance"),
@@ -503,21 +503,21 @@ class EthioBingoBot:
                 if amount <= 0:
                     raise ValueError
             except ValueError:
-                await update.message.reply_text("Please send a valid positive number (ETB).")
+                await update.message.reply_text("እባክዎ ትክክለኛ አዎንታዊ ቁጥር (በብር) ይላኩ።")
                 return
             s = await self.admin_service.get_settings()
             if amount < s.min_deposit or amount > s.max_deposit:
                 await update.message.reply_text(
-                    f"⚠️ Amount must be between {s.min_deposit} and {s.max_deposit} ETB. Please try again."
+                    f"⚠️ የሚያስገቡት መጠን ከ{s.min_deposit} እስከ {s.max_deposit} ብር መሆን አለበት። እባክዎ እንደገና ይሞክሩ።"
                 )
                 return
             context.user_data["topup_amount"] = amount
             if player.payment_name:
                 context.user_data["topup_state"] = "awaiting_sms"
                 await update.message.reply_text(
-                    f"📱 Got it - {amount} ETB.\n\n"
-                    "Now please paste the *full SMS message* you received from your payment app after completing the payment.\n\n"
-                    "⚠️ Make sure to copy the entire SMS including the transaction verification link (starts with https://).",
+                    f"📱 ደርሶናል - {amount} ብር።\n\n"
+                    "አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *የኤስኤምኤስ መልእክት* ይለጥፉ።\n\n"
+                    "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
                     parse_mode="Markdown",
                 )
             else:
@@ -525,9 +525,9 @@ class EthioBingoBot:
                 # on file yet, so grab it now.
                 context.user_data["topup_state"] = "awaiting_payment_name"
                 await update.message.reply_text(
-                    f"👤 Got it - {amount} ETB.\n\n"
-                    "What name did you use to send the payment (as it appears on the "
-                    "transfer/receipt)? We only need this once.",
+                    f"👤 ደርሶናል - {amount} ብር።\n\n"
+                    "ክፍያውን ለመላክ የተጠቀሙበት ስም ማን ነው (በደረሰኙ/በዝውውሩ ላይ በትክክል የሚታየው)? "
+                    "ይህን የምንጠይቅዎ አንድ ጊዜ ብቻ ነው።",
                     parse_mode="Markdown",
                 )
             return
@@ -535,13 +535,13 @@ class EthioBingoBot:
         # Step: waiting for the payment name on a first-ever deposit
         if context.user_data.get("topup_state") == "awaiting_payment_name":
             if len(text) < 2:
-                await update.message.reply_text("Please enter the name used for the payment.")
+                await update.message.reply_text("እባክዎ ለክፍያው የተጠቀሙበትን ስም ያስገቡ።")
                 return
             await self.players.set_payment_name(player.id, text)
             context.user_data["topup_state"] = "awaiting_sms"
             await update.message.reply_text(
-                "📱 Thanks! Now please paste the *full SMS message* you received from your payment app after completing the payment.\n\n"
-                "⚠️ Make sure to copy the entire SMS including the transaction verification link (starts with https://).",
+                "📱 አመሰግናለሁ! አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *የኤስኤምኤስ መልእክት* ይለጥፉ።\n\n"
+                "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
                 parse_mode="Markdown",
             )
             return
@@ -551,8 +551,8 @@ class EthioBingoBot:
             url = extract_verification_url(text)
             if not url:
                 await update.message.reply_text(
-                    "⚠️ No transaction verification URL (starting with https://) was found in your message.\n\n"
-                    "Please copy and paste the ENTIRE SMS message from your payment platform containing the https:// link and send it again."
+                    "⚠️ በላኩት መልእክት ውስጥ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) አልተገኘም።\n\n"
+                    "እባክዎ ከክፍያ መተግበሪያዎ የደረሰዎትን ሙሉ የኤስኤምኤስ መልእክት (ከ https:// አድራሻ ጋር) ቀድተው እንደገና ይላኩ።"
                 )
                 return
 
@@ -562,8 +562,8 @@ class EthioBingoBot:
                 context.user_data.pop("topup_amount", None)
                 context.user_data.pop("topup_method", None)
                 await update.message.reply_text(
-                    "⚠️ This transaction has already been submitted to the system.\n\n"
-                    "Please check your payment details or try a different transaction."
+                    "⚠️ ይህ ግብይት ከዚህ በፊት ለስርዓቱ ገብቷል።\n\n"
+                    "እባክዎ የክፍያ ዝርዝርዎን ያረጋግጡ ወይም የተለየ ግብይት ይሞክሩ።"
                 )
                 return
 
@@ -571,88 +571,98 @@ class EthioBingoBot:
             context.user_data["topup_url"] = url
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                "📸 Got the payment SMS!\n\n"
-                "Now send a *screenshot* of your payment confirmation.\n\n"
-                "⚠️ A real, unedited screenshot is required. Sending a fake "
-                "screenshot or a fake amount can get your account permanently suspended from the bot.",
+                "📸 የክፍያ ኤስኤምኤስ ደርሶናል!\n\n"
+                "አሁን የክፍያ ማረጋገጫ *ስክሪንሾት* ይላኩ።\n\n"
+                "⚠️ እውነተኛ እና ያልተቀየረ ስክሪንሾት መላክ ያስፈልጋል። ሀሰተኛ ስክሪንሾት ወይም "
+                "የተጭበረበረ መጠን መላክ አካውንትዎ በቋሚነት እንዲታገድ ሊያደርግ ይችላል።",
                 parse_mode="Markdown",
             )
             return
 
-        # Step: waiting for withdrawal amount
+        # Step 1: waiting for withdrawal amount
         if context.user_data.get("withdraw_state") == "awaiting_amount":
             try:
                 amount = int(text)
                 if amount <= 0:
                     raise ValueError
             except ValueError:
-                await update.message.reply_text("Please send a valid positive number (ETB).")
+                await update.message.reply_text("እባክዎ ትክክለኛ አዎንታዊ ቁጥር (በብር) ይላኩ።")
                 return
             s = await self.admin_service.get_settings()
             wallet = await self.wallets.get_or_create_wallet(player.id)
             if amount < s.min_withdrawal or amount > s.max_withdrawal:
                 await update.message.reply_text(
-                    f"⚠️ Amount must be between {s.min_withdrawal} and {s.max_withdrawal} ETB. Please try again."
+                    f"⚠️ የሚያወጡት መጠን ከ{s.min_withdrawal} እስከ {s.max_withdrawal} ብር መሆን አለበት። እባክዎ እንደገና ይሞክሩ።"
                 )
                 return
             if amount > wallet.won_balance:
                 await update.message.reply_text(
-                    f"⚠️ You can only withdraw your winnings ({wallet.won_balance} ETB). Please try a smaller amount."
+                    f"⚠️ ማውጣት የሚችሉት ካሸነፉት መጠን ({wallet.won_balance} ብር) ብቻ ነው። እባክዎ ያነሰ መጠን ይሞክሩ።"
                 )
                 return
 
             context.user_data["withdraw_amount"] = amount
-            context.user_data["withdraw_state"] = "awaiting_legal_name"
+            context.user_data["withdraw_state"] = "awaiting_address"
+            method_key = context.user_data.get("withdraw_method")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            method_name = method.name if method else "ክፍያ"
             await update.message.reply_text(
-                "👤 Please enter your *full legal name* as it appears on your ID/bank account:",
+                f"📱 ገንዘቡ እንዲላክልዎት የሚፈልጉትን *የ{method_name} ስልክ ቁጥር* ያስገቡ፦",
                 parse_mode="Markdown",
             )
             return
 
-        # Step: waiting for withdrawal legal name
+        # Step 2: waiting for withdrawal phone number / address
+        if context.user_data.get("withdraw_state") == "awaiting_address":
+            if len(text) < 5:
+                await update.message.reply_text("እባክዎ ትክክለኛ ስልክ ቁጥር ያስገቡ።")
+                return
+            context.user_data["withdraw_address"] = text
+            context.user_data["withdraw_state"] = "awaiting_legal_name"
+            method_key = context.user_data.get("withdraw_method")
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            method_name = method.name if method else "ክፍያ"
+            await update.message.reply_text(
+                f"👤 አመሰግናለሁ! አሁን ደግሞ በ*{method_name}* ላይ የተመዘገበውን *ትክክለኛ ስም* (ልክ እንዳለው) ያስገቡ፦",
+                parse_mode="Markdown",
+            )
+            return
+
+        # Step 3: waiting for the exact name on the payment method, then submit
         if context.user_data.get("withdraw_state") == "awaiting_legal_name":
             if len(text) < 2:
-                await update.message.reply_text("Please enter your full legal name.")
+                await update.message.reply_text("እባክዎ ትክክለኛውን ሙሉ ስም ያስገቡ።")
                 return
             context.user_data["withdraw_legal_name"] = text
-            context.user_data["withdraw_state"] = "awaiting_address"
             # Save this as their payment/real name for future reference
             # (shown on the main menu, used for deposit reconciliation)
             # now that we no longer collect it during registration.
             await self.players.set_payment_name(player.id, text)
-            method_key = context.user_data.get("withdraw_method")
-            methods = await self.admin_service.list_payment_methods(active_only=True)
-            method = next((m for m in methods if m.key == method_key), None)
-            method_name = method.name if method else "account"
-            await update.message.reply_text(
-                f"🏦 Please enter your *{method_name} number/address* where you want to receive the funds:",
-                parse_mode="Markdown",
-            )
-            return
 
-        # Step: waiting for withdrawal address
-        if context.user_data.get("withdraw_state") == "awaiting_address":
-            if len(text) < 5:
-                await update.message.reply_text("Please enter a valid account number/address.")
-                return
             amount = context.user_data.get("withdraw_amount")
             method_key = context.user_data.get("withdraw_method")
-            legal_name = context.user_data.get("withdraw_legal_name")
-            address = text
+            address = context.user_data.get("withdraw_address")
+            legal_name = text
+            methods = await self.admin_service.list_payment_methods(active_only=True)
+            method = next((m for m in methods if m.key == method_key), None)
+            method_name = method.name if method else method_key
 
             try:
                 txn = await self.wallets.request_withdrawal(player.id, amount, method_key, legal_name, address)
                 await update.message.reply_text(
-                    f"✅ Withdrawal request of *{amount} ETB* submitted!\n\n"
-                    f"It will be sent to your {method_key} account: `{address}` after admin review.",
+                    f"✅ የ*{amount} ብር* የገንዘብ ማውጣት ጥያቄ ገብቷል!\n\n"
+                    f"በአስተዳደር ግምገማ ከተደረገ በኋላ ወደ {method_name} ቁጥርዎ ይላካል፦ `{address}`",
                     parse_mode="Markdown",
                 )
             except Exception as e:
-                await update.message.reply_text(f"❌ Failed to submit withdrawal: {e}")
+                await update.message.reply_text(f"❌ የገንዘብ ማውጣት ጥያቄ አልተሳካም: {e}")
 
             context.user_data.pop("withdraw_state", None)
             context.user_data.pop("withdraw_amount", None)
             context.user_data.pop("withdraw_method", None)
+            context.user_data.pop("withdraw_address", None)
             context.user_data.pop("withdraw_legal_name", None)
             return
 
@@ -684,8 +694,8 @@ class EthioBingoBot:
             return
         if player.is_banned:
             await message.reply_text(
-                "🚫 Your account has been suspended and can't make deposits. "
-                "Contact support if you believe this is a mistake."
+                "🚫 አካውንትዎ ታግዷል፤ ገንዘብ ማስገባት አይችሉም። "
+                "ይህ ስህተት ነው ብለው ካሰቡ እባክዎ ድጋፍን ያግኙ።"
             )
             return
 
@@ -698,7 +708,7 @@ class EthioBingoBot:
             groups.setdefault(m.name, []).append(m)
 
         if not groups:
-            await message.reply_text("No deposit methods available at the moment.")
+            await message.reply_text("በአሁኑ ጊዜ ምንም የገንዘብ ማስገቢያ መንገድ አልተዘጋጀም።")
             return
 
         keyboard = []
@@ -707,8 +717,9 @@ class EthioBingoBot:
 
         s = await self.admin_service.get_settings()
         await message.reply_text(
-            f"💳 *Deposit Funds*\n\nMinimum {s.min_deposit} ETB, maximum {s.max_deposit} ETB per deposit.\n\n"
-            "Choose a payment method:",
+            f"💳 *ገንዘብ ማስገባት*\n\n"
+            f"በአንድ ጊዜ ዝቅተኛ *{s.min_deposit} ብር*፣ ከፍተኛ *{s.max_deposit} ብር* ማስገባት ይችላሉ።\n\n"
+            "እባክዎ የሚከፍሉበትን መንገድ ይምረጡ፦",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
@@ -721,8 +732,8 @@ class EthioBingoBot:
             return
         if player.is_banned:
             await message.reply_text(
-                "🚫 Your account has been suspended and can't make withdrawals. "
-                "Contact support if you believe this is a mistake."
+                "🚫 አካውንትዎ ታግዷል፤ ገንዘብ ማውጣት አይችሉም። "
+                "ይህ ስህተት ነው ብለው ካሰቡ እባክዎ ድጋፍን ያግኙ።"
             )
             return
 
@@ -731,8 +742,8 @@ class EthioBingoBot:
 
         if wallet.won_balance < s.min_withdrawal:
             await message.reply_text(
-                f"⚠️ You need at least {s.min_withdrawal} ETB in winnings to withdraw.\n"
-                f"Current winnings: {wallet.won_balance} ETB",
+                f"⚠️ ገንዘብ ለማውጣት ቢያንስ *{s.min_withdrawal} ብር* ማሸነፍ ይኖርብዎታል።\n"
+                f"የአሁኑ ማሸነፊያ ሂሳብዎ: {wallet.won_balance} ብር",
                 parse_mode="Markdown"
             )
             return
@@ -741,7 +752,7 @@ class EthioBingoBot:
         methods = [m for m in methods if m.supports_withdrawal]
 
         if not methods:
-            await message.reply_text("No withdrawal methods available at the moment.")
+            await message.reply_text("በአሁኑ ጊዜ ምንም የገንዘብ ማውጫ መንገድ አልተዘጋጀም።")
             return
 
         # A withdrawal destination belongs to the player, not to an admin's
@@ -750,9 +761,10 @@ class EthioBingoBot:
         keyboard = [[InlineKeyboardButton(m.name, callback_data=f"withdraw_method_{m.key}")] for m in methods]
 
         await message.reply_text(
-            f"🏧 *Withdraw Winnings*\n\nAvailable: *{wallet.won_balance} ETB*\n"
-            f"Min: {s.min_withdrawal} ETB | Max: {s.max_withdrawal} ETB\n\n"
-            "Choose a withdrawal method:",
+            f"🏧 *ማሸነፊያ ገንዘብ ማውጣት*\n\n"
+            f"ማውጣት የሚችሉት: *{wallet.won_balance} ብር*\n"
+            f"ዝቅተኛ: {s.min_withdrawal} ብር | ከፍተኛ: {s.max_withdrawal} ብር\n\n"
+            "እባክዎ ገንዘቡን የሚቀበሉበትን መንገድ ይምረጡ፦",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
@@ -787,8 +799,8 @@ class EthioBingoBot:
         context.user_data.pop("topup_url", None)
 
         await update.message.reply_text(
-            "✅ Your top-up request has been submitted for admin review. "
-            "You'll be notified as soon as it's approved."
+            "✅ የገንዘብ ማስገባት ጥያቄዎ ለአስተዳደር ግምገማ ገብቷል። "
+            "እንደጸደቀ ወዲያውኑ ማሳወቂያ ይደርስዎታል።"
         )
 
     async def _handle_topup_decision(self, query, context, approve: bool):
@@ -849,8 +861,8 @@ class EthioBingoBot:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            f"✅ Your top-up of *{txn.amount} ETB* was approved!\n"
-                            f"💰 New balance: *{wallet.balance} ETB*"
+                            f"✅ የ*{txn.amount} ብር* ገንዘብ ማስገባትዎ ጸድቋል!\n"
+                            f"💰 አዲሱ ሂሳብዎ: *{wallet.balance} ብር*"
                         ),
                         parse_mode="Markdown",
                     )
@@ -858,8 +870,8 @@ class EthioBingoBot:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            "❌ Your top-up request was rejected. "
-                            "Please contact support or try again with a clear screenshot."
+                            "❌ የገንዘብ ማስገባት ጥያቄዎ ውድቅ ተደርጓል። "
+                            "እባክዎ ድጋፍን ያግኙ ወይም ግልጽ ስክሪንሾት በመጠቀም እንደገና ይሞክሩ።"
                         ),
                     )
             except Exception:  # noqa: BLE001
@@ -925,8 +937,8 @@ class EthioBingoBot:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            f"✅ Your withdrawal of *{abs(txn.amount)} ETB* has been sent "
-                            f"to {txn.withdrawal_address}!"
+                            f"✅ የ*{abs(txn.amount)} ብር* የገንዘብ ማውጣትዎ ወደ "
+                            f"{txn.withdrawal_address} ተልኳል!"
                         ),
                         parse_mode="Markdown",
                     )
@@ -935,9 +947,9 @@ class EthioBingoBot:
                     await context.bot.send_message(
                         chat_id=int(player.telegram_id),
                         text=(
-                            f"❌ Your withdrawal request was rejected and the "
-                            f"*{abs(txn.amount)} ETB* has been refunded.\n"
-                            f"💰 Withdrawable balance: *{wallet.won_balance} ETB*"
+                            f"❌ የገንዘብ ማውጣት ጥያቄዎ ውድቅ ተደርጎ "
+                            f"*{abs(txn.amount)} ብር* ወደ ሂሳብዎ ተመልሷል።\n"
+                            f"💰 ማውጣት የሚችሉት ሂሳብ: *{wallet.won_balance} ብር*"
                         ),
                         parse_mode="Markdown",
                     )
@@ -1210,7 +1222,7 @@ Good luck! 🍀
             else:
                 keyboard = [[InlineKeyboardButton(f"{m.account_holder} ({m.account_info})", callback_data=f"topup_method_{m.key}")] for m in group]
                 await query.message.reply_text(
-                    f"💳 *{name}* - Choose an account to pay to:",
+                    f"💳 *{name}* - ገንዘቡን የሚልኩበትን አካውንት ይምረጡ፦",
                     parse_mode="Markdown",
                     reply_markup=InlineKeyboardMarkup(keyboard)
                 )
@@ -1233,15 +1245,15 @@ Good luck! 🍀
         context.user_data["topup_method"] = method.key
         context.user_data["topup_state"] = "awaiting_amount"
 
-        details = f"👤 Name: *{method.account_holder or 'N/A'}*\n📱 P.number: `{method.account_info}`"
+        details = f"👤 ስም: *{method.account_holder or 'N/A'}*\n📱 ስልክ ቁጥር: `{method.account_info}`"
         if method.instructions:
             details += f"\n📝 {method.instructions}"
 
         await query.message.reply_text(
             f"💳 *{method.name}*\n\n{details}\n\n"
-            f"1️⃣ Send the payment to the account above (tap the number to copy).\n"
-            f"2️⃣ Then type *how many ETB* you sent "
-            f"(Min {s.min_deposit}, Max {s.max_deposit}):",
+            f"1️⃣ ገንዘቡን ከላይ ወዳለው ቁጥር ይላኩ (ቁጥሩን ነክተው መቅዳት ይችላሉ)።\n"
+            f"2️⃣ ከዚያ በኋላ የላኩትን *የብር መጠን* ይጻፉ "
+            f"(ዝቅተኛ {s.min_deposit}, ከፍተኛ {s.max_deposit} ብር)፦",
             parse_mode="Markdown",
         )
 
@@ -1251,9 +1263,9 @@ Good luck! 🍀
         s = await self.admin_service.get_settings()
 
         await query.message.reply_text(
-            f"🏧 *Withdraw via {method.name}*\n\n"
-            f"Please enter the *amount* you want to withdraw "
-            f"(Min {s.min_withdrawal}, Max {s.max_withdrawal} ETB):",
+            f"🏧 *በ{method.name} ገንዘብ ማውጣት*\n\n"
+            f"ማውጣት የሚፈልጉትን *የብር መጠን* ያስገቡ "
+            f"(ዝቅተኛ {s.min_withdrawal}, ከፍተኛ {s.max_withdrawal} ብር)፦",
             parse_mode="Markdown"
         )
 

@@ -1121,6 +1121,50 @@ function showCountdownFromServer() {
 function openModal(id) { document.getElementById(id).classList.remove("hidden"); }
 function closeModal(id) { document.getElementById(id).classList.add("hidden"); }
 
+/** Logo for a payment method, matched by key/name. Falls back to a plain
+ * emoji badge for any method that isn't Telebirr / CBE Birr. */
+function getMethodLogo(method) {
+  const key = (method?.key || "").toLowerCase();
+  const name = (method?.name || "").toLowerCase();
+  if (key.includes("tele") || name.includes("tele")) return "/static/img/payment/telebirr.png";
+  if (key.includes("cbe") || name.includes("cbe")) return "/static/img/payment/cbebirr.png";
+  return null;
+}
+
+/** Builds a method-card button (logo + name) used by both the deposit and
+ * withdraw method pickers. */
+function buildMethodCard(method, label, onSelect) {
+  const btn = document.createElement("button");
+  btn.className = "method-card";
+  btn.type = "button";
+
+  const logoUrl = getMethodLogo(method);
+  if (logoUrl) {
+    const img = document.createElement("img");
+    img.className = "method-card-logo";
+    img.src = logoUrl;
+    img.alt = label;
+    btn.appendChild(img);
+  } else {
+    const placeholder = document.createElement("span");
+    placeholder.className = "method-card-logo placeholder";
+    placeholder.textContent = "💳";
+    btn.appendChild(placeholder);
+  }
+
+  const nameSpan = document.createElement("span");
+  nameSpan.textContent = label;
+  btn.appendChild(nameSpan);
+
+  const check = document.createElement("span");
+  check.className = "method-card-check";
+  check.textContent = "✓";
+  btn.appendChild(check);
+
+  btn.addEventListener("click", onSelect);
+  return btn;
+}
+
 async function openDepositModal() {
   try {
     await loadPaymentMethods();
@@ -1146,11 +1190,8 @@ async function openDepositModal() {
 
     Object.keys(groups).sort().forEach(name => {
       const group = groups[name];
-      const btn = document.createElement("button");
-      btn.className = "method-btn";
-      btn.textContent = name;
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#deposit-methods .method-btn").forEach(b => b.classList.remove("selected"));
+      const btn = buildMethodCard(group[0], name, () => {
+        document.querySelectorAll("#deposit-methods .method-card").forEach(b => b.classList.remove("selected"));
         btn.classList.add("selected");
         if (group.length === 1) {
           selectDepositMethod(group[0].key);
@@ -1180,26 +1221,49 @@ function selectDepositMethod(key) {
   const box = document.getElementById("deposit-account-info");
   if (method) {
     box.innerHTML = "";
-    const nameStrong = document.createElement("strong");
+
+    const logoUrl = getMethodLogo(method);
+    if (logoUrl) {
+      const img = document.createElement("img");
+      img.className = "account-info-logo";
+      img.src = logoUrl;
+      img.alt = method.name;
+      box.appendChild(img);
+    }
+
+    const body = document.createElement("div");
+    body.className = "account-info-body";
+
+    const nameStrong = document.createElement("span");
+    nameStrong.className = "account-info-name";
     nameStrong.textContent = method.name;
-    box.appendChild(nameStrong);
-    box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode(`Name: ${method.account_holder || "N/A"}`));
-    box.appendChild(document.createElement("br"));
-    box.appendChild(document.createTextNode("P.number: "));
+    body.appendChild(nameStrong);
+
+    const row1 = document.createElement("div");
+    row1.className = "account-info-row";
+    row1.appendChild(document.createTextNode(`Name: ${method.account_holder || "N/A"}`));
+    body.appendChild(row1);
+
+    const row2 = document.createElement("div");
+    row2.className = "account-info-row";
+    row2.appendChild(document.createTextNode("Number: "));
     const copySpan = document.createElement("span");
     copySpan.className = "copyable";
     copySpan.dataset.copy = method.account_info;
     copySpan.title = "Tap to copy";
     copySpan.textContent = `${method.account_info} 📋`;
-    box.appendChild(copySpan);
+    row2.appendChild(copySpan);
+    body.appendChild(row2);
+
     if (method.instructions) {
-      box.appendChild(document.createElement("br"));
-      const instrSpan = document.createElement("span");
+      const instrSpan = document.createElement("div");
       instrSpan.className = "muted small";
+      instrSpan.style.marginTop = "4px";
       instrSpan.textContent = method.instructions;
-      box.appendChild(instrSpan);
+      body.appendChild(instrSpan);
     }
+
+    box.appendChild(body);
     box.classList.remove("hidden");
     wireCopyableElements(box);
   }
@@ -1312,11 +1376,8 @@ async function openWithdrawModal() {
     list.appendChild(p);
   } else {
     methods.forEach(m => {
-      const btn = document.createElement("button");
-      btn.className = "method-btn";
-      btn.textContent = m.name;
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#withdraw-methods .method-btn").forEach(b => b.classList.remove("selected"));
+      const btn = buildMethodCard(m, m.name, () => {
+        document.querySelectorAll("#withdraw-methods .method-card").forEach(b => b.classList.remove("selected"));
         btn.classList.add("selected");
         selectWithdrawMethod(m.key);
       });
@@ -1341,11 +1402,12 @@ function showDepositAccountSelector(name, accounts) {
   const box = document.getElementById("deposit-account-info");
   box.innerHTML = "";
   box.classList.remove("hidden");
+  box.style.display = "block";
 
   const title = document.createElement("p");
   title.className = "small muted";
   title.style.marginBottom = "8px";
-  title.textContent = `Choose ${name} account:`;
+  title.textContent = `Choose which ${name} account to pay:`;
   box.appendChild(title);
 
   const grid = document.createElement("div");
@@ -1355,10 +1417,15 @@ function showDepositAccountSelector(name, accounts) {
   accounts.forEach(m => {
     const btn = document.createElement("button");
     btn.className = "secondary-btn";
+    btn.style.margin = "0";
     btn.style.fontSize = "0.85rem";
     btn.style.padding = "10px";
+    btn.style.textAlign = "left";
     btn.textContent = `${m.account_holder} (${m.account_info})`;
-    btn.addEventListener("click", () => selectDepositMethod(m.key));
+    btn.addEventListener("click", () => {
+      box.style.display = "flex";
+      selectDepositMethod(m.key);
+    });
     grid.appendChild(btn);
   });
   box.appendChild(grid);
