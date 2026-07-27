@@ -6,9 +6,9 @@ from src.models.schemas import SlotSpin
 from src.repositories.base import BaseRepository
 
 _COLUMNS = (
-    "id", "player_id", "bet_amount", "funded_by", "grid", "win_lines",
-    "payout_amount", "is_win", "real_balance_after", "bonus_balance_after",
-    "created_at",
+    "id", "player_id", "coin_bet", "active_lines", "bet_amount", "funded_by",
+    "grid", "win_lines", "payout_amount", "is_win", "real_balance_after",
+    "bonus_balance_after", "created_at",
 )
 
 

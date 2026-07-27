@@ -14,8 +14,8 @@ from src.repositories.base import BaseRepository
 _DOC_ID = "global"
 
 _COLUMNS = (
-    "id", "enabled", "admin_only_mode", "min_bet", "max_bet", "bet_step",
-    "default_bet", "deposit_bonus_enabled", "deposit_bonus_percent",
+    "id", "enabled", "admin_only_mode", "coin_bet_options", "default_coin_bet",
+    "default_active_lines", "deposit_bonus_enabled", "deposit_bonus_percent",
     "symbol_weights", "payouts", "updated_at",
 )
 

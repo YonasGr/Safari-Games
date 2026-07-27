@@ -293,22 +293,26 @@ ALTER TABLE players ADD COLUMN IF NOT EXISTS ban_reason TEXT;
 -- Fruit Slots (3x3 slot machine) - a second game sharing the Bingo bot's
 -- players/wallets for real balance, but with its OWN settings and its OWN
 -- promotional bonus ledger (slots_wallets) - the Bingo bonus_balance is
--- never read or written by this game. See
--- supabase/migrations/20260725_add_fruit_slots.sql for the full design
--- notes on each table below.
+-- never read or written by this game. Ruleset ported from the "Fruit
+-- Reels" reference game (slot-game/ in this repo): 8 symbols named after
+-- the pixel-art assets in slot-game/assets/ (nautical/treasure theme,
+-- "wheel" is the wild), 5 paylines, coin-bet x active-lines betting, a
+-- "shell" partial-match rule. See
+-- supabase/migrations/20260725_add_fruit_slots.sql and
+-- supabase/migrations/20260726_slots_ruleset_v2.sql for the full design
+-- notes and history on each table below.
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS slots_settings (
     id                     TEXT PRIMARY KEY DEFAULT 'global',
     enabled                BOOLEAN NOT NULL DEFAULT TRUE,
     admin_only_mode        BOOLEAN NOT NULL DEFAULT TRUE,
-    min_bet                INTEGER NOT NULL DEFAULT 5,
-    max_bet                INTEGER NOT NULL DEFAULT 200,
-    bet_step                INTEGER NOT NULL DEFAULT 5,
-    default_bet             INTEGER NOT NULL DEFAULT 10,
+    coin_bet_options        JSONB NOT NULL DEFAULT '[5,10,20,50,100]'::jsonb,
+    default_coin_bet        INTEGER NOT NULL DEFAULT 10,
+    default_active_lines    INTEGER NOT NULL DEFAULT 3,
     deposit_bonus_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
     deposit_bonus_percent   INTEGER NOT NULL DEFAULT 25 CHECK (deposit_bonus_percent BETWEEN 0 AND 100),
-    symbol_weights          JSONB NOT NULL DEFAULT '{"cherry":30,"lemon":25,"orange":19,"watermelon":12,"bell":7,"star":4,"seven":3}'::jsonb,
-    payouts                 JSONB NOT NULL DEFAULT '{"cherry":3,"lemon":4,"orange":4,"watermelon":5,"bell":10,"star":20,"seven":55}'::jsonb,
+    symbol_weights          JSONB NOT NULL DEFAULT '{"rope":18,"seastar":17,"lifebuoy":15,"wheel":7,"binocular":13,"chest":8,"anchor":11,"shell":15}'::jsonb,
+    payouts                 JSONB NOT NULL DEFAULT '{"rope":{"3":6},"seastar":{"3":7},"lifebuoy":{"3":9},"wheel":{"3":45},"binocular":{"3":12},"chest":{"3":30},"anchor":{"3":15},"shell":{"1":1,"2":4,"3":18}}'::jsonb,
     updated_at               TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -324,7 +328,9 @@ CREATE TABLE IF NOT EXISTS slots_wallets (
 CREATE TABLE IF NOT EXISTS slot_spins (
     id                  TEXT PRIMARY KEY,
     player_id           TEXT NOT NULL,
-    bet_amount          INTEGER NOT NULL,
+    coin_bet             INTEGER NOT NULL,
+    active_lines         INTEGER NOT NULL,
+    bet_amount          INTEGER NOT NULL,  -- coin_bet * active_lines, kept for quick aggregate queries
     funded_by            TEXT NOT NULL,
     grid                 JSONB NOT NULL,
     win_lines            JSONB NOT NULL DEFAULT '[]'::jsonb,

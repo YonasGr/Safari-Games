@@ -1158,14 +1158,14 @@ Good luck! 🍀
             return
         if not settings.public_base_url:
             await update.message.reply_text(
-                "⚠️ PUBLIC_BASE_URL isn't configured on the server, so the Fruit Slots link can't be built."
+                "⚠️ PUBLIC_BASE_URL isn't configured on the server, so the Fruit Reels link can't be built."
             )
             return
         keyboard = InlineKeyboardMarkup([[
-            InlineKeyboardButton("🎰 Open Fruit Slots (Admin Test)", web_app=WebAppInfo(url=self._slots_url()))
+            InlineKeyboardButton("🎰 Open Fruit Reels (Admin Test)", web_app=WebAppInfo(url=self._slots_url()))
         ]])
         await update.message.reply_text(
-            "🎰 Fruit Slots is in private testing - only admins can open it right now.\n"
+            "🎰 Fruit Reels is in private testing - only admins can open it right now.\n"
             "Tap below to try it:",
             reply_markup=keyboard,
         )

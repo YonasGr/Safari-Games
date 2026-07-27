@@ -21,8 +21,11 @@ import random
 from typing import Dict, List, Optional, Tuple
 
 from src.models.schemas import (
+    MAX_ACTIVE_LINES,
+    PARTIAL_MATCH_SYMBOLS,
     SLOT_PAYLINES,
     SLOT_SYMBOLS,
+    WILD_SYMBOL,
     SlotSpin,
     SlotsSettings,
     SlotsWallet,
@@ -69,27 +72,46 @@ class SlotsService:
         return await self.settings_repo.update(fields)
 
     @staticmethod
-    def estimate_rtp(symbol_weights: Dict[str, int], payouts: Dict[str, int]) -> float:
-        """Theoretical long-run return-to-player, as a percentage of total
-        wagered, given a set of symbol weights and a payout table. Pure
-        math (no DB, no RNG) so the admin settings form can show this
-        live as they type, before saving anything.
+    def estimate_rtp(
+        symbol_weights: Dict[str, int], payouts: Dict[str, Dict[str, int]],
+        active_lines: int = MAX_ACTIVE_LINES, trials: int = 30_000,
+    ) -> float:
+        """Estimated long-run return-to-player, as a percentage of total
+        wagered, given a set of symbol weights and a payout table -
+        computed by simulation rather than a closed-form formula.
 
-        For one payline: P(3-of-a-kind of symbol X) = p(X)^3, where p(X)
-        is X's share of total weight (cells are drawn independently).
-        Expected return from that symbol on one line = p(X)^3 * payout(X).
-        Summed over all symbols, then multiplied by the number of
-        paylines (each is an independent bet-sized win added on top of
-        the others - wins on different lines aren't mutually exclusive).
+        A closed-form calculation is impractical here: wild substitution
+        and the shell partial-match rule mean a line's outcome depends on
+        the *run* of (symbol-or-wild) starting at column 0, not simple
+        independent 3-of-a-kind probabilities, and the two interact (a
+        wild can complete either a partial shell run or a full 3-of-a-kind
+        of any other symbol). Simulating real spins through the exact same
+        `_evaluate_line` used for real money is more accurate than a
+        hand-derived formula and can't silently drift from what actually
+        gets paid out. Coin bet is irrelevant to the resulting percentage
+        (everything scales linearly), so a fixed bet of 10 is used purely
+        as an arithmetic anchor.
         """
         total_weight = sum(max(w, 0) for w in symbol_weights.values())
         if total_weight <= 0:
             return 0.0
-        probs = {s: max(symbol_weights.get(s, 0), 0) / total_weight for s in SLOT_SYMBOLS}
-        per_line_expected_return = sum(
-            (probs[s] ** 3) * max(payouts.get(s, 0), 0) for s in SLOT_SYMBOLS
-        )
-        return round(per_line_expected_return * len(SLOT_PAYLINES) * 100, 2)
+        symbols = [s for s in SLOT_SYMBOLS if symbol_weights.get(s, 0) > 0]
+        weights = [symbol_weights[s] for s in symbols]
+        if not symbols:
+            return 0.0
+
+        coin_bet = 10
+        lines = SLOT_PAYLINES[:active_lines]
+        total_wagered = trials * coin_bet * len(lines)
+        total_paid = 0
+        for _ in range(trials):
+            grid = random.choices(symbols, weights=weights, k=9)
+            for _name, idxs in lines:
+                line_symbols = [grid[i] for i in idxs]
+                result = SlotsService._evaluate_line(line_symbols, payouts)
+                if result:
+                    total_paid += result["multiplier"] * coin_bet
+        return round(total_paid / total_wagered * 100, 2) if total_wagered else 0.0
 
     # ------------------------------------------------------------------
     # Balances
@@ -184,19 +206,65 @@ class SlotsService:
         return [random.choices(symbols, weights=weights, k=1)[0] for _ in range(9)]
 
     @staticmethod
-    def _evaluate(grid: List[str], payouts: Dict[str, int], bet_amount: int) -> Tuple[List[dict], int]:
+    def _evaluate_line(line_symbols: List[str], payouts: Dict[str, Dict[str, int]]) -> Optional[dict]:
+        """Port of the reference game's evaluateLine(): line_symbols is
+        ordered column 0, 1, 2 (left to right). Three wilds pays the
+        wild's own jackpot; otherwise the line pays based on the run of
+        (first-non-wild-symbol OR wild) starting at column 0. A
+        partial-match symbol (shell, by default) pays
+        on a run of 1, 2, or 3; every other symbol needs a full run of 3."""
+        wild_count = sum(1 for s in line_symbols if s == WILD_SYMBOL)
+        if wild_count == len(line_symbols):
+            multiplier = payouts.get(WILD_SYMBOL, {}).get("3")
+            if not multiplier:
+                return None
+            return {"symbol": WILD_SYMBOL, "count": len(line_symbols), "multiplier": multiplier}
+
+        base_symbol = next((s for s in line_symbols if s != WILD_SYMBOL), None)
+        if base_symbol is None:
+            return None
+
+        count = 0
+        for s in line_symbols:
+            if s == base_symbol or s == WILD_SYMBOL:
+                count += 1
+            else:
+                break
+
+        symbol_payouts = payouts.get(base_symbol, {})
+        if base_symbol in PARTIAL_MATCH_SYMBOLS:
+            multiplier = symbol_payouts.get(str(count))
+            if not multiplier:
+                return None
+            return {"symbol": base_symbol, "count": count, "multiplier": multiplier}
+
+        if count < 3:
+            return None
+        multiplier = symbol_payouts.get("3")
+        if not multiplier:
+            return None
+        return {"symbol": base_symbol, "count": count, "multiplier": multiplier}
+
+    @staticmethod
+    def _evaluate(
+        grid: List[str], payouts: Dict[str, Dict[str, int]], coin_bet: int, active_lines: int,
+    ) -> Tuple[List[dict], int]:
+        """Evaluates the first `active_lines` paylines. Each WINNING line
+        pays multiplier x coin_bet (not the total stake) - matching the
+        reference game exactly, where more active lines means more
+        chances to win, not a bigger per-line prize."""
         win_lines: List[dict] = []
         total_payout = 0
-        for name, (a, b, c) in SLOT_PAYLINES:
-            if grid[a] == grid[b] == grid[c]:
-                symbol = grid[a]
-                multiplier = max(payouts.get(symbol, 0), 0)
-                if multiplier > 0:
-                    payout = bet_amount * multiplier
-                    win_lines.append({
-                        "line": name, "symbol": symbol, "multiplier": multiplier, "payout": payout,
-                    })
-                    total_payout += payout
+        for name, idxs in SLOT_PAYLINES[:active_lines]:
+            line_symbols = [grid[i] for i in idxs]
+            result = SlotsService._evaluate_line(line_symbols, payouts)
+            if result:
+                payout = result["multiplier"] * coin_bet
+                win_lines.append({
+                    "line": name, "symbol": result["symbol"], "count": result["count"],
+                    "multiplier": result["multiplier"], "payout": payout,
+                })
+                total_payout += payout
         return win_lines, total_payout
 
     async def _debit_stake(self, player_id: str, amount: int) -> Tuple[Wallet, SlotsWallet, str, int, int]:
@@ -282,15 +350,18 @@ class SlotsService:
         slots_wallet.bonus_balance = new_bonus
         return wallet, slots_wallet
 
-    async def spin(self, player_id: str, telegram_id: str, bet_amount: int) -> SlotSpin:
+    async def spin(self, player_id: str, telegram_id: str, coin_bet: int, active_lines: int) -> SlotSpin:
         s = await self.assert_can_play(telegram_id)
-        if bet_amount < s.min_bet or bet_amount > s.max_bet:
-            raise InvalidAmountError(f"Bet must be between {s.min_bet} and {s.max_bet} ETB")
+        if coin_bet not in s.coin_bet_options:
+            raise InvalidAmountError(f"Coin bet must be one of: {', '.join(str(c) for c in s.coin_bet_options)}")
+        if not (1 <= active_lines <= MAX_ACTIVE_LINES):
+            raise InvalidAmountError(f"Active lines must be between 1 and {MAX_ACTIVE_LINES}")
+        total_bet = coin_bet * active_lines
 
-        wallet, slots_wallet, funded_by, spend_real, spend_bonus = await self._debit_stake(player_id, bet_amount)
+        wallet, slots_wallet, funded_by, spend_real, spend_bonus = await self._debit_stake(player_id, total_bet)
 
         grid = self._draw_grid(s.symbol_weights)
-        win_lines, payout_amount = self._evaluate(grid, s.payouts, bet_amount)
+        win_lines, payout_amount = self._evaluate(grid, s.payouts, coin_bet, active_lines)
 
         wallet, slots_wallet = await self._credit_payout(
             player_id, payout_amount, spend_real, spend_bonus, wallet, slots_wallet
@@ -298,7 +369,9 @@ class SlotsService:
 
         spin = SlotSpin(
             player_id=player_id,
-            bet_amount=bet_amount,
+            coin_bet=coin_bet,
+            active_lines=active_lines,
+            bet_amount=total_bet,
             funded_by=funded_by,
             grid=grid,
             win_lines=win_lines,

@@ -444,24 +444,27 @@
             </div>
 
             <div class="form-grid">
-              <div class="field"><label for="ss-min-bet">Min bet (ETB)</label><input type="number" id="ss-min-bet" min="1" /></div>
-              <div class="field"><label for="ss-max-bet">Max bet (ETB)</label><input type="number" id="ss-max-bet" min="1" /></div>
-              <div class="field"><label for="ss-bet-step">Bet step (ETB)</label><input type="number" id="ss-bet-step" min="1" /></div>
-              <div class="field"><label for="ss-default-bet">Default bet (ETB)</label><input type="number" id="ss-default-bet" min="1" /></div>
+              <div class="field">
+                <label for="ss-coin-bet-options">Coin bet options (comma-separated ETB)</label>
+                <input type="text" id="ss-coin-bet-options" placeholder="5, 10, 20, 50, 100" />
+                <p class="field-help">Players pick one of these as their coin size; total bet = coin bet × active lines.</p>
+              </div>
+              <div class="field"><label for="ss-default-coin-bet">Default coin bet (ETB)</label><input type="number" id="ss-default-coin-bet" min="1" /></div>
+              <div class="field"><label for="ss-default-lines">Default active lines (1–5)</label><input type="number" id="ss-default-lines" min="1" max="5" /></div>
             </div>
 
             <div class="settings-divider">
               <div class="toggle-row" style="margin-bottom:0.6rem;">
                 <div class="trow-text">
                   <div class="toggle-label">First-deposit welcome bonus</div>
-                  <p class="muted small">Credited to Fruit Slots' own bonus balance the first time - and only the first time - a player's deposit is approved (via bot or admin panel).</p>
+                  <p class="muted small">Credited to Fruit Reels' own bonus balance the first time - and only the first time - a player's deposit is approved (via bot or admin panel).</p>
                 </div>
                 <label class="toggle-switch"><input type="checkbox" id="ss-deposit-bonus-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
               </div>
               <div class="field">
                 <label for="ss-deposit-bonus-percent">Bonus percent of first deposit (0–100)</label>
                 <input type="number" id="ss-deposit-bonus-percent" min="0" max="100" placeholder="25" />
-                <p class="field-help">Typical range 20–30%. E.g. 25% on a 100 ETB first deposit credits 25 ETB in Fruit Slots bonus balance.</p>
+                <p class="field-help">Typical range 20–30%. E.g. 25% on a 100 ETB first deposit credits 25 ETB in Fruit Reels bonus balance.</p>
               </div>
             </div>
 
@@ -469,12 +472,12 @@
               <div class="toggle-row" style="margin-bottom:0.5rem;">
                 <div class="trow-text">
                   <div class="toggle-label">Paytable &amp; symbol odds</div>
-                  <p class="muted small">Payout = multiplier × bet for 3-in-a-row on one of 5 paylines. Weight = how often a symbol appears (higher = more common). Estimated RTP updates live as you edit.</p>
+                  <p class="muted small">Wheel is the wild (substitutes any symbol; 3 wheels = jackpot). Shell pays even on a partial 1-or-2 match from the left; every other symbol needs 3-in-a-row. Weight = how often a symbol appears (higher = more common). Estimated RTP updates live as you edit.</p>
                 </div>
               </div>
               <div class="slots-paytable-editor">
                 <div class="slots-paytable-editor-header">
-                  <span>Symbol</span><span>Weight</span><span>Payout ×</span>
+                  <span>Symbol</span><span>Weight</span><span>Payout(s) ×</span>
                 </div>
                 <div id="slots-paytable-editor-rows"></div>
               </div>
@@ -482,7 +485,8 @@
             </div>
           </div>
 
-          <button type="submit" class="primary-btn">Save Fruit Slots settings</button>
+          <button type="submit" class="primary-btn">Save Fruit Reels settings</button>
+
         </form>
 
       </section>

@@ -39,7 +39,13 @@ from src.core.config import settings
 from src.core.db import close_db, init_db
 from src.core.admin_auth import ADMIN_SESSION_TTL_SECONDS, create_admin_session, verify_admin_session, verify_totp
 from src.core.telegram_auth import extract_telegram_id
-from src.models.schemas import SLOT_SYMBOLS, LinkCode
+from src.models.schemas import (
+    MAX_ACTIVE_LINES,
+    PARTIAL_MATCH_SYMBOLS,
+    SLOT_SYMBOLS,
+    WILD_SYMBOL,
+    LinkCode,
+)
 from src.repositories import LinkCodeRepository, PaymentMethodRepository, PlayerRepository
 from src.services import (
     CartelaTakenError,
@@ -305,7 +311,7 @@ async def security_headers(request: Request, call_next):
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "no-referrer",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self' wss: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' https://telegram.org; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' wss: https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
     })
     if request.url.scheme == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
@@ -331,7 +337,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # in index.html so clients always fetch fresh CSS/JS after a deploy. Without
 # it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
 # (broken grid, missing winner screen) appear to "never get fixed".
-APP_VERSION = "9"
+APP_VERSION = "10"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
 class CacheStaticFiles(_StaticFiles):
@@ -2004,10 +2010,13 @@ async def slots_state(
         "reason": reason,
         "enabled": settings_.enabled,
         "admin_only_mode": settings_.admin_only_mode,
-        "min_bet": settings_.min_bet,
-        "max_bet": settings_.max_bet,
-        "bet_step": settings_.bet_step,
-        "default_bet": settings_.default_bet,
+        "coin_bet_options": settings_.coin_bet_options,
+        "default_coin_bet": settings_.default_coin_bet,
+        "default_active_lines": settings_.default_active_lines,
+        "max_active_lines": MAX_ACTIVE_LINES,
+        "symbols": SLOT_SYMBOLS,
+        "wild_symbol": WILD_SYMBOL,
+        "partial_match_symbols": PARTIAL_MATCH_SYMBOLS,
         "payouts": settings_.payouts,
         "real_balance": wallet.balance,
         "won_balance": wallet.won_balance,
@@ -2024,18 +2033,23 @@ async def slots_spin(
     stake is already debited, any payout is already credited, and the
     spin is already written to slot_spins - there is nothing left for a
     client-side retry or reload to catch mid-way, mirroring how /claim
-    works for Bingo."""
+    works for Bingo. Betting is coin_bet x active_lines (1..5 lines),
+    matching the reference game: each WINNING line pays multiplier x
+    coin_bet, not the total stake."""
     player_id = payload.get("player_id")
-    bet_amount = payload.get("bet_amount")
-    if not player_id or not isinstance(bet_amount, int):
-        raise HTTPException(status_code=400, detail="player_id and an integer bet_amount are required")
+    coin_bet = payload.get("coin_bet")
+    active_lines = payload.get("active_lines")
+    if not player_id or not isinstance(coin_bet, int) or not isinstance(active_lines, int):
+        raise HTTPException(
+            status_code=400, detail="player_id, an integer coin_bet, and an integer active_lines are required"
+        )
     await _require_player_identity(player_id, x_telegram_init_data)
     await _reject_if_banned(player_id)
     telegram_id = player_id.removeprefix("tg_")
 
     service = get_slots_service()
     try:
-        spin = await service.spin(player_id, telegram_id, bet_amount)
+        spin = await service.spin(player_id, telegram_id, coin_bet, active_lines)
     except SlotsUnavailableError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except InvalidAmountError as e:
@@ -2047,6 +2061,8 @@ async def slots_spin(
     return {
         "grid": spin.grid,
         "win_lines": spin.win_lines,
+        "coin_bet": spin.coin_bet,
+        "active_lines": spin.active_lines,
         "bet_amount": spin.bet_amount,
         "payout_amount": spin.payout_amount,
         "is_win": spin.is_win,
@@ -2084,7 +2100,7 @@ async def slots_history(
 
 
 _SLOTS_SETTINGS_FIELDS = {
-    "enabled", "admin_only_mode", "min_bet", "max_bet", "bet_step", "default_bet",
+    "enabled", "admin_only_mode", "coin_bet_options", "default_coin_bet", "default_active_lines",
     "deposit_bonus_enabled", "deposit_bonus_percent", "symbol_weights", "payouts",
 }
 
@@ -2099,6 +2115,9 @@ async def admin_get_slots_settings(admin_id: str = Depends(require_admin_dep)):
     data = s.model_dump()
     data["updated_at"] = s.updated_at.isoformat()
     data["estimated_rtp"] = service.estimate_rtp(s.symbol_weights, s.payouts)
+    data["max_active_lines"] = MAX_ACTIVE_LINES
+    data["wild_symbol"] = WILD_SYMBOL
+    data["partial_match_symbols"] = PARTIAL_MATCH_SYMBOLS
     return data
 
 
@@ -2108,8 +2127,8 @@ async def admin_update_slots_settings(
     requester: str = Depends(require_admin_dep),
 ):
     """Partial update - only send the fields you're changing. Validates
-    bet limits and the paytable/weights before saving, since a malformed
-    payout table would break every subsequent spin, not just be
+    the bet options and the paytable/weights before saving, since a
+    malformed payout table would break every subsequent spin, not just be
     cosmetically wrong."""
     fields = {k: v for k, v in payload.items() if k in _SLOTS_SETTINGS_FIELDS}
     if not fields:
@@ -2119,21 +2138,47 @@ async def admin_update_slots_settings(
         pct = fields["deposit_bonus_percent"]
         if not isinstance(pct, int) or not (0 <= pct <= 100):
             raise HTTPException(status_code=400, detail="deposit_bonus_percent must be an integer between 0 and 100")
-    for bet_field in ("min_bet", "max_bet", "bet_step", "default_bet"):
-        if bet_field in fields and (not isinstance(fields[bet_field], int) or fields[bet_field] <= 0):
-            raise HTTPException(status_code=400, detail=f"{bet_field} must be a positive integer")
-    if "min_bet" in fields and "max_bet" in fields and fields["min_bet"] > fields["max_bet"]:
-        raise HTTPException(status_code=400, detail="min_bet cannot be greater than max_bet")
-    for jsonb_field in ("symbol_weights", "payouts"):
-        if jsonb_field in fields:
-            value = fields[jsonb_field]
-            if not isinstance(value, dict) or set(value.keys()) != set(SLOT_SYMBOLS):
+    if "coin_bet_options" in fields:
+        options = fields["coin_bet_options"]
+        if not isinstance(options, list) or not options or any(
+            (not isinstance(v, int)) or v <= 0 for v in options
+        ):
+            raise HTTPException(status_code=400, detail="coin_bet_options must be a non-empty list of positive integers")
+    if "default_coin_bet" in fields and (not isinstance(fields["default_coin_bet"], int) or fields["default_coin_bet"] <= 0):
+        raise HTTPException(status_code=400, detail="default_coin_bet must be a positive integer")
+    if "default_active_lines" in fields:
+        lines = fields["default_active_lines"]
+        if not isinstance(lines, int) or not (1 <= lines <= MAX_ACTIVE_LINES):
+            raise HTTPException(status_code=400, detail=f"default_active_lines must be between 1 and {MAX_ACTIVE_LINES}")
+    if "symbol_weights" in fields:
+        value = fields["symbol_weights"]
+        if not isinstance(value, dict) or set(value.keys()) != set(SLOT_SYMBOLS):
+            raise HTTPException(
+                status_code=400,
+                detail=f"symbol_weights must include exactly these symbols: {', '.join(SLOT_SYMBOLS)}",
+            )
+        if any((not isinstance(v, int)) or v < 0 for v in value.values()):
+            raise HTTPException(status_code=400, detail="symbol_weights values must be non-negative integers")
+        if sum(max(v, 0) for v in value.values()) <= 0:
+            raise HTTPException(status_code=400, detail="At least one symbol must have a positive weight")
+    if "payouts" in fields:
+        value = fields["payouts"]
+        if not isinstance(value, dict) or set(value.keys()) != set(SLOT_SYMBOLS):
+            raise HTTPException(
+                status_code=400,
+                detail=f"payouts must include exactly these symbols: {', '.join(SLOT_SYMBOLS)}",
+            )
+        for symbol, counts in value.items():
+            if not isinstance(counts, dict) or "3" not in counts:
+                raise HTTPException(status_code=400, detail=f"payouts.{symbol} must include a \"3\" multiplier")
+            allowed_keys = {"1", "2", "3"} if symbol in PARTIAL_MATCH_SYMBOLS else {"3"}
+            if not set(counts.keys()) <= allowed_keys:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"{jsonb_field} must include exactly these symbols: {', '.join(SLOT_SYMBOLS)}",
+                    detail=f"payouts.{symbol} may only use keys {sorted(allowed_keys)}",
                 )
-            if any((not isinstance(v, int)) or v < 0 for v in value.values()):
-                raise HTTPException(status_code=400, detail=f"{jsonb_field} values must be non-negative integers")
+            if any((not isinstance(v, int)) or v < 0 for v in counts.values()):
+                raise HTTPException(status_code=400, detail=f"payouts.{symbol} values must be non-negative integers")
 
     service = get_slots_service()
     s = await service.update_settings(fields)

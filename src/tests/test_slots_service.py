@@ -1,16 +1,19 @@
 """
-Tests for SlotsService - Fruit Slots' game engine.
+Tests for SlotsService - Fruit Slots' game engine, ported from the
+"Fruit Reels" reference game (slot-game/ in this repo).
 
-Covers: payline evaluation (deterministic, no RNG involved), the RTP
-estimator's math, dual-currency stake/payout splitting (real wallet spent
-first, Fruit-Slots-only bonus wallet second - and payouts routed back
-proportionally), access gating (admin_only_mode / enabled), bet-limit
-validation, and the first-deposit welcome bonus.
+Covers: payline evaluation (deterministic, no RNG involved - wild
+substitution, left-to-right matching, shell partial-match), the RTP
+simulator, dual-currency stake/payout splitting (real wallet spent first,
+Fruit-Slots-only bonus wallet second - and payouts routed back
+proportionally), access gating (admin_only_mode / enabled), coin-bet x
+active-lines validation, and the first-deposit welcome bonus.
 """
 import pytest
 
 from src.models.schemas import (
     AdminUser,
+    MAX_ACTIVE_LINES,
     SlotsSettings,
     SlotsWallet,
     SlotSpin,
@@ -168,58 +171,104 @@ def make_service(wallet_service, admin_ids=(), **settings_overrides):
     )
 
 
-# ---------------------------------------------------------------------
-# Payline evaluation (pure function, no RNG)
-# ---------------------------------------------------------------------
-def test_evaluate_scores_a_single_winning_row():
-    grid = ["cherry", "cherry", "cherry", "lemon", "orange", "bell", "star", "seven", "watermelon"]
-    payouts = {"cherry": 4, "lemon": 6, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55}
-    win_lines, total = SlotsService._evaluate(grid, payouts, bet_amount=10)
-    assert total == 40
-    assert win_lines == [{"line": "top", "symbol": "cherry", "multiplier": 4, "payout": 40}]
+# Default payout table used across most tests below (mirrors SlotsSettings'
+# own default, spelled out here so tests read standalone).
+DEFAULT_PAYOUTS = {
+    "rope": {"3": 6}, "seastar": {"3": 7}, "lifebuoy": {"3": 9}, "wheel": {"3": 45},
+    "binocular": {"3": 12}, "chest": {"3": 30}, "anchor": {"3": 15}, "shell": {"1": 1, "2": 4, "3": 18},
+}
 
 
+# ---------------------------------------------------------------------
+# Payline evaluation (pure function, no RNG) - column-ordered [col0, col1, col2]
+# ---------------------------------------------------------------------
+def test_three_wilds_pays_the_wild_jackpot():
+    result = SlotsService._evaluate_line(["wheel", "wheel", "wheel"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "wheel", "count": 3, "multiplier": 45}
+
+
+def test_three_of_a_kind_regular_symbol_pays_its_multiplier():
+    result = SlotsService._evaluate_line(["rope", "rope", "rope"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "rope", "count": 3, "multiplier": 6}
+
+
+def test_wild_substitutes_to_complete_a_three_of_a_kind():
+    result = SlotsService._evaluate_line(["wheel", "rope", "rope"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "rope", "count": 3, "multiplier": 6}
+
+
+def test_non_partial_match_symbol_does_not_pay_partially():
+    result = SlotsService._evaluate_line(["rope", "rope", "anchor"], DEFAULT_PAYOUTS)
+    assert result is None
+
+
+def test_shell_pays_on_a_single_leading_match():
+    result = SlotsService._evaluate_line(["shell", "rope", "anchor"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "shell", "count": 1, "multiplier": 1}
+
+
+def test_shell_run_extended_by_a_wild():
+    result = SlotsService._evaluate_line(["shell", "wheel", "anchor"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "shell", "count": 2, "multiplier": 4}
+
+
+def test_shell_three_of_a_kind():
+    result = SlotsService._evaluate_line(["shell", "shell", "shell"], DEFAULT_PAYOUTS)
+    assert result == {"symbol": "shell", "count": 3, "multiplier": 18}
+
+
+def test_match_must_start_at_column_zero():
+    result = SlotsService._evaluate_line(["anchor", "rope", "rope"], DEFAULT_PAYOUTS)
+    assert result is None
+
+
+def test_no_match_at_all_returns_none():
+    result = SlotsService._evaluate_line(["rope", "anchor", "shell"], DEFAULT_PAYOUTS)
+    assert result is None
+
+
+def test_zero_payout_multiplier_does_not_count_as_a_win():
+    payouts = {**DEFAULT_PAYOUTS, "rope": {"3": 0}}
+    result = SlotsService._evaluate_line(["rope", "rope", "rope"], payouts)
+    assert result is None
+
+
+# ---------------------------------------------------------------------
+# Full-spin evaluation across multiple paylines
+# ---------------------------------------------------------------------
 def test_evaluate_sums_multiple_winning_lines():
-    # top row: 3 cherries. Diagonal tl-br (indices 0,4,8): cherry/seven/seven
-    # - deliberately NOT a win, to prove only genuine 3-of-a-kind lines count.
-    grid = ["cherry", "cherry", "cherry", "lemon", "seven", "lemon", "orange", "orange", "seven"]
-    payouts = {"cherry": 4, "lemon": 6, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55}
-    win_lines, total = SlotsService._evaluate(grid, payouts, bet_amount=10)
+    grid = ["rope", "rope", "rope", "anchor", "anchor", "anchor", "chest", "seastar", "binocular"]
+    win_lines, total = SlotsService._evaluate(grid, DEFAULT_PAYOUTS, coin_bet=10, active_lines=5)
     lines = {wl["line"] for wl in win_lines}
-    assert lines == {"top"}  # diagonal tl-br is (0,4,8) = cherry, seven, seven -> not 3-of-a-kind
-    assert total == 40
+    assert lines == {"top", "middle"}
+    assert total == (6 * 10) + (15 * 10)
 
 
-def test_evaluate_no_win_returns_empty():
-    grid = ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven", "cherry", "lemon"]
-    payouts = {"cherry": 4, "lemon": 6, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55}
-    win_lines, total = SlotsService._evaluate(grid, payouts, bet_amount=10)
-    assert win_lines == []
-    assert total == 0
+def test_evaluate_only_considers_active_lines():
+    grid = ["rope", "rope", "rope", "anchor", "anchor", "anchor", "chest", "seastar", "binocular"]
+    win_lines, total = SlotsService._evaluate(grid, DEFAULT_PAYOUTS, coin_bet=10, active_lines=1)
+    assert len(win_lines) == 1
+    assert win_lines[0]["line"] == "top"
+    assert total == 6 * 10
 
 
-def test_evaluate_zero_payout_symbol_does_not_count_as_a_win():
-    grid = ["cherry"] * 3 + ["lemon"] * 6
-    payouts = {"cherry": 0, "lemon": 6, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55}
-    win_lines, total = SlotsService._evaluate(grid, payouts, bet_amount=10)
-    # top row (cherry, 0x) contributes nothing; middle/bottom rows of lemon do
-    # (2 winning lines × 6x multiplier × bet 10).
-    assert total == 6 * 10 * 2
+def test_evaluate_pays_per_line_not_on_total_stake():
+    grid = ["rope", "rope", "rope", "x1", "x2", "x3", "x4", "x5", "x6"]
+    win_lines, total = SlotsService._evaluate(grid, DEFAULT_PAYOUTS, coin_bet=10, active_lines=5)
+    assert total == 6 * 10  # only the top line wins, regardless of active_lines
 
 
 # ---------------------------------------------------------------------
-# RTP estimator
+# RTP simulator
 # ---------------------------------------------------------------------
-def test_estimate_rtp_matches_default_settings():
+def test_estimate_rtp_default_settings_is_healthy():
     s = SlotsSettings()
-    rtp = SlotsService.estimate_rtp(s.symbol_weights, s.payouts)
-    # Tuned to a healthy, realistic default - not the house-losing >100%
-    # a naive first pass produced.
-    assert 85 <= rtp <= 100
+    rtp = SlotsService.estimate_rtp(s.symbol_weights, s.payouts, trials=20_000)
+    assert 75 <= rtp <= 100
 
 
 def test_estimate_rtp_zero_total_weight_is_safe():
-    assert SlotsService.estimate_rtp({"cherry": 0}, {"cherry": 100}) == 0.0
+    assert SlotsService.estimate_rtp({"rope": 0}, DEFAULT_PAYOUTS, trials=100) == 0.0
 
 
 # ---------------------------------------------------------------------
@@ -235,13 +284,13 @@ async def test_admin_only_mode_blocks_non_admin(wallet_service):
 @pytest.mark.asyncio
 async def test_admin_only_mode_allows_admin(wallet_service):
     service = make_service(wallet_service, admin_ids=["111"], admin_only_mode=True)
-    await service.assert_can_play("111")  # must not raise
+    await service.assert_can_play("111")
 
 
 @pytest.mark.asyncio
 async def test_public_mode_allows_anyone(wallet_service):
     service = make_service(wallet_service, admin_ids=[], admin_only_mode=False)
-    await service.assert_can_play("anyone")  # must not raise
+    await service.assert_can_play("anyone")
 
 
 @pytest.mark.asyncio
@@ -252,40 +301,47 @@ async def test_disabled_blocks_even_admins(wallet_service):
 
 
 # ---------------------------------------------------------------------
-# Spin: stake/payout splitting across real wallet + slots bonus wallet
+# Spin: bet validation + stake/payout splitting across real + bonus wallet
 # ---------------------------------------------------------------------
 @pytest.mark.asyncio
-async def test_spin_rejects_bet_outside_limits(wallet_service):
-    service = make_service(wallet_service, admin_only_mode=False, min_bet=5, max_bet=100)
+async def test_spin_rejects_coin_bet_not_in_options(wallet_service):
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[5, 10, 20])
     await wallet_service.get_or_create_wallet("p1")
     with pytest.raises(InvalidAmountError):
-        await service.spin("p1", "1", bet_amount=1000)
+        await service.spin("p1", "1", coin_bet=7, active_lines=1)
+
+
+@pytest.mark.asyncio
+async def test_spin_rejects_active_lines_out_of_range(wallet_service):
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[10])
+    await wallet_service.get_or_create_wallet("p1")
     with pytest.raises(InvalidAmountError):
-        await service.spin("p1", "1", bet_amount=1)
+        await service.spin("p1", "1", coin_bet=10, active_lines=0)
+    with pytest.raises(InvalidAmountError):
+        await service.spin("p1", "1", coin_bet=10, active_lines=MAX_ACTIVE_LINES + 1)
 
 
 @pytest.mark.asyncio
 async def test_spin_rejects_insufficient_balance(wallet_service):
-    service = make_service(wallet_service, admin_only_mode=False, min_bet=5, max_bet=100)
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[10])
     await wallet_service.get_or_create_wallet("p1")  # balance 0
     with pytest.raises(InsufficientBalanceError):
-        await service.spin("p1", "1", bet_amount=10)
+        await service.spin("p1", "1", coin_bet=10, active_lines=1)
 
 
 @pytest.mark.asyncio
 async def test_spin_spends_real_balance_before_bonus(wallet_service):
-    # Rig payouts to guarantee no win, so we can isolate the debit math.
-    service = make_service(
-        wallet_service, admin_only_mode=False, min_bet=1, max_bet=1000,
-        payouts={k: 0 for k in ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven"]},
-    )
+    zero_payouts = {k: {"3": 0} for k in DEFAULT_PAYOUTS}
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[10, 30], payouts=zero_payouts)
     wallet = await wallet_service.get_or_create_wallet("p1")
     wallet.balance = 30
     slots_wallet = await service.get_or_create_slots_wallet("p1")
     slots_wallet.bonus_balance = 100
 
-    spin = await service.spin("p1", "1", bet_amount=50)
+    # coin_bet=10 * active_lines=5 = total stake 50
+    spin = await service.spin("p1", "1", coin_bet=10, active_lines=5)
 
+    assert spin.bet_amount == 50
     assert spin.funded_by == "mixed:30:20"
     wallet_after, slots_wallet_after = await service.get_balances("p1")
     assert wallet_after.balance == 0
@@ -294,43 +350,36 @@ async def test_spin_spends_real_balance_before_bonus(wallet_service):
 
 @pytest.mark.asyncio
 async def test_spin_win_pays_back_to_the_pool_that_funded_it(wallet_service):
-    # Force a guaranteed win: every symbol pays, so whatever grid comes out wins.
-    all_pay_out = {k: 5 for k in ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven"]}
-    service = make_service(
-        wallet_service, admin_only_mode=False, min_bet=1, max_bet=1000, payouts=all_pay_out,
-    )
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[10])
     wallet = await wallet_service.get_or_create_wallet("p1")
-    wallet.balance = 10  # exactly enough for a real-only-funded stake
-    service._draw_grid = lambda weights: ["cherry"] * 9  # guarantee a win, deterministically
-    spin = await service.spin("p1", "1", bet_amount=10)
+    wallet.balance = 10  # exactly enough for a real-only-funded single-line stake
+    service._draw_grid = lambda weights: ["wheel"] * 9  # guarantee a win, deterministically
+
+    spin = await service.spin("p1", "1", coin_bet=10, active_lines=1)
 
     assert spin.funded_by == "real"
     assert spin.is_win is True
     wallet_after, slots_wallet_after = await service.get_balances("p1")
-    # Real-funded stake -> real-funded payout, so bonus balance never moves.
     assert slots_wallet_after.bonus_balance == 0
-    assert wallet_after.balance == spin.payout_amount  # spent 10, then paid back payout_amount
+    assert wallet_after.balance == spin.payout_amount
     assert wallet_after.won_balance == spin.payout_amount
 
 
 @pytest.mark.asyncio
 async def test_spin_bonus_funded_win_stays_in_bonus_balance(wallet_service):
-    all_pay_out = {k: 5 for k in ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven"]}
-    service = make_service(
-        wallet_service, admin_only_mode=False, min_bet=1, max_bet=1000, payouts=all_pay_out,
-    )
+    service = make_service(wallet_service, admin_only_mode=False, coin_bet_options=[10])
     await wallet_service.get_or_create_wallet("p1")  # real balance 0
     slots_wallet = await service.get_or_create_slots_wallet("p1")
     slots_wallet.bonus_balance = 20
-    service._draw_grid = lambda weights: ["cherry"] * 9  # guarantee a win, deterministically
+    service._draw_grid = lambda weights: ["wheel"] * 9
 
-    spin = await service.spin("p1", "1", bet_amount=10)
+    spin = await service.spin("p1", "1", coin_bet=10, active_lines=1)
 
     assert spin.funded_by == "bonus"
     wallet_after, slots_wallet_after = await service.get_balances("p1")
-    assert wallet_after.balance == 0  # a bonus-funded win must never touch real balance
+    assert wallet_after.balance == 0
     assert wallet_after.won_balance == 0
-    assert slots_wallet_after.bonus_balance == 10 + spin.payout_amount  # 20 - 10 stake + payout
+    assert slots_wallet_after.bonus_balance == 10 + spin.payout_amount
 
 
 # ---------------------------------------------------------------------
@@ -345,7 +394,6 @@ async def test_first_deposit_bonus_credited_to_slots_wallet_only(wallet_service)
     slots_wallet = await service.get_or_create_slots_wallet("p1")
     assert slots_wallet.bonus_balance == 25
     assert slots_wallet.lifetime_bonus_granted == 25
-    # Must never touch the player's real wallet or Bingo bonus balance.
     wallet = await wallet_service.get_or_create_wallet("p1")
     assert wallet.balance == 0
     assert wallet.bonus_balance == 0

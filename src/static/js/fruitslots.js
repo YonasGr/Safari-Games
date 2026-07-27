@@ -1,57 +1,71 @@
-// Fruit Slots - Mini App frontend
+// Fruit Reels - Mini App frontend
 //
 // Single-screen game, much simpler than app.js's lobby/room lifecycle:
-// load state once (bet limits, paytable, balances, whether this account
-// is allowed to play at all), then every spin is one atomic request/
-// response - by the time /api/slots/spin returns, the stake is already
-// debited and any payout already credited server-side, so the reel
-// animation below is purely cosmetic playback of an already-decided
+// load state once (coin bet options, paytable, balances, whether this
+// account is allowed to play at all), then every spin is one atomic
+// request/response - by the time /api/slots/spin returns, the stake is
+// already debited and any payout already credited server-side, so the
+// reel animation below is purely cosmetic playback of an already-decided
 // result, never a source of truth itself.
+//
+// Ruleset/assets ported from slot-game/ (see that folder's readme.md):
+// 8 symbols named after the actual pixel-art assets (nautical/treasure
+// theme), "wheel" is the wild, "shell" pays on a partial 1-or-2 match,
+// betting is coin_bet x active_lines. Matching logic lives entirely on
+// the server (SlotsService) - this file never decides an outcome, only
+// displays one.
 
 const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 
 const API = "";
-const SYMBOL_EMOJI = {
-  cherry: "🍒", lemon: "🍋", orange: "🍊", watermelon: "🍉", bell: "🔔", star: "⭐", seven: "7️⃣",
-};
 const SYMBOL_LABEL = {
-  cherry: "Cherry", lemon: "Lemon", orange: "Orange", watermelon: "Watermelon", bell: "Bell", star: "Star", seven: "Seven",
+  rope: "Rope", seastar: "Sea Star", lifebuoy: "Life Buoy", wheel: "Wheel (Wild)",
+  binocular: "Binocular", chest: "Treasure Chest", anchor: "Anchor", shell: "Shell",
 };
-// Row-major cell indices for each of the 5 paylines - must match
-// SLOT_PAYLINES in src/models/schemas.py exactly.
+const WILD_SYMBOL = "wheel";
+const PARTIAL_MATCH_SYMBOLS = ["shell"];
+function symbolImg(sym) { return `/static/img/slots/${sym === "wheel" ? "steeringwheel" : sym}.png`; }
+
+// Row-major cell indices for each of the 5 paylines, IN COLUMN ORDER
+// (col0, col1, col2) - must match SLOT_PAYLINES in src/models/schemas.py
+// exactly, since matching is left-to-right by column.
 const PAYLINES = {
   top: [0, 1, 2],
   middle: [3, 4, 5],
   bottom: [6, 7, 8],
-  diagonal_tl_br: [0, 4, 8],
-  diagonal_tr_bl: [2, 4, 6],
+  down_diagonal: [0, 4, 8],
+  up_diagonal: [6, 4, 2],
 };
 // [x1,y1,x2,y2] endpoints matching the SVG lines in fruitslots.html's
-// #slots-payline-svg viewBox (0 0 300 300, 3x3 with 14px machine padding
-// already excluded via the SVG's own inset).
+// #slots-payline-svg viewBox (0 0 300 300, reels area only).
 const PAYLINE_SVG_COORDS = {
   top: [15, 50, 285, 50],
   middle: [15, 150, 285, 150],
   bottom: [15, 250, 285, 250],
-  diagonal_tl_br: [15, 50, 285, 250],
-  diagonal_tr_bl: [285, 50, 15, 250],
+  down_diagonal: [15, 50, 285, 250],
+  up_diagonal: [285, 50, 15, 250],
 };
+// Order paylines activate in, 1..5 - must match SLOT_PAYLINES order too.
+const PAYLINE_ORDER = ["top", "middle", "bottom", "down_diagonal", "up_diagonal"];
 
 const state = {
   playerId: null,
   telegramId: null,
-  betAmount: 10,
-  minBet: 5,
-  maxBet: 200,
-  betStep: 5,
+  coinBetOptions: [5, 10, 20, 50, 100],
+  coinBetIndex: 1,
+  activeLines: 3,
+  maxActiveLines: 5,
   payouts: {},
   realBalance: 0,
   wonBalance: 0,
   bonusBalance: 0,
   spinning: false,
 };
+
+function coinBet() { return state.coinBetOptions[state.coinBetIndex]; }
+function totalBet() { return coinBet() * state.activeLines; }
 
 function initIdentity() {
   const user = tg?.initDataUnsafe?.user;
@@ -104,31 +118,30 @@ function totalAvailable() {
   return state.realBalance + state.bonusBalance;
 }
 
-function clampBet(amount) {
-  return Math.max(state.minBet, Math.min(state.maxBet, amount));
-}
-
 function renderBetControls() {
-  document.getElementById("slots-bet-amount").textContent = state.betAmount;
+  document.getElementById("slots-coin-amount").textContent = coinBet();
+  document.getElementById("slots-lines-amount").textContent = state.activeLines;
+  document.getElementById("slots-total-bet").textContent = totalBet();
+  document.getElementById("slots-lines-badge").textContent = `${state.activeLines} LINE${state.activeLines > 1 ? "S" : ""}`;
+
   const spinBtn = document.getElementById("slots-spin-btn");
-  const canAfford = totalAvailable() >= state.betAmount;
+  const canAfford = totalAvailable() >= totalBet();
   spinBtn.disabled = state.spinning || !canAfford;
-  document.getElementById("slots-bet-minus").disabled = state.spinning || state.betAmount <= state.minBet;
-  document.getElementById("slots-bet-plus").disabled = state.spinning || state.betAmount >= state.maxBet;
-  if (!canAfford && !state.spinning) {
-    spinBtn.querySelector(".slots-spin-btn-label").textContent = "NOT ENOUGH BALANCE";
-  } else {
-    spinBtn.querySelector(".slots-spin-btn-label").textContent = "SPIN";
-  }
+  document.getElementById("slots-coin-minus").disabled = state.spinning || state.coinBetIndex <= 0;
+  document.getElementById("slots-coin-plus").disabled = state.spinning || state.coinBetIndex >= state.coinBetOptions.length - 1;
+  document.getElementById("slots-lines-minus").disabled = state.spinning || state.activeLines <= 1;
+  document.getElementById("slots-lines-plus").disabled = state.spinning || state.activeLines >= state.maxActiveLines;
+  spinBtn.querySelector(".slots-spin-btn-label").textContent =
+    !canAfford && !state.spinning ? "NOT ENOUGH BALANCE" : "SPIN";
 }
 
-function adjustBet(delta) {
-  state.betAmount = clampBet(state.betAmount + delta);
+function adjustCoinBet(direction) {
+  state.coinBetIndex = Math.max(0, Math.min(state.coinBetOptions.length - 1, state.coinBetIndex + direction));
   renderBetControls();
 }
 
-function setMaxBet() {
-  state.betAmount = clampBet(Math.min(totalAvailable(), state.maxBet));
+function adjustLines(direction) {
+  state.activeLines = Math.max(1, Math.min(state.maxActiveLines, state.activeLines + direction));
   renderBetControls();
 }
 
@@ -142,10 +155,10 @@ function buildReelGrid() {
     const cell = document.createElement("div");
     cell.className = "slots-reel-cell";
     cell.dataset.index = String(i);
-    const span = document.createElement("span");
-    span.className = "slots-symbol";
-    span.textContent = "🍒";
-    cell.appendChild(span);
+    const img = document.createElement("img");
+    img.src = symbolImg("rope");
+    img.alt = "";
+    cell.appendChild(img);
     grid.appendChild(cell);
   }
 }
@@ -189,12 +202,11 @@ function highlightWinLines(winLines) {
 function animateSpin(finalGrid) {
   return new Promise((resolve) => {
     const cells = Array.from(document.querySelectorAll(".slots-reel-cell"));
-    const symbols = Object.keys(SYMBOL_EMOJI);
+    const symbols = Object.keys(SYMBOL_LABEL);
     cells.forEach((cell) => cell.classList.add("spinning"));
 
     const spinIntervals = cells.map((cell) => setInterval(() => {
-      const span = cell.querySelector(".slots-symbol");
-      span.textContent = SYMBOL_EMOJI[symbols[Math.floor(Math.random() * symbols.length)]];
+      cell.querySelector("img").src = symbolImg(symbols[Math.floor(Math.random() * symbols.length)]);
     }, 60));
 
     // Columns stop left-to-right; within a column, top-to-bottom - a
@@ -207,7 +219,9 @@ function animateSpin(finalGrid) {
       setTimeout(() => {
         clearInterval(spinIntervals[i]);
         cell.classList.remove("spinning");
-        cell.querySelector(".slots-symbol").textContent = SYMBOL_EMOJI[finalGrid[i]] || "❔";
+        const symbol = finalGrid[i];
+        cell.querySelector("img").src = symbolImg(symbol);
+        cell.classList.toggle("wild-cell", symbol === WILD_SYMBOL);
         remaining -= 1;
         if (remaining === 0) resolve();
       }, stopDelays[i]);
@@ -220,7 +234,7 @@ function animateSpin(finalGrid) {
 // ---------------------------------------------------------------------
 async function onSpin() {
   if (state.spinning) return;
-  if (totalAvailable() < state.betAmount) {
+  if (totalAvailable() < totalBet()) {
     toast("Not enough balance for that bet.", "error");
     return;
   }
@@ -234,12 +248,10 @@ async function onSpin() {
   try {
     // Fire the network request immediately; animateSpin() is called once
     // the real, already-resolved grid comes back, so tapping SPIN starts
-    // the reel-cycling visual and the request in the same instant, and
-    // the cells simply keep cycling until the response (and the final
-    // grid it carries) arrives.
+    // the reel-cycling visual and the request in the same instant.
     result = await api("/api/slots/spin", {
       method: "POST",
-      body: JSON.stringify({ player_id: state.playerId, bet_amount: state.betAmount }),
+      body: JSON.stringify({ player_id: state.playerId, coin_bet: coinBet(), active_lines: state.activeLines }),
     });
     await animateSpin(result.grid);
   } catch (e) {
@@ -276,16 +288,26 @@ async function onSpin() {
 function renderPaytable() {
   const list = document.getElementById("slots-paytable-list");
   list.innerHTML = "";
-  const order = ["seven", "star", "bell", "watermelon", "orange", "lemon", "cherry"];
+  // Highest payout first for a satisfying "best prizes at the top" read.
+  const order = [...Object.keys(state.payouts)].sort((a, b) => (state.payouts[b]["3"] || 0) - (state.payouts[a]["3"] || 0));
   order.forEach((sym) => {
-    const mult = state.payouts[sym];
-    if (mult === undefined) return;
+    const counts = state.payouts[sym];
+    if (!counts) return;
+    const isWild = sym === WILD_SYMBOL;
+    const isPartial = PARTIAL_MATCH_SYMBOLS.includes(sym);
+    const multText = isPartial
+      ? `${counts["1"] || 0}× / ${counts["2"] || 0}× / ${counts["3"] || 0}×`
+      : `${counts["3"] || 0}×`;
     const row = document.createElement("div");
     row.className = "slots-paytable-row";
     row.innerHTML = `
-      <span class="slots-paytable-symbol">${SYMBOL_EMOJI[sym]}${SYMBOL_EMOJI[sym]}${SYMBOL_EMOJI[sym]}</span>
-      <span class="muted small">${SYMBOL_LABEL[sym]}</span>
-      <span class="slots-paytable-multiplier">${mult}×</span>
+      <span class="slots-paytable-symbol">
+        <img src="${symbolImg(sym)}" alt="">
+        <span class="muted small">${SYMBOL_LABEL[sym] || sym}</span>
+        ${isWild ? '<span class="slots-paytable-tag">WILD</span>' : ""}
+        ${isPartial ? '<span class="slots-paytable-tag">1-2-3</span>' : ""}
+      </span>
+      <span class="slots-paytable-multiplier">${multText}</span>
     `;
     list.appendChild(row);
   });
@@ -305,15 +327,15 @@ async function openHistoryModal() {
     res.spins.forEach((s) => {
       const row = document.createElement("div");
       row.className = `slots-history-row ${s.is_win ? "win" : ""}`;
-      const gridEmoji = s.grid.map((sym) => SYMBOL_EMOJI[sym] || "❔").join("");
+      const gridImgs = s.grid.map((sym) => `<img src="${symbolImg(sym)}" alt="">`).join("");
       const time = new Date(s.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
       row.innerHTML = `
         <div>
-          <div class="slots-history-grid-mini">${gridEmoji}</div>
+          <div class="slots-history-grid-mini">${gridImgs}</div>
           <div class="slots-history-time">${time}</div>
         </div>
         <div class="slots-history-meta">
-          <div>Bet ${s.bet_amount} ETB</div>
+          <div>${s.coin_bet}×${s.active_lines} = ${s.bet_amount} ETB</div>
           <div class="slots-history-payout ${s.is_win ? "positive" : ""}">${s.is_win ? `+${s.payout_amount}` : "—"}</div>
         </div>
       `;
@@ -328,9 +350,10 @@ async function openHistoryModal() {
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
-  document.getElementById("slots-bet-minus").addEventListener("click", () => adjustBet(-state.betStep));
-  document.getElementById("slots-bet-plus").addEventListener("click", () => adjustBet(state.betStep));
-  document.getElementById("slots-bet-max").addEventListener("click", setMaxBet);
+  document.getElementById("slots-coin-minus").addEventListener("click", () => adjustCoinBet(-1));
+  document.getElementById("slots-coin-plus").addEventListener("click", () => adjustCoinBet(1));
+  document.getElementById("slots-lines-minus").addEventListener("click", () => adjustLines(-1));
+  document.getElementById("slots-lines-plus").addEventListener("click", () => adjustLines(1));
   document.getElementById("slots-spin-btn").addEventListener("click", onSpin);
   document.getElementById("slots-paytable-btn").addEventListener("click", () => {
     document.getElementById("slots-paytable-modal").classList.remove("hidden");
@@ -357,7 +380,7 @@ async function main() {
   try {
     res = await api(`/api/slots/state?player_id=${state.playerId}`);
   } catch (e) {
-    document.getElementById("slots-gate-message").textContent = e.message || "Couldn't load Fruit Slots right now.";
+    document.getElementById("slots-gate-message").textContent = e.message || "Couldn't load Fruit Reels right now.";
     showView("slots-gate-view");
     return;
   }
@@ -368,10 +391,10 @@ async function main() {
     return;
   }
 
-  state.minBet = res.min_bet;
-  state.maxBet = res.max_bet;
-  state.betStep = res.bet_step;
-  state.betAmount = clampBet(res.default_bet);
+  state.coinBetOptions = res.coin_bet_options;
+  state.coinBetIndex = Math.max(0, state.coinBetOptions.indexOf(res.default_coin_bet));
+  state.activeLines = res.default_active_lines;
+  state.maxActiveLines = res.max_active_lines;
   state.payouts = res.payouts;
   state.realBalance = res.real_balance;
   state.wonBalance = res.won_balance;

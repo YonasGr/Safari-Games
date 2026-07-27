@@ -3,8 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Fruit Slots - Safari Games</title>
+<title>Fruit Reels - Safari Games</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Orbitron:wght@500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/css/style.css?v={{ APP_VERSION }}">
 <link rel="stylesheet" href="/static/css/fruitslots.css?v={{ APP_VERSION }}">
 </head>
@@ -14,8 +17,8 @@
   <!-- Loading screen: shown until /api/slots/state resolves. -->
   <div id="slots-loading-view" class="slots-view active">
     <div class="slots-loading-inner">
-      <div class="slots-loading-emoji">🎰</div>
-      <p>Loading Fruit Slots…</p>
+      <img src="/static/img/slots/logo.png" alt="Fruit Reels" class="slots-loading-logo">
+      <p>Loading Fruit Reels…</p>
     </div>
   </div>
 
@@ -24,8 +27,8 @@
        Mini App wasn't opened from Telegram at all). -->
   <div id="slots-gate-view" class="slots-view">
     <div class="slots-gate-inner">
+      <img src="/static/img/slots/logo.png" alt="Fruit Reels" class="slots-gate-logo">
       <div class="slots-gate-emoji">🔒</div>
-      <h1>Fruit Slots</h1>
       <p id="slots-gate-message" class="muted">This game isn't available to your account yet.</p>
       <p class="muted small">Safari Games · Bingo is still open as usual in the main app.</p>
     </div>
@@ -35,8 +38,7 @@
   <div id="slots-game-view" class="slots-view">
     <header id="slots-top-bar">
       <div class="slots-brand">
-        <span class="slots-brand-emoji">🎰</span>
-        <span class="slots-brand-text">Fruit Slots</span>
+        <img src="/static/img/slots/logo.png" alt="" class="slots-brand-logo">
         <span id="slots-beta-badge" class="slots-beta-badge hidden">TEST</span>
       </div>
       <div class="slots-balances">
@@ -44,7 +46,7 @@
           <span class="slots-balance-label">Balance</span>
           <span><strong id="slots-balance-real">0</strong> ETB</span>
         </button>
-        <button id="slots-balance-bonus-pill" class="slots-balance-pill bonus hidden" title="Fruit Slots bonus - playable here only, not withdrawable">
+        <button id="slots-balance-bonus-pill" class="slots-balance-pill bonus hidden" title="Fruit Reels bonus - playable here only, not withdrawable">
           <span class="slots-balance-label">Bonus</span>
           <span><strong id="slots-balance-bonus">0</strong> ETB</span>
         </button>
@@ -58,10 +60,16 @@
     <main class="slots-main">
       <div class="slots-machine">
         <div class="slots-machine-glow"></div>
+        <div class="slots-machine-header">
+          <span id="slots-lines-badge">3 LINES</span>
+          <span class="slots-machine-header-sep">·</span>
+          <span>WHEEL WILD</span>
+          <span class="slots-machine-header-sep">·</span>
+          <span>SHELL PAYS 1-2-3</span>
+        </div>
         <div id="slots-reel-grid" class="slots-reel-grid">
           <!-- 9 cells injected by JS -->
         </div>
-        <!-- Payline overlay lines are drawn/highlighted by JS after a win -->
         <svg id="slots-payline-svg" class="slots-payline-svg" viewBox="0 0 300 300" preserveAspectRatio="none"></svg>
       </div>
 
@@ -69,13 +77,25 @@
 
       <div class="slots-bet-panel">
         <div class="slots-bet-row">
-          <span class="slots-bet-label">Bet</span>
-          <div class="slots-bet-stepper">
-            <button id="slots-bet-minus" class="slots-stepper-btn" aria-label="Decrease bet">−</button>
-            <span id="slots-bet-amount">10</span>
-            <button id="slots-bet-plus" class="slots-stepper-btn" aria-label="Increase bet">+</button>
+          <div class="slots-bet-field">
+            <span class="slots-bet-label">Coin Bet</span>
+            <div class="slots-bet-stepper">
+              <button id="slots-coin-minus" class="slots-stepper-btn" aria-label="Decrease coin bet">−</button>
+              <span id="slots-coin-amount">10</span>
+              <button id="slots-coin-plus" class="slots-stepper-btn" aria-label="Increase coin bet">+</button>
+            </div>
           </div>
-          <button id="slots-bet-max" class="slots-max-btn">MAX</button>
+          <div class="slots-bet-field">
+            <span class="slots-bet-label">Lines</span>
+            <div class="slots-bet-stepper">
+              <button id="slots-lines-minus" class="slots-stepper-btn" aria-label="Decrease active lines">−</button>
+              <span id="slots-lines-amount">3</span>
+              <button id="slots-lines-plus" class="slots-stepper-btn" aria-label="Increase active lines">+</button>
+            </div>
+          </div>
+        </div>
+        <div class="slots-total-bet-row">
+          Total bet: <strong id="slots-total-bet">30</strong> ETB
         </div>
         <button id="slots-spin-btn" class="slots-spin-btn">
           <span class="slots-spin-btn-label">SPIN</span>
@@ -91,10 +111,10 @@
         <h2>Paytable</h2>
         <button class="slots-modal-close" data-close="slots-paytable-modal" aria-label="Close">✕</button>
       </div>
-      <p class="muted small">3 matching symbols on any of the 5 lines below pays that symbol's multiplier × your bet. Multiple winning lines on one spin all pay.</p>
+      <p class="muted small">Pays left to right on active lines. Wheel is wild. Shell pays on 1, 2, or 3 in a row - every other symbol needs 3.</p>
       <div id="slots-paytable-list" class="slots-paytable-list"></div>
       <div class="slots-paylines-diagram">
-        <p class="muted small" style="margin-bottom:0.5rem;">Paylines</p>
+        <p class="muted small" style="margin-bottom:0.5rem;">5 paylines - choose how many are active</p>
         <svg viewBox="0 0 300 300" class="slots-paylines-preview">
           <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg"/>
           <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top"/>

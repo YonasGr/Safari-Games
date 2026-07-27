@@ -403,45 +403,100 @@ class LinkCode(BaseModel):
 # Bingo but with its own settings and its own promotional bonus ledger. See
 # supabase/migrations/20260725_add_fruit_slots.sql for the schema design
 # rationale behind keeping these fully separate from the Bingo tables.
+#
+# Ruleset ported 1:1 from the "Fruit Reels" reference implementation
+# (slot-game/ in this repo - a PixiJS/GSAP browser slot machine) so the
+# Mini App's visuals can reuse that project's rendering/animation code
+# unchanged. The one thing NOT reused from that project is its RNG: there,
+# `SlotMachineRNG.generateSpin()` runs in the browser, which is fine for a
+# portfolio demo but unusable for real money (anyone can force any result
+# via dev tools). Here, the grid is always drawn server-side (see
+# SlotsService._draw_grid) and the frontend only plays back an
+# already-decided result - same principle as Bingo's server-side draw loop.
 # ============================================================================
 
-# The 7 symbols used everywhere (RNG weights, payouts, grid contents) - a
+# The 8 symbols used everywhere (RNG weights, payouts, grid contents) - a
 # single source of truth so the backend and frontend can never drift on
-# what a valid symbol key is.
-SLOT_SYMBOLS = ["cherry", "lemon", "orange", "watermelon", "bell", "star", "seven"]
+# what a valid symbol key is. Named after the actual pixel-art assets in
+# slot-game/assets/ (a nautical/treasure theme - the reference game's own
+# generic tinted-placeholder spritesheet was swapped out for these once
+# it became clear they were the actual intended art, per
+# slot-game/assets/screenshot.png). "wheel" (ship's wheel) is the wild:
+# it substitutes for any other symbol when matching a line, and three
+# wilds on a line is the machine's top jackpot.
+SLOT_SYMBOLS = ["rope", "seastar", "lifebuoy", "wheel", "binocular", "chest", "anchor", "shell"]
+WILD_SYMBOL = "wheel"
+# Symbol keys eligible for a payout at partial (1 or 2 in a row) match, on
+# top of the standard 3-in-a-row payout every symbol can win. Only shell,
+# per the reference game's "classic cherry rule" (a small, common find
+# that still pays something even 1-2 in a row).
+PARTIAL_MATCH_SYMBOLS = ["shell"]
 
-# Index triples for the 5 paylines on a row-major 3x3 grid (0..8):
+# Each payline lists its 3 cell indices IN COLUMN ORDER (col0, col1, col2)
+# on a row-major 3x3 grid (0..8):
 #   0 1 2
 #   3 4 5
 #   6 7 8
+# Column order matters here (unlike a plain "3 cells match" check) because
+# matching is left-to-right: a line's win is determined by the longest run
+# of (same symbol OR wild) starting at column 0, matching the reference
+# game's evaluateLine() exactly.
 SLOT_PAYLINES = [
     ("top", (0, 1, 2)),
     ("middle", (3, 4, 5)),
     ("bottom", (6, 7, 8)),
-    ("diagonal_tl_br", (0, 4, 8)),
-    ("diagonal_tr_bl", (2, 4, 6)),
+    ("down_diagonal", (0, 4, 8)),   # col0 row0, col1 row1, col2 row2
+    ("up_diagonal", (6, 4, 2)),     # col0 row2, col1 row1, col2 row0
 ]
+MAX_ACTIVE_LINES = len(SLOT_PAYLINES)
 
 
 class SlotsSettings(BaseModel):
     """Singleton document (id is always "global") for everything Fruit
     Slots-specific - kept entirely separate from Bingo's SystemSettings so
-    the two games are tuned independently in the admin panel."""
+    the two games are tuned independently in the admin panel.
+
+    Betting is coin-bet x active-lines (matching the reference game),
+    not a single flat bet amount: a player picks a coin size from
+    `coin_bet_options` and how many of the 5 paylines are active
+    (1..MAX_ACTIVE_LINES), and each *winning* line pays
+    multiplier x coin_bet - the total stake for a spin is
+    coin_bet x active_lines.
+    """
 
     id: str = "global"
     enabled: bool = True  # master kill switch, independent of admin_only_mode
     admin_only_mode: bool = True  # while true, only accounts in `admins` may play
-    min_bet: int = 5
-    max_bet: int = 200
-    bet_step: int = 5
-    default_bet: int = 10
+    coin_bet_options: List[int] = Field(default_factory=lambda: [5, 10, 20, 50, 100])
+    default_coin_bet: int = 10
+    default_active_lines: int = 3
     deposit_bonus_enabled: bool = True
     deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
+    # Per-symbol RNG weight (higher = appears more often).
     symbol_weights: Dict[str, int] = Field(default_factory=lambda: {
-        "cherry": 30, "lemon": 25, "orange": 19, "watermelon": 12, "bell": 7, "star": 4, "seven": 3,
+        "rope": 18, "seastar": 17, "lifebuoy": 15, "wheel": 7,
+        "binocular": 13, "chest": 8, "anchor": 11, "shell": 15,
     })
-    payouts: Dict[str, int] = Field(default_factory=lambda: {
-        "cherry": 3, "lemon": 4, "orange": 4, "watermelon": 5, "bell": 10, "star": 20, "seven": 55,
+    # symbol -> {"1": mult, "2": mult, "3": mult}. Every symbol needs a "3"
+    # entry; only shell additionally uses "1"/"2" (partial-match payouts).
+    # String count-keys throughout (not int) since that's what a JSON/JSONB
+    # round trip through Postgres produces either way - keeping the Python
+    # model consistent with that avoids int-vs-str key bugs.
+    #
+    # Retuned from the reference game's original values, which simulate to
+    # ~130% RTP (a fun demo number, but one that loses money for the house
+    # on every spin). These values simulate to ~90% RTP with the weights
+    # above (see SlotsService.estimate_rtp) - same mechanics, healthier
+    # payout sizes.
+    payouts: Dict[str, Dict[str, int]] = Field(default_factory=lambda: {
+        "rope": {"3": 6},
+        "seastar": {"3": 7},
+        "lifebuoy": {"3": 9},
+        "wheel": {"3": 45},
+        "binocular": {"3": 12},
+        "chest": {"3": 30},
+        "anchor": {"3": 15},
+        "shell": {"1": 1, "2": 4, "3": 18},
     })
     updated_at: datetime = Field(default_factory=utcnow)
 
@@ -467,7 +522,9 @@ class SlotSpin(BaseModel):
 
     id: str = Field(default_factory=new_id)
     player_id: str
-    bet_amount: int
+    coin_bet: int
+    active_lines: int
+    bet_amount: int  # coin_bet * active_lines - the actual amount debited
     funded_by: str  # "real" | "bonus" | "mixed:<real>:<bonus>"
     grid: List[str]  # 9 symbol keys, row-major
     win_lines: List[Dict[str, Any]] = Field(default_factory=list)
