@@ -19,6 +19,21 @@ const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 
+// A silent JS exception anywhere in this file is indistinguishable from
+// "the button does nothing" to a player - there's no console open on a
+// phone. Surface it as a visible toast instead, so a real bug is at
+// least reported rather than invisible. toast() is defined further down;
+// referencing it here is safe since these are event listeners that only
+// fire after the whole script (including toast's declaration) has run.
+window.addEventListener("error", (e) => {
+  console.error("Fruit Reels error:", e.error || e.message);
+  try { toast(`Error: ${e.message || "something went wrong"}`, "error"); } catch (_) { /* toast itself unavailable */ }
+});
+window.addEventListener("unhandledrejection", (e) => {
+  console.error("Fruit Reels unhandled rejection:", e.reason);
+  try { toast(`Error: ${e.reason?.message || "something went wrong"}`, "error"); } catch (_) { /* toast itself unavailable */ }
+});
+
 const API = "";
 const SYMBOL_LABEL = {
   rope: "Rope", seastar: "Sea Star", lifebuoy: "Life Buoy", wheel: "Wheel (Wild)",
