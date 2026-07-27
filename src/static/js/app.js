@@ -74,23 +74,20 @@ const BINGO_MAX_BALL = 75;
 const TRACK_META = {
   real_10: {
     icon: "💵",
-    title: "እውነተኛ ገንዘብ ክፍል",
+    title: "10 ብር ክፍል",
     subtitle: "በጨዋታ 10 ብር",
-    desc: "በገባው ቀሪ ሂሳብዎ ይጫወቱ። ማሸነፍ እውነተኛ እና ሊወጣ የሚችል ገንዘብ ነው።",
     balanceKind: "real",
   },
   real_50: {
     icon: "🔥",
-    title: "ከፍተኛ ውርርድ ክፍል",
+    title: "50 ብር ክፍል",
     subtitle: "በጨዋታ 50 ብር",
-    desc: "ትልቅ ውርርድ፣ ትልቅ ሽልማት። በገባው ቀሪ ሂሳብዎ ይጫወቱ - ማሸነፍ እውነተኛ እና ሊወጣ የሚችል ገንዘብ ነው።",
     balanceKind: "real",
   },
   bonus: {
     icon: "🎁",
-    title: "የቦነስ ክፍል",
+    title: "ቦነስ ክፍል",
     subtitle: "በቦነስ ገንዘብ በነጻ ይጫወቱ",
-    desc: "ከሪፈራል እና ከፕሮሞሽን ያገኙትን የቦነስ ቀሪ ሂሳብ ተጠቅመው ይጫወቱ። ማሸነፍ የቦነስ ገንዘብ ሆኖ ይቀራል - ሊወጣ አይችልም፣ ግን ለተጨማሪ ጨዋታ ነጻ ነው።",
     balanceKind: "bonus",
   },
 };
@@ -495,7 +492,6 @@ async function loadTrackSelect() {
           <span class="track-card-subtitle">${meta.subtitle}</span>
         </div>
       </div>
-      <p class="track-card-desc">${meta.desc}</p>
       <div class="track-card-stats">
         <span class="track-card-stat">${trackStateLabel(track)}</span>
         <span class="track-card-stat">🏆 ${track.prize_pool} ብር ሽልማት</span>
@@ -1808,7 +1804,10 @@ function wireEvents() {
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
   document.getElementById("rooms-btn")?.addEventListener("click", () => {
-    if (state.room?.state === "running") {
+    // Only block navigation if the user has active cards in a running game.
+    // If they have no cards (e.g. they joined a running room as a spectator,
+    // or just browsed in), let them go back freely.
+    if (state.room?.state === "running" && state.myCards?.length > 0) {
       toast("ይህ ዙር ካለቀ በኋላ ክፍል መቀየር ይችላሉ።", "info");
       return;
     }

@@ -1567,24 +1567,29 @@ input:checked + .slider:before {
   bottom: 2rem;
   left: 50%;
   transform: translateX(-50%) translateY(0);
-  background: var(--ink);
+  /* deep neutral dark - readable in any context */
+  background: oklch(18% 0.025 260);
   color: #fff;
   padding: 0.7rem 1.5rem;
   border-radius: var(--radius-md);
   font-weight: 700;
   font-size: 0.875rem;
-  box-shadow: 0 8px 24px oklch(0% 0 0 / 0.2);
+  box-shadow: 0 8px 32px oklch(0% 0 0 / 0.55), 0 2px 8px oklch(0% 0 0 / 0.35);
   z-index: 200;
   white-space: nowrap;
   animation: toastIn 0.4s var(--ease-out-expo);
   pointer-events: none;
+  text-shadow: 0 1px 2px oklch(0% 0 0 / 0.4);
+  border: 1px solid oklch(100% 0 0 / 0.08);
 }
 @keyframes toastIn {
   from { transform: translate(-50%, 20px); opacity: 0; }
   to   { transform: translate(-50%, 0);   opacity: 1; }
 }
-.toast.error   { background: var(--danger-red); }
-.toast.success { background: var(--success-green); }
+/* info variant - vivid indigo so it stands out but stays readable */
+.toast.info    { background: oklch(38% 0.18 270); border-color: oklch(100% 0 0 / 0.15); }
+.toast.error   { background: oklch(42% 0.22 25);  border-color: oklch(100% 0 0 / 0.15); }
+.toast.success { background: oklch(42% 0.18 155); border-color: oklch(100% 0 0 / 0.15); }
 
 /* =========================================================================
    Referral Section (inside Profile Drawer)
