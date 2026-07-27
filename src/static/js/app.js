@@ -1204,7 +1204,11 @@ async function openDepositModal() {
   }
   document.getElementById("deposit-account-info").classList.add("hidden");
   document.getElementById("deposit-amount").value = "";
-  if (document.getElementById("deposit-sms-text")) document.getElementById("deposit-sms-text").value = "";
+  if (document.getElementById("deposit-sms-text")) {
+    const smsEl = document.getElementById("deposit-sms-text");
+    smsEl.value = "";
+    autoGrowTextarea(smsEl);
+  }
   document.getElementById("deposit-screenshot").value = "";
   document.getElementById("deposit-screenshot-preview").classList.add("hidden");
   state.depositScreenshotDataUrl = null;
@@ -1313,6 +1317,25 @@ function wireDepositScreenshotInput() {
     };
     reader.readAsDataURL(file);
   });
+}
+
+/** Grows a textarea's height to fit its content instead of scrolling
+ * internally - used for the deposit SMS box since pasted SMS text
+ * varies a lot in length. */
+function autoGrowTextarea(el) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
+}
+
+function wireAutoGrowTextareas() {
+  const el = document.getElementById("deposit-sms-text");
+  if (!el) return;
+  const grow = () => autoGrowTextarea(el);
+  el.addEventListener("input", grow);
+  el.addEventListener("paste", () => setTimeout(grow, 0));
+  // Reset height whenever the deposit modal opens so it doesn't carry
+  // over a tall size from a previous submission.
+  grow();
 }
 
 async function submitDeposit() {
@@ -1883,6 +1906,7 @@ function wireEvents() {
   document.getElementById("winner-close-btn")?.addEventListener("click", goToLobby);
   document.getElementById("winner-close-x")?.addEventListener("click", goToLobby);
   wireDepositScreenshotInput();
+  wireAutoGrowTextareas();
   document.getElementById("auto-bingo-toggle")?.addEventListener("change", async (e) => {
     state.autoBingo = e.target.checked;
     if (state.autoBingo && state.room) {

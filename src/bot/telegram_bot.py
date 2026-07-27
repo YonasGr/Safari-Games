@@ -10,6 +10,7 @@ the FastAPI backend (`src/api/main.py`).
 """
 import asyncio
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -46,6 +47,18 @@ logging.basicConfig(
     level=logging.INFO,
 )
 logger = logging.getLogger(__name__)
+
+# Ethiopian mobile numbers: optional +251/251 country code or a leading 0,
+# followed by 9 digits (e.g. 0912345678, 251912345678, +251912345678).
+_PHONE_RE = re.compile(r"^(?:\+?251|0)?[97]\d{8}$")
+
+
+def _is_valid_phone_number(text: str) -> bool:
+    """True if `text` looks like a real Ethiopian phone number - digits
+    only (spaces/dashes stripped) matching the expected length/prefix.
+    Rejects plain text or garbage input."""
+    cleaned = re.sub(r"[\s\-]", "", text)
+    return bool(_PHONE_RE.match(cleaned))
 
 
 class EthioBingoBot:
@@ -516,7 +529,7 @@ class EthioBingoBot:
                 context.user_data["topup_state"] = "awaiting_sms"
                 await update.message.reply_text(
                     f"📱 ደርሶናል - {amount} ብር።\n\n"
-                    "አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *የኤስኤምኤስ መልእክት* ይለጥፉ።\n\n"
+                    "አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *SMS መልእክት* ይለጥፉ።\n\n"
                     "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
                     parse_mode="Markdown",
                 )
@@ -540,7 +553,7 @@ class EthioBingoBot:
             await self.players.set_payment_name(player.id, text)
             context.user_data["topup_state"] = "awaiting_sms"
             await update.message.reply_text(
-                "📱 አመሰግናለሁ! አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *የኤስኤምኤስ መልእክት* ይለጥፉ።\n\n"
+                "📱 አመሰግናለሁ! አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *SMS መልእክት* ይለጥፉ።\n\n"
                 "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
                 parse_mode="Markdown",
             )
@@ -552,7 +565,7 @@ class EthioBingoBot:
             if not url:
                 await update.message.reply_text(
                     "⚠️ በላኩት መልእክት ውስጥ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) አልተገኘም።\n\n"
-                    "እባክዎ ከክፍያ መተግበሪያዎ የደረሰዎትን ሙሉ የኤስኤምኤስ መልእክት (ከ https:// አድራሻ ጋር) ቀድተው እንደገና ይላኩ።"
+                    "እባክዎ ከክፍያ መተግበሪያዎ የደረሰዎትን ሙሉ SMS መልእክት (ከ https:// አድራሻ ጋር) ቀድተው እንደገና ይላኩ።"
                 )
                 return
 
@@ -571,7 +584,7 @@ class EthioBingoBot:
             context.user_data["topup_url"] = url
             context.user_data["topup_state"] = "awaiting_screenshot"
             await update.message.reply_text(
-                "📸 የክፍያ ኤስኤምኤስ ደርሶናል!\n\n"
+                "📸 የክፍያ SMS ደርሶናል!\n\n"
                 "አሁን የክፍያ ማረጋገጫ *ስክሪንሾት* ይላኩ።\n\n"
                 "⚠️ እውነተኛ እና ያልተቀየረ ስክሪንሾት መላክ ያስፈልጋል። ሀሰተኛ ስክሪንሾት ወይም "
                 "የተጭበረበረ መጠን መላክ አካውንትዎ በቋሚነት እንዲታገድ ሊያደርግ ይችላል።",
@@ -615,10 +628,12 @@ class EthioBingoBot:
 
         # Step 2: waiting for withdrawal phone number / address
         if context.user_data.get("withdraw_state") == "awaiting_address":
-            if len(text) < 5:
-                await update.message.reply_text("እባክዎ ትክክለኛ ስልክ ቁጥር ያስገቡ።")
+            if not _is_valid_phone_number(text):
+                await update.message.reply_text(
+                    "⚠️ እባክዎ ትክክለኛ የስልክ ቁጥር ብቻ ያስገቡ (ለምሳሌ 09XXXXXXXX)። ፊደላት ወይም ሌላ ጽሁፍ መያዝ የለበትም።"
+                )
                 return
-            context.user_data["withdraw_address"] = text
+            context.user_data["withdraw_address"] = re.sub(r"[\s\-]", "", text)
             context.user_data["withdraw_state"] = "awaiting_legal_name"
             method_key = context.user_data.get("withdraw_method")
             methods = await self.admin_service.list_payment_methods(active_only=True)
