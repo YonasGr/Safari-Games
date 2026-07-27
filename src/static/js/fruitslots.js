@@ -211,35 +211,66 @@ function highlightWinLines(winLines) {
   });
 }
 
-/** Cosmetic-only animation: cycles random symbols in each cell for a
- * staggered duration per column, then locks in the ALREADY-KNOWN final
- * grid from the server response. Nothing here influences the outcome. */
+/** Cosmetic-only animation: cycles random symbols in each cell, one
+ * column landing at a time with real suspense between them, then locks
+ * in the ALREADY-KNOWN final grid from the server response. Nothing here
+ * influences the outcome - by the time this runs, /api/slots/spin has
+ * already resolved the real result server-side. */
 function animateSpin(finalGrid) {
   return new Promise((resolve) => {
     const cells = Array.from(document.querySelectorAll(".slots-reel-cell"));
     const symbols = Object.keys(SYMBOL_LABEL);
-    cells.forEach((cell) => cell.classList.add("spinning"));
-
-    const spinIntervals = cells.map((cell) => setInterval(() => {
-      cell.querySelector("img").src = symbolImg(symbols[Math.floor(Math.random() * symbols.length)]);
-    }, 60));
-
-    // Columns stop left-to-right; within a column, top-to-bottom - a
-    // classic slot machine "cascade" stop rather than all 9 cells
-    // freezing at once.
+    const randomSymbol = () => symbols[Math.floor(Math.random() * symbols.length)];
     const columnOf = (i) => i % 3;
-    const stopDelays = cells.map((_, i) => 550 + columnOf(i) * 260 + Math.floor(i / 3) * 60);
+    const rowOf = (i) => Math.floor(i / 3);
+
+    // Each column lands roughly a second after the previous one - long
+    // enough to actually feel like suspense, not just a quick flicker.
+    // Rows within a column land almost together (a small stagger keeps
+    // it feeling alive) so the reel still reads as "column stops", not
+    // nine cells stopping independently.
+    const COLUMN_STOP_MS = [1000, 1950, 2950];
+    const ROW_STAGGER_MS = 70;
+    const stopTimes = cells.map((_, i) => COLUMN_STOP_MS[columnOf(i)] + rowOf(i) * ROW_STAGGER_MS);
+
+    const startedAt = performance.now();
     let remaining = cells.length;
+
     cells.forEach((cell, i) => {
+      cell.classList.add("spinning");
+      const stopAt = stopTimes[i];
+
+      // A real reel doesn't tick at a constant rate right up to the
+      // moment it stops - it slows down as it settles. Cycle fast for
+      // most of the spin, then ramp the tick interval up over the final
+      // ~450ms so the last few symbols visibly "ch...ch...ch" into
+      // place instead of snapping straight from a blur to the answer.
+      const decelWindowMs = 450;
+      const scheduleNextTick = () => {
+        const elapsed = performance.now() - startedAt;
+        const remainingMs = stopAt - elapsed;
+        if (remainingMs <= 0) return; // the stop timer below takes over from here
+        const t = Math.max(0, 1 - remainingMs / decelWindowMs); // 0 early on -> 1 right before stop
+        const tickInterval = 55 + t * 150; // 55ms fast flicker -> ~205ms just before landing
+        cell.querySelector("img").src = symbolImg(randomSymbol());
+        cell._spinTimer = setTimeout(scheduleNextTick, tickInterval);
+      };
+      scheduleNextTick();
+
       setTimeout(() => {
-        clearInterval(spinIntervals[i]);
+        clearTimeout(cell._spinTimer);
         cell.classList.remove("spinning");
         const symbol = finalGrid[i];
         cell.querySelector("img").src = symbolImg(symbol);
         cell.classList.toggle("wild-cell", symbol === WILD_SYMBOL);
+        cell.classList.add("just-landed");
+        setTimeout(() => cell.classList.remove("just-landed"), 260);
+        // A light haptic tick as each column lands adds to the "it's
+        // really landing" feel on top of the visual slow-down.
+        if (rowOf(i) === 0) tg?.HapticFeedback?.impactOccurred?.("light");
         remaining -= 1;
         if (remaining === 0) resolve();
-      }, stopDelays[i]);
+      }, stopAt);
     });
   });
 }

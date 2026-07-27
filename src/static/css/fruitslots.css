@@ -116,6 +116,12 @@
   100% { transform: translateY(-8%); filter: blur(2px); }
 }
 .slots-reel-cell.wild-cell { background: linear-gradient(160deg, oklch(45% 0.1 85 / 0.3), oklch(12% 0.02 260)); }
+.slots-reel-cell.just-landed img { animation: slots-cell-land 0.26s var(--ease-out-expo); }
+@keyframes slots-cell-land {
+  0% { transform: scale(1.18) translateY(-4%); }
+  60% { transform: scale(0.94) translateY(1%); }
+  100% { transform: scale(1) translateY(0); }
+}
 .slots-reel-cell.win-cell {
   border-color: var(--slots-win-glow);
   animation: slots-cell-win-pulse 0.9s ease-in-out infinite;
