@@ -9,6 +9,10 @@ from .bot_repository import BotRepository
 from .card_repository import CardRepository
 from .claim_repository import ClaimRepository
 from .draw_log_repository import DrawLogRepository
+from .keno_round_repository import KenoRoundRepository
+from .keno_settings_repository import KenoSettingsRepository
+from .keno_ticket_repository import KenoTicketRepository
+from .keno_wallet_repository import KenoWalletRepository
 from .link_code_repository import LinkCodeRepository
 from .payment_method_repository import PaymentMethodRepository
 from .player_repository import PlayerRepository
@@ -38,4 +42,8 @@ __all__ = [
     "SlotsSettingsRepository",
     "SlotsWalletRepository",
     "SlotSpinRepository",
+    "KenoSettingsRepository",
+    "KenoWalletRepository",
+    "KenoRoundRepository",
+    "KenoTicketRepository",
 ]

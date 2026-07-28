@@ -533,3 +533,105 @@ class SlotSpin(BaseModel):
     real_balance_after: int = 0
     bonus_balance_after: int = 0
     created_at: datetime = Field(default_factory=utcnow)
+
+
+# ============================================================================
+# Keno Master - a third game, sharing players/wallets (real balance) with
+# Bingo and Fruit Slots but with its own settings and its own promotional
+# bonus ledger. See supabase/migrations/20260727_add_keno.sql for the full
+# schema rationale, in particular why the RNG here is NOT the client-side
+# time-seeded formula the reference implementation (keno-master.html)
+# used - that formula is publicly reproducible for any future round
+# before betting even opens, which is unusable for real money. Numbers are
+# drawn server-side by KenoService, once per round, the moment the
+# betting window for that round closes.
+# ============================================================================
+
+KENO_TOTAL_NUMBERS = 80
+KENO_DRAW_COUNT = 20
+KENO_MAX_PICKS = 10
+KENO_MIN_PICKS = 1
+
+# picks-count (as a string, matching the JSONB round-trip) -> {hits: multiplier}.
+# Ported from the keno-master.html reference paytable unchanged.
+DEFAULT_KENO_PAYOUTS: Dict[str, Dict[str, int]] = {
+    "1": {"1": 3},
+    "2": {"2": 12},
+    "3": {"2": 1, "3": 40},
+    "4": {"2": 1, "3": 4, "4": 100},
+    "5": {"3": 1, "4": 15, "5": 300},
+    "6": {"3": 1, "4": 4, "5": 50, "6": 700},
+    "7": {"4": 2, "5": 15, "6": 150, "7": 1200},
+    "8": {"4": 1, "5": 8, "6": 80, "7": 400, "8": 1800},
+    "9": {"4": 1, "5": 4, "6": 20, "7": 100, "8": 600, "9": 3000},
+    "10": {"5": 2, "6": 15, "7": 40, "8": 150, "9": 1500, "10": 8000},
+}
+
+
+class KenoSettings(BaseModel):
+    """Singleton document (id is always "global") for everything Keno
+    Master-specific - kept entirely separate from Bingo's SystemSettings
+    and Fruit Slots' SlotsSettings so all three games are tuned
+    independently in the admin panel."""
+
+    id: str = "global"
+    enabled: bool = True  # master kill switch, independent of admin_only_mode
+    admin_only_mode: bool = True  # while true, only accounts in `admins` may play
+    bet_options: List[int] = Field(default_factory=lambda: [5, 10, 20, 50, 100])
+    default_bet: int = 10
+    bet_window_seconds: int = 30
+    draw_interval_seconds: int = 2
+    result_pause_seconds: int = 6
+    deposit_bonus_enabled: bool = True
+    deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
+    payouts: Dict[str, Dict[str, int]] = Field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_KENO_PAYOUTS.items()})
+    updated_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def cycle_seconds(self) -> int:
+        return self.bet_window_seconds + (KENO_DRAW_COUNT * self.draw_interval_seconds) + self.result_pause_seconds
+
+
+class KenoWallet(BaseModel):
+    """A player's Keno Master promotional bonus balance - ONLY this. Real,
+    withdrawable balance lives on the shared `Wallet` (wallets table) and
+    is never duplicated here."""
+
+    id: str = Field(default_factory=new_id)
+    player_id: str
+    bonus_balance: int = 0
+    lifetime_bonus_granted: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class KenoRound(BaseModel):
+    """One shared round. `id` is a deterministic function of time (every
+    client polling at the same moment computes/lands on the same id), but
+    `drawn_numbers` is generated server-side, once, via a secure RNG - see
+    module docstring above."""
+
+    id: int
+    drawn_numbers: Optional[List[int]] = None
+    settled_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class KenoTicket(BaseModel):
+    """One reserved ticket - the Keno equivalent of a Fruit Slots SlotSpin,
+    except it resolves later (when its round's betting window closes)
+    rather than immediately."""
+
+    id: str = Field(default_factory=new_id)
+    round_id: int
+    player_id: str
+    picks: List[int]
+    bet_amount: int
+    funded_by: str  # "real" | "bonus" | "mixed:<real>:<bonus>"
+    hits: Optional[int] = None
+    payout_amount: int = 0
+    is_win: bool = False
+    settled: bool = False
+    real_balance_after: Optional[int] = None
+    bonus_balance_after: Optional[int] = None
+    created_at: datetime = Field(default_factory=utcnow)

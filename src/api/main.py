@@ -40,6 +40,10 @@ from src.core.db import close_db, init_db
 from src.core.admin_auth import ADMIN_SESSION_TTL_SECONDS, create_admin_session, verify_admin_session, verify_totp
 from src.core.telegram_auth import extract_telegram_id
 from src.models.schemas import (
+    KENO_DRAW_COUNT,
+    KENO_MAX_PICKS,
+    KENO_MIN_PICKS,
+    KENO_TOTAL_NUMBERS,
     MAX_ACTIVE_LINES,
     PARTIAL_MATCH_SYMBOLS,
     SLOT_SYMBOLS,
@@ -51,6 +55,8 @@ from src.services import (
     CartelaTakenError,
     InsufficientBalanceError,
     InvalidStateError,
+    KenoService,
+    KenoUnavailableError,
     RoomNotFoundError,
     RoomService,
     SlotsService,
@@ -151,6 +157,16 @@ def get_slots_service() -> SlotsService:
     if _slots_service is None:
         _slots_service = SlotsService()
     return _slots_service
+
+
+_keno_service: KenoService | None = None
+
+
+def get_keno_service() -> KenoService:
+    global _keno_service
+    if _keno_service is None:
+        _keno_service = KenoService()
+    return _keno_service
 
 
 def get_admin_service() -> AdminService:
@@ -428,6 +444,14 @@ async def admin_app(request: Request):
     """Serve the admin panel (client-side gated by Telegram id check against
     the /api/admin/* endpoints - see AdminService)."""
     return templates.TemplateResponse("admin.html", {"request": request, "APP_VERSION": APP_VERSION})
+
+
+@app.get("/keno", response_class=HTMLResponse)
+async def keno_app(request: Request):
+    """Serve the Keno Master Mini App frontend. Same "page always loads,
+    gating happens on every /api/keno/* call" model as /slots above (see
+    keno_settings.admin_only_mode / KenoService.assert_can_play)."""
+    return templates.TemplateResponse("keno.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 def _reshape_winners(winners: list) -> list:
@@ -2226,6 +2250,287 @@ async def admin_slots_stats(admin_id: str = Depends(require_admin_dep)):
     service = get_slots_service()
     stats = await service.admin_stats()
     stats["total_bonus_liability"] = await service.slots_wallets.total_bonus_balance()
+    return stats
+
+
+# ---------------------------------------------------------------------------
+# Keno Master - a third game. Real balance is shared with Bingo and Fruit
+# Slots (same wallets table); the bonus balance below is Keno-only
+# (keno_wallets) and never touches wallets.bonus_balance or
+# slots_wallets.bonus_balance. See KenoService for the game/economy logic
+# and supabase/migrations/20260727_add_keno.sql for the schema rationale,
+# in particular why the draw is generated server-side rather than with
+# the client-reproducible formula the reference demo used.
+# ---------------------------------------------------------------------------
+
+@app.get("/api/keno/state")
+async def keno_state(
+    player_id: str,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Polled by the client roughly once a second. Returns which phase
+    the current shared round is in (betting / drawing / result), the
+    numbers drawn so far for that round (only ever populated once
+    betting has actually closed - see KenoService.get_or_advance_round),
+    this player's own ticket(s) for the round, and both balances. Always
+    200 even when play isn't allowed, same convention as /api/slots/state."""
+    await _require_player_identity(player_id, x_telegram_init_data)
+    telegram_id = player_id.removeprefix("tg_")
+    service = get_keno_service()
+    settings_ = await service.get_settings()
+
+    allowed, reason = True, None
+    try:
+        await service.assert_can_play(telegram_id, settings_)
+    except KenoUnavailableError as e:
+        allowed, reason = False, str(e)
+    banned = False
+    player = await PlayerRepository().get_by_id(player_id)
+    if player and player.is_banned:
+        allowed, banned = False, True
+        reason = "Your account has been suspended. Contact support if you believe this is a mistake."
+
+    info = service.round_info(settings_)
+    round_ = await service.get_or_advance_round(info["round_id"], info["phase"])
+    my_tickets = await service.tickets.list_for_round_and_player(info["round_id"], player_id)
+    wallet, keno_wallet = await service.get_balances(player_id)
+    recent_rounds = await service.rounds.list_recent(limit=10)
+
+    return {
+        "allowed": allowed,
+        "banned": banned,
+        "reason": reason,
+        "enabled": settings_.enabled,
+        "admin_only_mode": settings_.admin_only_mode,
+        "bet_options": settings_.bet_options,
+        "default_bet": settings_.default_bet,
+        "max_picks": KENO_MAX_PICKS,
+        "min_picks": KENO_MIN_PICKS,
+        "total_numbers": KENO_TOTAL_NUMBERS,
+        "payouts": settings_.payouts,
+        "round_id": info["round_id"],
+        "phase": info["phase"],
+        "remaining_ms": info["remaining_ms"],
+        "bet_window_seconds": info["bet_window_seconds"],
+        "draw_interval_seconds": info["draw_interval_seconds"],
+        "result_pause_seconds": settings_.result_pause_seconds,
+        "draw_count": KENO_DRAW_COUNT,
+        "balls_revealed": info["balls_revealed"] if round_.drawn_numbers else 0,
+        "drawn_numbers": round_.drawn_numbers or [],
+        "my_tickets": [
+            {
+                "id": t.id,
+                "picks": t.picks,
+                "bet_amount": t.bet_amount,
+                "hits": t.hits,
+                "payout_amount": t.payout_amount,
+                "is_win": t.is_win,
+                "settled": t.settled,
+            }
+            for t in my_tickets
+        ],
+        "recent_rounds": [
+            {"round_id": r.id, "drawn_numbers": r.drawn_numbers}
+            for r in recent_rounds
+            if r.id != info["round_id"]
+        ][:5],
+        "real_balance": wallet.balance,
+        "won_balance": wallet.won_balance,
+        "bonus_balance": keno_wallet.bonus_balance,
+    }
+
+
+@app.post("/api/keno/ticket")
+async def keno_place_ticket(
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Reserve one ticket for the round that's currently accepting bets.
+    Debits the stake immediately (real balance first, then this game's
+    own bonus balance); the ticket then sits unsettled until its round's
+    betting window closes and the server-generated draw resolves it -
+    see KenoService._settle_round."""
+    player_id = payload.get("player_id")
+    picks = payload.get("picks")
+    bet_amount = payload.get("bet_amount")
+    if not player_id or not isinstance(picks, list) or not isinstance(bet_amount, int):
+        raise HTTPException(status_code=400, detail="player_id, a list of picks, and an integer bet_amount are required")
+    if not all(isinstance(n, int) for n in picks):
+        raise HTTPException(status_code=400, detail="picks must be a list of integers")
+    await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
+    telegram_id = player_id.removeprefix("tg_")
+
+    service = get_keno_service()
+    try:
+        ticket = await service.place_ticket(player_id, telegram_id, picks, bet_amount)
+    except KenoUnavailableError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except InvalidAmountError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except InsufficientBalanceError:
+        raise HTTPException(status_code=400, detail="Not enough balance for that bet.")
+
+    wallet, keno_wallet = await service.get_balances(player_id)
+    return {
+        "id": ticket.id,
+        "round_id": ticket.round_id,
+        "picks": ticket.picks,
+        "bet_amount": ticket.bet_amount,
+        "funded_by": ticket.funded_by,
+        "real_balance": wallet.balance,
+        "won_balance": wallet.won_balance,
+        "bonus_balance": keno_wallet.bonus_balance,
+    }
+
+
+@app.get("/api/keno/history")
+async def keno_history(
+    player_id: str,
+    limit: int = 30,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """A player's own recent tickets - shown in the Keno Master "My Tickets" panel."""
+    await _require_player_identity(player_id, x_telegram_init_data)
+    tickets = await get_keno_service().list_player_history(player_id, limit=min(limit, 100))
+    return {
+        "tickets": [
+            {
+                "id": t.id,
+                "round_id": t.round_id,
+                "picks": t.picks,
+                "bet_amount": t.bet_amount,
+                "hits": t.hits,
+                "payout_amount": t.payout_amount,
+                "is_win": t.is_win,
+                "funded_by": t.funded_by,
+                "settled": t.settled,
+                "created_at": t.created_at.isoformat(),
+            }
+            for t in tickets
+        ]
+    }
+
+
+_KENO_SETTINGS_FIELDS = {
+    "enabled", "admin_only_mode", "bet_options", "default_bet",
+    "bet_window_seconds", "draw_interval_seconds", "result_pause_seconds",
+    "deposit_bonus_enabled", "deposit_bonus_percent", "payouts",
+}
+
+
+@app.get("/api/admin/keno/settings")
+async def admin_get_keno_settings(admin_id: str = Depends(require_admin_dep)):
+    """Keno Master's own settings - deliberately a separate response/form
+    from both /api/admin/settings (Bingo) and /api/admin/slots/settings
+    (Fruit Slots) so all three games are configured independently."""
+    service = get_keno_service()
+    s = await service.get_settings()
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat()
+    data["estimated_rtp"] = service.estimate_rtp_table(s.payouts)
+    data["max_picks"] = KENO_MAX_PICKS
+    data["min_picks"] = KENO_MIN_PICKS
+    data["total_numbers"] = KENO_TOTAL_NUMBERS
+    return data
+
+
+@app.put("/api/admin/keno/settings")
+async def admin_update_keno_settings(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    """Partial update - only send the fields you're changing. Validates
+    timing and the paytable before saving, since a malformed payout table
+    or a zero-length draw window would break every subsequent round, not
+    just be cosmetically wrong."""
+    fields = {k: v for k, v in payload.items() if k in _KENO_SETTINGS_FIELDS}
+    if not fields:
+        raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+
+    if "deposit_bonus_percent" in fields:
+        pct = fields["deposit_bonus_percent"]
+        if not isinstance(pct, int) or not (0 <= pct <= 100):
+            raise HTTPException(status_code=400, detail="deposit_bonus_percent must be an integer between 0 and 100")
+    if "bet_options" in fields:
+        options = fields["bet_options"]
+        if not isinstance(options, list) or not options or any(
+            (not isinstance(v, int)) or v <= 0 for v in options
+        ):
+            raise HTTPException(status_code=400, detail="bet_options must be a non-empty list of positive integers")
+    if "default_bet" in fields and (not isinstance(fields["default_bet"], int) or fields["default_bet"] <= 0):
+        raise HTTPException(status_code=400, detail="default_bet must be a positive integer")
+    if "bet_window_seconds" in fields and (not isinstance(fields["bet_window_seconds"], int) or fields["bet_window_seconds"] < 10):
+        raise HTTPException(status_code=400, detail="bet_window_seconds must be an integer >= 10")
+    if "draw_interval_seconds" in fields and (not isinstance(fields["draw_interval_seconds"], int) or fields["draw_interval_seconds"] < 1):
+        raise HTTPException(status_code=400, detail="draw_interval_seconds must be an integer >= 1")
+    if "result_pause_seconds" in fields and (not isinstance(fields["result_pause_seconds"], int) or fields["result_pause_seconds"] < 2):
+        raise HTTPException(status_code=400, detail="result_pause_seconds must be an integer >= 2")
+    if "payouts" in fields:
+        value = fields["payouts"]
+        if not isinstance(value, dict) or set(value.keys()) != {str(n) for n in range(KENO_MIN_PICKS, KENO_MAX_PICKS + 1)}:
+            raise HTTPException(
+                status_code=400,
+                detail=f"payouts must include exactly picks-counts 1 through {KENO_MAX_PICKS} as string keys",
+            )
+        for picks_key, counts in value.items():
+            picks_n = int(picks_key)
+            if not isinstance(counts, dict) or not counts:
+                raise HTTPException(status_code=400, detail=f"payouts.{picks_key} must be a non-empty object")
+            for hits_key, multiplier in counts.items():
+                if not hits_key.isdigit() or not (0 <= int(hits_key) <= picks_n):
+                    raise HTTPException(status_code=400, detail=f"payouts.{picks_key} keys must be hit-counts between 0 and {picks_n}")
+                if not isinstance(multiplier, int) or multiplier < 0:
+                    raise HTTPException(status_code=400, detail=f"payouts.{picks_key}.{hits_key} must be a non-negative integer")
+
+    service = get_keno_service()
+    s = await service.update_settings(fields)
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat()
+    data["estimated_rtp"] = service.estimate_rtp_table(s.payouts)
+    return data
+
+
+@app.get("/api/admin/keno/tickets")
+async def admin_list_keno_tickets(limit: int = 50, wins_only: bool = False, admin_id: str = Depends(require_admin_dep)):
+    """Recent tickets across all players - the Keno Master equivalent of
+    /api/admin/games and /api/admin/slots/spins, shown as its own
+    filterable list in the admin panel's Games History tab."""
+    tickets = await get_keno_service().list_recent_tickets(limit=min(limit, 200), wins_only=wins_only)
+    player_ids = list({t.player_id for t in tickets})
+    players_by_id = {p.id: p for p in await PlayerRepository().list_by_ids(player_ids)} if player_ids else {}
+    return {
+        "tickets": [
+            {
+                "id": t.id,
+                "round_id": t.round_id,
+                "player_id": t.player_id,
+                "player_name": players_by_id.get(t.player_id).display_name if players_by_id.get(t.player_id) else t.player_id,
+                "picks": t.picks,
+                "bet_amount": t.bet_amount,
+                "funded_by": t.funded_by,
+                "hits": t.hits,
+                "payout_amount": t.payout_amount,
+                "is_win": t.is_win,
+                "settled": t.settled,
+                "real_balance_after": t.real_balance_after,
+                "bonus_balance_after": t.bonus_balance_after,
+                "created_at": t.created_at.isoformat(),
+            }
+            for t in tickets
+        ],
+        "total_shown": len(tickets),
+    }
+
+
+@app.get("/api/admin/keno/stats")
+async def admin_keno_stats(admin_id: str = Depends(require_admin_dep)):
+    """Keno Master's own dashboard/economy numbers - kept as a distinct
+    response from /api/admin/economy and /api/admin/slots/stats so all
+    three games' figures are never silently blended together in the UI."""
+    service = get_keno_service()
+    stats = await service.admin_stats()
+    stats["total_bonus_liability"] = await service.keno_wallets.total_bonus_balance()
     return stats
 
 

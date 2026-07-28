@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Keno Master - Safari Games</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Orbitron:wght@500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/style.css?v={{ APP_VERSION }}">
+<link rel="stylesheet" href="/static/css/keno.css?v={{ APP_VERSION }}">
+</head>
+<body class="keno-body">
+<div id="keno-shell">
+
+  <!-- Loading screen: shown until /api/keno/state resolves. -->
+  <div id="keno-loading-view" class="keno-view active">
+    <div class="keno-loading-inner">
+      <div class="keno-loading-logo">🎱</div>
+      <p>Loading Keno Master…</p>
+    </div>
+  </div>
+
+  <!-- Gate screen: shown when the account isn't allowed to play yet
+       (admin_only_mode and not an admin, game disabled, banned, or the
+       Mini App wasn't opened from Telegram at all). -->
+  <div id="keno-gate-view" class="keno-view">
+    <div class="keno-gate-inner">
+      <div class="keno-gate-logo">🎱</div>
+      <div class="keno-gate-emoji">🔒</div>
+      <p id="keno-gate-message" class="muted">This game isn't available to your account yet.</p>
+      <p class="muted small">Safari Games · Bingo is still open as usual in the main app.</p>
+    </div>
+  </div>
+
+  <!-- Main game view -->
+  <div id="keno-game-view" class="keno-view">
+    <header id="keno-top-bar">
+      <div class="keno-brand">
+        <span class="keno-brand-logo">🎱</span>
+        <span class="keno-brand-name">Keno Master</span>
+        <span id="keno-beta-badge" class="keno-beta-badge hidden">TEST</span>
+      </div>
+      <div class="keno-balances">
+        <button id="keno-balance-real-btn" class="keno-balance-pill" title="Real balance, shared with Bingo &amp; Fruit Reels">
+          <span class="keno-balance-label">Balance</span>
+          <span><strong id="keno-balance-real">0</strong> ETB</span>
+        </button>
+        <button id="keno-balance-bonus-pill" class="keno-balance-pill bonus hidden" title="Keno Master bonus - playable here only, not withdrawable">
+          <span class="keno-balance-label">Bonus</span>
+          <span><strong id="keno-balance-bonus">0</strong> ETB</span>
+        </button>
+      </div>
+      <div class="keno-top-actions">
+        <button id="keno-history-btn" class="keno-icon-btn" title="My tickets" aria-label="History">🕓</button>
+        <button id="keno-paytable-btn" class="keno-icon-btn" title="Paytable" aria-label="Paytable">ℹ️</button>
+      </div>
+    </header>
+
+    <div id="keno-round-bar">
+      <div class="keno-round-phase">
+        <span id="keno-phase-label" class="keno-phase-label betting">BETTING OPEN</span>
+        <span id="keno-round-id" class="keno-round-id">Round #0</span>
+      </div>
+      <div class="keno-round-timer">
+        <div class="keno-timer-track"><div id="keno-timer-fill" class="keno-timer-fill"></div></div>
+        <span id="keno-timer-text">0s</span>
+      </div>
+    </div>
+
+    <main class="keno-main">
+      <div id="keno-drawn-strip" class="keno-drawn-strip">
+        <span class="muted small">Draw appears here once betting closes…</span>
+      </div>
+
+      <div id="keno-board" class="keno-board">
+        <!-- 80 number cells injected by JS -->
+      </div>
+
+      <div id="keno-result-banner" class="keno-result-banner hidden"></div>
+
+      <div class="keno-controls">
+        <div class="keno-picks-row">
+          <span class="keno-picks-count"><strong id="keno-picks-selected">0</strong>/<span id="keno-picks-max">10</span> picked</span>
+          <div class="keno-picks-actions">
+            <button id="keno-quickpick-btn" class="keno-mini-btn">🎲 Quick Pick</button>
+            <button id="keno-clear-btn" class="keno-mini-btn">Clear</button>
+          </div>
+        </div>
+
+        <div class="keno-bet-row">
+          <div class="keno-bet-field">
+            <span class="keno-bet-label">Bet per Ticket</span>
+            <div class="keno-bet-stepper">
+              <button id="keno-bet-minus" class="keno-stepper-btn" aria-label="Decrease bet">−</button>
+              <span id="keno-bet-amount">10</span>
+              <button id="keno-bet-plus" class="keno-stepper-btn" aria-label="Increase bet">+</button>
+            </div>
+          </div>
+          <button id="keno-play-btn" class="keno-play-btn">
+            <span class="keno-play-btn-label">PLACE TICKET</span>
+          </button>
+        </div>
+
+        <div id="keno-my-tickets" class="keno-my-tickets"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Paytable modal -->
+  <div id="keno-paytable-modal" class="keno-modal-overlay hidden">
+    <div class="keno-modal">
+      <div class="keno-modal-header">
+        <h2>Paytable</h2>
+        <button class="keno-modal-close" data-close="keno-paytable-modal" aria-label="Close">✕</button>
+      </div>
+      <p class="muted small">Pick 1-10 numbers from 1-80. 20 numbers are drawn each round. Multiplier x your bet, based on how many of your numbers hit.</p>
+      <div class="keno-paytable-tabs" id="keno-paytable-tabs"></div>
+      <div id="keno-paytable-list" class="keno-paytable-list"></div>
+    </div>
+  </div>
+
+  <!-- History modal -->
+  <div id="keno-history-modal" class="keno-modal-overlay hidden">
+    <div class="keno-modal">
+      <div class="keno-modal-header">
+        <h2>My Tickets</h2>
+        <button class="keno-modal-close" data-close="keno-history-modal" aria-label="Close">✕</button>
+      </div>
+      <div id="keno-history-list" class="keno-history-list">
+        <p class="muted small">Loading…</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="keno-toast" class="keno-toast hidden"></div>
+</div>
+
+<script src="/static/js/keno.js?v={{ APP_VERSION }}"></script>
+</body>
+</html>

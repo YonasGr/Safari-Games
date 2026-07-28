@@ -1,0 +1,249 @@
+/* ===========================================================================
+   Keno Master - Mini App Styles
+   Deep-space / arcade lottery theme (violet + cyan + gold), mobile-first,
+   built for the Telegram Mini App viewport. Loaded after style.css, so it
+   inherits --bg, --surface, --ink, --border, the --radius-* scale, and
+   --ease-out-expo from :root there - same convention as fruitslots.css.
+   =========================================================================== */
+
+:root {
+  --keno-violet:       oklch(30% 0.09 295);
+  --keno-violet-light: oklch(38% 0.10 295);
+  --keno-cyan:         oklch(75% 0.14 200);
+  --keno-cyan-deep:    oklch(60% 0.14 200);
+  --keno-gold:         oklch(78% 0.15 85);
+  --keno-gold-deep:    oklch(62% 0.16 70);
+  --keno-win-glow:     oklch(80% 0.18 130);
+  --keno-board-bg:     oklch(16% 0.03 280);
+  --keno-font-display: "Cinzel", serif;
+  --keno-font-mono:    "Orbitron", sans-serif;
+}
+
+.keno-body { background: radial-gradient(ellipse at top, oklch(26% 0.08 290 / 0.55), var(--bg) 65%); font-family: var(--keno-font-mono); }
+
+#keno-shell { max-width: 480px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+
+.keno-view { display: none; flex: 1; flex-direction: column; }
+.keno-view.active { display: flex; }
+
+/* --- Loading & gate screens --- */
+.keno-loading-inner, .keno-gate-inner {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 2rem; gap: 0.5rem;
+}
+.keno-loading-logo, .keno-gate-logo { font-size: 3.4rem; margin-bottom: 0.5rem; filter: drop-shadow(0 4px 12px oklch(0% 0 0 / 0.4)); }
+.keno-loading-logo { animation: keno-logo-pulse 1.8s ease-in-out infinite; }
+@keyframes keno-logo-pulse { 0%,100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.05); } }
+.keno-gate-emoji { font-size: 2.2rem; margin: 0.25rem 0; }
+.keno-gate-inner h1 { font-family: var(--keno-font-display); font-size: 1.4rem; margin-bottom: 0.25rem; }
+
+/* --- Top bar --- */
+#keno-top-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0.6rem 0.85rem; gap: 0.4rem; border-bottom: 1px solid var(--border);
+  background: oklch(18% 0.05 290 / 0.85); backdrop-filter: blur(6px);
+  position: sticky; top: 0; z-index: 10;
+}
+.keno-brand { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
+.keno-brand-logo { font-size: 1.3rem; line-height: 1; }
+.keno-brand-name { font-family: var(--keno-font-display); font-weight: 700; font-size: 0.85rem; color: var(--keno-gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keno-beta-badge {
+  font-size: 0.6rem; font-weight: 800; letter-spacing: 0.05em; padding: 0.15rem 0.4rem;
+  border-radius: var(--radius-sm); background: var(--keno-cyan-deep); color: white; flex-shrink: 0;
+}
+.keno-balances { display: flex; gap: 0.35rem; }
+.keno-balance-pill {
+  display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15;
+  background: var(--keno-violet-light); border: 1px solid var(--border); border-radius: var(--radius-md);
+  padding: 0.28rem 0.5rem; font: inherit; color: var(--ink); cursor: default;
+}
+.keno-balance-pill.bonus { border-color: var(--keno-gold-deep); }
+.keno-balance-label { font-size: 0.58rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.keno-balance-pill strong { font-size: 0.9rem; }
+.keno-balance-pill.bonus strong { color: var(--keno-gold); }
+.keno-top-actions { display: flex; gap: 0.3rem; flex-shrink: 0; }
+.keno-icon-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--keno-violet-light); font-size: 0.95rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.keno-icon-btn:active { transform: scale(0.94); }
+
+/* --- Round status bar (phase + countdown) --- */
+#keno-round-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.5rem 0.85rem; border-bottom: 1px solid var(--border); background: oklch(20% 0.04 280 / 0.6);
+}
+.keno-round-phase { display: flex; flex-direction: column; gap: 0.1rem; }
+.keno-phase-label {
+  font-weight: 800; font-size: 0.78rem; letter-spacing: 0.04em; padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm); width: fit-content;
+}
+.keno-phase-label.betting { background: oklch(45% 0.13 160 / 0.25); color: var(--success-green); }
+.keno-phase-label.drawing { background: oklch(55% 0.15 85 / 0.25); color: var(--keno-gold); }
+.keno-phase-label.result { background: oklch(50% 0.14 265 / 0.25); color: var(--keno-cyan); }
+.keno-round-id { font-size: 0.62rem; color: var(--ink-muted); }
+.keno-round-timer { display: flex; align-items: center; gap: 0.4rem; min-width: 90px; }
+.keno-timer-track { flex: 1; height: 6px; border-radius: 999px; background: var(--keno-violet-light); overflow: hidden; }
+.keno-timer-fill { height: 100%; background: linear-gradient(90deg, var(--keno-cyan-deep), var(--keno-gold)); width: 100%; transition: width 0.25s linear; }
+#keno-timer-text { font-size: 0.72rem; font-weight: 700; color: var(--ink-muted); min-width: 2.4em; text-align: right; }
+
+/* --- Main area --- */
+.keno-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0.75rem 0.85rem 1.25rem; gap: 0.7rem; }
+
+/* Drawn-number reveal strip */
+.keno-drawn-strip {
+  width: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 2.1rem; align-items: center;
+  padding: 0.35rem 0.5rem; background: var(--keno-board-bg); border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.keno-drawn-ball {
+  width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 0.68rem; font-weight: 800; background: var(--keno-violet-light); color: var(--ink); border: 1px solid var(--border);
+  animation: keno-ball-pop 0.28s var(--ease-out-expo);
+}
+.keno-drawn-ball.hit { background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85); border-color: var(--keno-gold); }
+@keyframes keno-ball-pop { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
+
+/* Number board: 80 numbers, 8 columns fits comfortably in a narrow
+   Telegram viewport with a thumb-friendly ~34px cell. */
+.keno-board {
+  width: 100%; display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px;
+  background: var(--keno-board-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px;
+}
+.keno-cell {
+  aspect-ratio: 1; border-radius: var(--radius-sm); border: 1px solid var(--border);
+  background: linear-gradient(160deg, oklch(24% 0.03 280), oklch(15% 0.02 280));
+  color: var(--ink); font-weight: 700; font-size: 0.72rem; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; transition: transform 0.1s ease, background 0.15s ease;
+  position: relative;
+}
+.keno-cell:active { transform: scale(0.92); }
+.keno-cell.picked { background: linear-gradient(160deg, var(--keno-cyan), var(--keno-cyan-deep)); color: oklch(18% 0.03 260); border-color: var(--keno-cyan); }
+.keno-cell.drawn:not(.picked) { border-color: var(--keno-gold-deep); box-shadow: inset 0 0 0 1px var(--keno-gold-deep); }
+.keno-cell.picked.drawn { background: linear-gradient(160deg, var(--keno-win-glow), var(--success-green)); border-color: var(--keno-win-glow); color: oklch(15% 0.05 130); }
+.keno-cell.picked.drawn::after {
+  content: "★"; position: absolute; top: -4px; right: -2px; font-size: 0.6rem; color: var(--keno-win-glow); filter: drop-shadow(0 0 2px black);
+}
+.keno-cell:disabled { cursor: not-allowed; opacity: 0.85; }
+.keno-cell.locked-unpicked { opacity: 0.45; }
+
+/* --- Result banner --- */
+.keno-result-banner {
+  width: 100%; text-align: center; padding: 0.55rem 1rem;
+  border-radius: var(--radius-md); font-weight: 800; font-size: 0.95rem;
+  transition: transform 0.2s var(--ease-out-expo);
+}
+.keno-result-banner.win {
+  background: linear-gradient(135deg, oklch(45% 0.13 130 / 0.25), oklch(45% 0.13 130 / 0.1));
+  border: 1px solid var(--keno-win-glow); color: var(--keno-win-glow);
+}
+.keno-result-banner.lose { background: var(--keno-violet-light); border: 1px solid var(--border); color: var(--ink-muted); font-weight: 600; }
+
+/* --- Controls --- */
+.keno-controls { width: 100%; display: flex; flex-direction: column; gap: 0.55rem; }
+.keno-picks-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; }
+.keno-picks-count strong { color: var(--keno-cyan); font-size: 0.95rem; }
+.keno-picks-actions { display: flex; gap: 0.35rem; }
+.keno-mini-btn {
+  font-size: 0.7rem; font-weight: 700; padding: 0.3rem 0.55rem; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--keno-violet-light); color: var(--ink); cursor: pointer;
+}
+.keno-mini-btn:active { transform: scale(0.95); }
+
+.keno-bet-row { display: flex; align-items: center; gap: 0.6rem; }
+.keno-bet-field {
+  display: flex; flex-direction: column; align-items: center; gap: 0.25rem;
+  background: var(--keno-violet-light); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 0.4rem 0.6rem;
+}
+.keno-bet-label { font-size: 0.6rem; color: var(--ink-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+.keno-bet-stepper { display: flex; align-items: center; gap: 0.5rem; font-weight: 800; font-size: 0.95rem; }
+.keno-stepper-btn {
+  width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border); background: var(--keno-violet);
+  color: var(--ink); font-size: 1rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.keno-stepper-btn:active { transform: scale(0.92); }
+.keno-stepper-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+#keno-bet-amount { min-width: 2.4em; text-align: center; }
+
+.keno-play-btn {
+  flex: 1; padding: 0.85rem; border: none; border-radius: 999px;
+  background: linear-gradient(135deg, var(--keno-gold), var(--keno-gold-deep));
+  color: oklch(20% 0.05 85); font-weight: 900; font-size: 0.95rem; letter-spacing: 0.05em;
+  font-family: var(--keno-font-display);
+  cursor: pointer; box-shadow: 0 6px 18px oklch(72% 0.15 85 / 0.35);
+  transition: transform 0.12s ease;
+}
+.keno-play-btn:active:not(:disabled) { transform: scale(0.97); }
+.keno-play-btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+
+.keno-my-tickets { display: flex; flex-direction: column; gap: 0.4rem; }
+.keno-ticket-row {
+  display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.65rem;
+  background: var(--keno-violet-light); border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.78rem;
+}
+.keno-ticket-row.win { border-color: var(--keno-win-glow); }
+.keno-ticket-picks { display: flex; gap: 0.2rem; flex-wrap: wrap; max-width: 70%; }
+.keno-ticket-picks span { background: var(--keno-board-bg); border-radius: var(--radius-sm); padding: 0.05rem 0.3rem; font-size: 0.68rem; }
+.keno-ticket-meta { text-align: right; }
+.keno-ticket-payout { font-weight: 800; }
+.keno-ticket-payout.positive { color: var(--keno-win-glow); }
+.keno-ticket-status { font-size: 0.65rem; color: var(--ink-muted); }
+
+/* --- Modals --- */
+.keno-modal-overlay {
+  position: fixed; inset: 0; background: oklch(0% 0 0 / 0.65); display: flex; align-items: flex-end;
+  justify-content: center; z-index: 100;
+}
+.keno-modal-overlay.hidden { display: none; }
+.keno-modal {
+  width: 100%; max-width: 480px; max-height: 82vh; overflow-y: auto;
+  background: var(--keno-violet-light); border: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 1.1rem 1.2rem 1.6rem;
+}
+.keno-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
+.keno-modal-header h2 { font-family: var(--keno-font-display); font-size: 1.1rem; color: var(--keno-gold); }
+.keno-modal-close {
+  width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--keno-violet);
+  color: var(--ink); cursor: pointer;
+}
+
+.keno-paytable-tabs { display: flex; gap: 0.3rem; flex-wrap: wrap; margin: 0.6rem 0; }
+.keno-paytable-tab {
+  font-size: 0.72rem; font-weight: 700; padding: 0.28rem 0.55rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--keno-violet); color: var(--ink-muted); cursor: pointer;
+}
+.keno-paytable-tab.active { background: var(--keno-cyan-deep); color: white; border-color: var(--keno-cyan-deep); }
+.keno-paytable-list { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0; }
+.keno-paytable-row {
+  display: flex; align-items: center; justify-content: space-between; padding: 0.4rem 0.65rem;
+  background: var(--keno-violet); border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.85rem;
+}
+.keno-paytable-multiplier { font-weight: 800; color: var(--keno-gold); font-size: 0.85rem; }
+
+.keno-history-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+.keno-history-row {
+  display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 0.7rem;
+  background: var(--keno-violet); border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.82rem;
+}
+.keno-history-row.win { border-color: var(--keno-win-glow); }
+.keno-history-picks { display: flex; gap: 2px; flex-wrap: wrap; max-width: 60%; }
+.keno-history-picks span { font-size: 0.65rem; background: var(--keno-board-bg); border-radius: 4px; padding: 0.05rem 0.25rem; }
+.keno-history-meta { text-align: right; }
+.keno-history-payout { font-weight: 800; }
+.keno-history-payout.positive { color: var(--keno-win-glow); }
+.keno-history-time { font-size: 0.65rem; color: var(--ink-muted); }
+
+/* --- Toast --- */
+.keno-toast {
+  position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%);
+  background: var(--keno-violet-light); border: 1px solid var(--border); color: var(--ink);
+  padding: 0.6rem 1rem; border-radius: var(--radius-md); font-size: 0.85rem; z-index: 200;
+  box-shadow: 0 6px 18px oklch(0% 0 0 / 0.3); max-width: 90vw; text-align: center;
+}
+.keno-toast.error { border-color: var(--danger-red); color: var(--danger-red); }
+.keno-toast.hidden { display: none; }
+
+/* Slightly larger board cells on wider phones/tablets */
+@media (min-width: 420px) {
+  .keno-board { gap: 6px; padding: 10px; }
+  .keno-cell { font-size: 0.78rem; }
+}

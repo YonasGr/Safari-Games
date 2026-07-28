@@ -152,13 +152,19 @@ const LOADERS = {
   deposits: () => loadDeposits(),
   withdrawals: () => loadWithdrawals(),
   economy: loadEconomy,
-  games: () => (document.getElementById("games-slots-panel")?.classList.contains("hidden") === false ? loadSlotSpins() : loadGames()),
+  games: () => {
+    const activeTypeBtn = document.querySelector("[data-game-type-tab].active");
+    const activeType = activeTypeBtn ? activeTypeBtn.dataset.gameTypeTab : "bingo";
+    if (activeType === "slots") return loadSlotSpins();
+    if (activeType === "keno") return loadKenoTickets();
+    return loadGames();
+  },
   users: () => loadUsers(),
   referrals: loadReferrals,
   payments: loadPaymentMethods,
   broadcast: () => Promise.resolve(),
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
-  settings: () => Promise.all([loadSettings(), loadSlotsSettings()]),
+  settings: () => Promise.all([loadSettings(), loadSlotsSettings(), loadKenoSettings()]),
 };
 
 function startLiveTabPolling() {
@@ -433,10 +439,12 @@ function wireAuditFilterButtons() {
   document.querySelectorAll("[data-game-type-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll("[data-game-type-tab]").forEach((b) => b.classList.toggle("active", b === btn));
-      const showSlots = btn.dataset.gameTypeTab === "slots";
-      document.getElementById("games-bingo-panel").classList.toggle("hidden", showSlots);
-      document.getElementById("games-slots-panel").classList.toggle("hidden", !showSlots);
-      if (showSlots) loadSlotSpins().catch((err) => toast(err.message, "error"));
+      const type = btn.dataset.gameTypeTab;
+      document.getElementById("games-bingo-panel").classList.toggle("hidden", type !== "bingo");
+      document.getElementById("games-slots-panel").classList.toggle("hidden", type !== "slots");
+      document.getElementById("games-keno-panel").classList.toggle("hidden", type !== "keno");
+      if (type === "slots") loadSlotSpins().catch((err) => toast(err.message, "error"));
+      if (type === "keno") loadKenoTickets().catch((err) => toast(err.message, "error"));
     });
   });
   document.querySelectorAll("[data-slots-filter]").forEach((btn) => {
@@ -444,6 +452,13 @@ function wireAuditFilterButtons() {
       document.querySelectorAll("[data-slots-filter]").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       loadSlotSpins(btn.dataset.slotsFilter === "wins").catch((err) => toast(err.message, "error"));
+    });
+  });
+  document.querySelectorAll("[data-keno-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-keno-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadKenoTickets(btn.dataset.kenoFilter === "wins").catch((err) => toast(err.message, "error"));
     });
   });
 }
@@ -476,9 +491,41 @@ async function loadOverviewStats() {
 
     renderDashboardRecentGames(s.recent_games_list || []);
     await loadSlotsDashboardCard();
+    await loadKenoDashboardCard();
   } catch (e) {
     toast("Failed to load overview stats", "error");
   }
+}
+
+async function loadKenoDashboardCard() {
+  const el = document.getElementById("keno-dashboard-card");
+  if (!el) return;
+  try {
+    const stats = await api("/api/admin/keno/stats");
+    const today = stats.today;
+    const avgRtp = kenoAverageRtp(stats.estimated_rtp);
+    el.innerHTML = `
+      <div class="stat-grid cols-3">
+        <div class="stat-card"><div class="stat-label">Tickets today</div><div class="stat-value">${today.ticket_count}</div></div>
+        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
+        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      </div>
+      <p class="muted small" style="margin-top:0.5rem;">
+        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
+        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
+        · Avg. estimated RTP: <strong>${avgRtp}%</strong>
+      </p>
+    `;
+  } catch (e) {
+    el.innerHTML = emptyState("🎱", "Couldn't load Keno Master stats.");
+  }
+}
+
+function kenoAverageRtp(rtpTable) {
+  if (!rtpTable) return "—";
+  const values = Object.values(rtpTable).filter((v) => typeof v === "number");
+  if (!values.length) return "—";
+  return (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1);
 }
 
 async function loadSlotsDashboardCard() {
@@ -663,6 +710,38 @@ async function loadSlotSpins(winsOnly = false) {
     }).join("");
   } catch (e) {
     toast("Failed to load Fruit Reels spins", "error");
+  }
+}
+
+async function loadKenoTickets(winsOnly = false) {
+  try {
+    const { tickets } = await api(`/api/admin/keno/tickets?limit=50&wins_only=${winsOnly}`);
+    const list = document.getElementById("keno-tickets-list");
+    if (!tickets || !tickets.length) { list.innerHTML = emptyState("🎱", "No tickets yet."); return; }
+    list.innerHTML = tickets.map((t) => {
+      const picksHtml = t.picks.join(", ");
+      const status = !t.settled ? "Awaiting draw" : (t.is_win ? `🏆 Win (${t.hits} hits)` : `No win (${t.hits ?? 0} hits)`);
+      const detailRows = [
+        ["Player", escapeHtml(t.player_name)],
+        ["Round", `#${t.round_id}`],
+        ["Picks", escapeHtml(picksHtml)],
+        ["Bet", money(t.bet_amount)],
+        ["Funded by", escapeHtml(t.funded_by)],
+        ["Result", status],
+        ["Real balance after", t.real_balance_after != null ? money(t.real_balance_after) : "—"],
+        ["Bonus balance after", t.bonus_balance_after != null ? money(t.bonus_balance_after) : "—"],
+      ];
+      return recordCard({
+        id: t.id,
+        statusHtml: `<span class="pill ${t.is_win ? "approved" : "waiting"}">${t.is_win ? "🏆 Win" : (t.settled ? "Ticket" : "⏳ Pending")}</span>`,
+        title: `${escapeHtml(t.player_name)} · bet ${money(t.bet_amount)} · picks: ${escapeHtml(picksHtml)}`,
+        amountHtml: t.is_win ? `<span class="rc-amount pos">+${money(t.payout_amount)}</span>` : "",
+        meta: [`Round #${t.round_id}`, new Date(t.created_at).toLocaleString()],
+        detailRows,
+      });
+    }).join("");
+  } catch (e) {
+    toast("Failed to load Keno Master tickets", "error");
   }
 }
 
@@ -1268,6 +1347,147 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
   }
 });
 
+/* ---------------------------------------------------------------------
+   Keno Master settings — paytable editor + round timing.
+   Payouts shape is { "<picksCount>": { "<hits>": multiplier } }; the
+   editor keeps one in-memory copy (_kenoEditorPayouts) so switching
+   between the 1..10 pick-count tabs never loses edits made on another
+   tab, and recomputes an EXACT (not simulated) RTP per tab using the
+   same hypergeometric math as KenoService.estimate_rtp server-side —
+   Keno's outcome distribution has a closed form, unlike Fruit Slots'
+   line-based reels, so an exact client-side number is both possible and
+   cheap.
+   --------------------------------------------------------------------- */
+const KENO_MAX_PICKS = 10;
+const KENO_TOTAL_NUMBERS = 80;
+const KENO_DRAW_COUNT = 20;
+let _kenoEditorPayouts = {};
+let _kenoActivePicks = 5;
+
+function kenoLogComb(n, r) {
+  if (r < 0 || r > n) return -Infinity;
+  function logFact(x) { let s = 0; for (let i = 2; i <= x; i++) s += Math.log(i); return s; }
+  return logFact(n) - logFact(r) - logFact(n - r);
+}
+function kenoHyperPmf(total, drawn, picks, hits) {
+  if (hits < 0 || hits > picks || hits > drawn || (picks - hits) > (total - drawn)) return 0;
+  const logP = kenoLogComb(picks, hits) + kenoLogComb(total - picks, drawn - hits) - kenoLogComb(total, drawn);
+  return Math.exp(logP);
+}
+function kenoExactRtp(payouts, picksCount) {
+  const counts = payouts[String(picksCount)] || {};
+  let total = 0;
+  Object.entries(counts).forEach(([hitsStr, mult]) => {
+    const hits = Number(hitsStr);
+    total += kenoHyperPmf(KENO_TOTAL_NUMBERS, KENO_DRAW_COUNT, picksCount, hits) * Number(mult || 0);
+  });
+  return (total * 100).toFixed(2);
+}
+
+function renderKenoPaytableTabs() {
+  const tabs = document.getElementById("keno-settings-paytable-tabs");
+  tabs.innerHTML = "";
+  for (let n = 1; n <= KENO_MAX_PICKS; n++) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `keno-paytable-tab ${n === _kenoActivePicks ? "active" : ""}`;
+    btn.textContent = `${n} Pick${n > 1 ? "s" : ""}`;
+    btn.addEventListener("click", () => {
+      _kenoActivePicks = n;
+      tabs.querySelectorAll(".keno-paytable-tab").forEach((t) => t.classList.remove("active"));
+      btn.classList.add("active");
+      renderKenoPaytableRows();
+    });
+    tabs.appendChild(btn);
+  }
+}
+
+function renderKenoPaytableRows() {
+  const container = document.getElementById("keno-paytable-editor-rows");
+  const picks = _kenoActivePicks;
+  const counts = _kenoEditorPayouts[String(picks)] || {};
+  const rows = [];
+  for (let hits = picks; hits >= 1; hits--) {
+    rows.push(`
+      <div class="slots-paytable-editor-row" data-hits="${hits}">
+        <div class="spe-symbol">${hits} of ${picks} hit${hits > 1 ? "s" : ""}</div>
+        <input type="number" min="0" class="kpe-multiplier" data-hits="${hits}" value="${counts[String(hits)] ?? 0}" />
+        <span></span>
+      </div>
+    `);
+  }
+  container.innerHTML = rows.join("");
+  container.querySelectorAll(".kpe-multiplier").forEach((input) => {
+    input.addEventListener("input", () => {
+      if (!_kenoEditorPayouts[String(picks)]) _kenoEditorPayouts[String(picks)] = {};
+      _kenoEditorPayouts[String(picks)][input.dataset.hits] = Math.max(0, Number(input.value) || 0);
+      updateKenoEstimatedRtp();
+    });
+  });
+  updateKenoEstimatedRtp();
+}
+
+function updateKenoEstimatedRtp() {
+  const rtp = kenoExactRtp(_kenoEditorPayouts, _kenoActivePicks);
+  const label = document.querySelector(`.keno-paytable-tab.active`);
+  if (label) label.title = `Estimated RTP: ${rtp}%`;
+  const help = document.getElementById("keno-estimated-rtp-help");
+  if (help) {
+    help.textContent = `Estimated RTP for ${_kenoActivePicks} picks: ${rtp}%`;
+    help.style.color = rtp > 100 ? "var(--neg)" : rtp < 75 ? "var(--warn)" : "var(--pos)";
+  }
+}
+
+async function loadKenoSettings() {
+  const s = await api("/api/admin/keno/settings");
+  document.getElementById("ks-enabled").checked = s.enabled !== false;
+  document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
+  document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
+  document.getElementById("ks-default-bet").value = s.default_bet;
+  document.getElementById("ks-bet-window").value = s.bet_window_seconds;
+  document.getElementById("ks-draw-interval").value = s.draw_interval_seconds;
+  document.getElementById("ks-result-pause").value = s.result_pause_seconds;
+  document.getElementById("ks-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
+  document.getElementById("ks-deposit-bonus-percent").value = s.deposit_bonus_percent;
+  document.getElementById("keno-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+  _kenoEditorPayouts = JSON.parse(JSON.stringify(s.payouts || {}));
+  renderKenoPaytableTabs();
+  renderKenoPaytableRows();
+}
+
+document.getElementById("keno-settings-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const betOptions = document.getElementById("ks-bet-options").value
+    .split(",").map((v) => Number(v.trim())).filter((v) => Number.isFinite(v) && v > 0);
+  if (!betOptions.length) {
+    toast("Enter at least one valid bet option", "error");
+    return;
+  }
+  try {
+    const saved = await api("/api/admin/keno/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: document.getElementById("ks-enabled").checked,
+        admin_only_mode: document.getElementById("ks-admin-only").checked,
+        bet_options: betOptions,
+        default_bet: Number(document.getElementById("ks-default-bet").value),
+        bet_window_seconds: Number(document.getElementById("ks-bet-window").value),
+        draw_interval_seconds: Number(document.getElementById("ks-draw-interval").value),
+        result_pause_seconds: Number(document.getElementById("ks-result-pause").value),
+        deposit_bonus_enabled: document.getElementById("ks-deposit-bonus-enabled").checked,
+        deposit_bonus_percent: Number(document.getElementById("ks-deposit-bonus-percent").value),
+        payouts: _kenoEditorPayouts,
+      }),
+    });
+    toast("Keno Master settings saved", "success");
+    document.getElementById("keno-settings-beta-tag").textContent =
+      document.getElementById("ks-admin-only").checked ? "ADMIN-ONLY" : "PUBLIC";
+    if (saved.payouts) _kenoEditorPayouts = JSON.parse(JSON.stringify(saved.payouts));
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
 const BOT_TRACKS = [
   { track: "real_10", toggleId: "s-bot-enabled-real-10", maxBotsId: "s-max-bots-real-10", saveBtnId: "save-max-bots-real-10-btn", label: "Real Money Room (10 birr)" },
   { track: "real_50", toggleId: "s-bot-enabled-real-50", maxBotsId: "s-max-bots-real-50", saveBtnId: "save-max-bots-real-50-btn", label: "High Stakes Room (50 birr)" },
@@ -1482,6 +1702,7 @@ async function loadEconomy() {
     wireEconomySearch();
 
     await loadSlotsEconomy();
+    await loadKenoEconomy();
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
   }
@@ -1513,6 +1734,36 @@ async function loadSlotsEconomy() {
     `).join("");
   } catch (e) {
     document.getElementById("economy-slots-stats").innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
+  }
+}
+
+async function loadKenoEconomy() {
+  try {
+    const stats = await api("/api/admin/keno/stats");
+    const life = stats.lifetime, today = stats.today;
+    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
+    const avgRtp = kenoAverageRtp(stats.estimated_rtp);
+    document.getElementById("economy-keno-stats").innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+      { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
+      { label: "Outstanding bonus liability", value: money(stats.total_bonus_liability), accent: "var(--accent)" },
+      { label: "Lifetime tickets", value: `${life.ticket_count}`, accent: "var(--text)" },
+      { label: "Win rate", value: life.ticket_count ? `${((life.win_count / life.ticket_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
+      { label: "Avg. estimated RTP", value: `${avgRtp}%`, accent: "var(--gold)" },
+      { label: "Tickets today", value: `${today.ticket_count}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
+      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+    ].map((k) => `
+      <div class="stat-card" style="border-left-color:${k.accent};">
+        <div class="stat-label">${k.label}</div>
+        <div class="stat-value" style="color:${k.accent};font-size:1rem;">${k.value}</div>
+      </div>
+    `).join("");
+  } catch (e) {
+    document.getElementById("economy-keno-stats").innerHTML = emptyState("🎱", "Couldn't load Keno Master stats.");
   }
 }
 

@@ -326,6 +326,18 @@ class WalletService:
             )
         except Exception:  # noqa: BLE001
             logger.exception("Failed to grant Fruit Slots first-deposit bonus for %s", txn.player_id)
+        # Keno Master's welcome bonus (first deposit only) - same
+        # best-effort, separately-ledgered pattern as Fruit Slots' above,
+        # into keno_wallets.bonus_balance (never wallets.bonus_balance or
+        # slots_wallets.bonus_balance).
+        try:
+            from src.services.keno_service import KenoService
+
+            await KenoService().grant_first_deposit_bonus_if_eligible(
+                txn.player_id, txn.amount, is_first_ever_deposit
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to grant Keno Master first-deposit bonus for %s", txn.player_id)
         return txn
 
     async def reject_topup(self, transaction_id: str, admin_id: str, note: str = "", source: str = "web") -> Transaction:
