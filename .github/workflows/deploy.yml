@@ -35,7 +35,7 @@ env:
   API_CONTAINER_NAME: bingo-web-api
   BOT_CONTAINER_NAME: bingo-bot
   API_DNS_LABEL: safaribingo-api
-  PUBLIC_BASE_URL: https://bingo.yonasgr.me
+  PUBLIC_BASE_URL: https://safari.yonasgr.me
 
 jobs:
   test:
