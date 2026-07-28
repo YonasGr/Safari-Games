@@ -43,6 +43,7 @@
   padding: 0.6rem 1rem; gap: 0.5rem; border-bottom: 1px solid var(--border);
   background: oklch(16% 0.03 260 / 0.85); backdrop-filter: blur(6px);
   position: sticky; top: 0; z-index: 10;
+  box-shadow: 0 1px 0 oklch(78% 0.15 85 / 0.15);
 }
 .slots-brand { display: flex; align-items: center; gap: 0.4rem; }
 .slots-brand-logo { height: 28px; width: auto; }
@@ -177,22 +178,38 @@
   color: oklch(20% 0.05 85); font-weight: 900; font-size: 1.15rem; letter-spacing: 0.06em;
   font-family: var(--slots-font-display);
   cursor: pointer; box-shadow: 0 6px 18px oklch(72% 0.15 85 / 0.35);
-  transition: transform 0.12s ease;
+  transition: transform 0.12s ease, box-shadow 0.3s ease;
+  animation: slots-spin-btn-idle-glow 2.6s ease-in-out infinite;
+}
+@keyframes slots-spin-btn-idle-glow {
+  0%, 100% { box-shadow: 0 6px 18px oklch(72% 0.15 85 / 0.35); }
+  50% { box-shadow: 0 6px 26px oklch(78% 0.15 85 / 0.55); }
 }
 .slots-spin-btn:active:not(:disabled) { transform: scale(0.97); }
-.slots-spin-btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+.slots-spin-btn:disabled { opacity: 0.55; cursor: not-allowed; box-shadow: none; animation: none; }
+.slots-spin-btn.spinning { animation: none; }
 .slots-spin-btn.spinning .slots-spin-btn-label::after { content: "…"; }
 
 /* --- Modals --- */
 .slots-modal-overlay {
   position: fixed; inset: 0; background: oklch(0% 0 0 / 0.65); display: flex; align-items: flex-end;
   justify-content: center; z-index: 100;
+  animation: slots-overlay-fade-in 0.2s ease;
 }
+@keyframes slots-overlay-fade-in { from { background: oklch(0% 0 0 / 0); } to { background: oklch(0% 0 0 / 0.65); } }
 .slots-modal-overlay.hidden { display: none; }
 .slots-modal {
-  width: 100%; max-width: 480px; max-height: 82vh; overflow-y: auto;
-  background: var(--slots-navy-light); border: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  padding: 1.1rem 1.2rem 1.6rem;
+  width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto;
+  background: var(--slots-navy-light); border: 1px solid var(--border); border-top: 1px solid oklch(78% 0.15 85 / 0.25);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  padding: 0.6rem 1.2rem 1.6rem;
+  box-shadow: 0 -8px 30px oklch(0% 0 0 / 0.4);
+  animation: slots-modal-slide-up 0.25s var(--ease-out-expo);
+}
+@keyframes slots-modal-slide-up { from { transform: translateY(16px); opacity: 0.5; } to { transform: translateY(0); opacity: 1; } }
+.slots-modal-handle {
+  width: 36px; height: 4px; border-radius: 999px; background: var(--border);
+  margin: 0.3rem auto 0.7rem;
 }
 .slots-modal-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
 .slots-modal-header h2 { font-family: var(--slots-font-display); font-size: 1.1rem; color: var(--slots-gold); }
@@ -200,6 +217,27 @@
   width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--slots-navy);
   color: var(--ink); cursor: pointer;
 }
+.slots-modal-close:active { transform: scale(0.92); }
+
+.slots-info-tabs {
+  display: flex; background: var(--slots-navy); border-radius: 999px; padding: 3px;
+  margin: 0.6rem 0 0.9rem; border: 1px solid var(--border);
+}
+.slots-info-tab {
+  flex: 1; padding: 0.5rem 0.4rem; border-radius: 999px; background: transparent;
+  color: var(--ink-muted); font-size: 0.82rem; font-weight: 700; border: none; cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.slots-info-tab.active { background: var(--slots-gold); color: oklch(20% 0.05 85); }
+.slots-info-panel { display: none; }
+.slots-info-panel.active { display: block; animation: slots-panel-fade-in 0.18s ease; }
+@keyframes slots-panel-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+.slots-info-block { margin-bottom: 0.9rem; padding: 0.7rem 0.85rem; background: var(--slots-navy); border-radius: var(--radius-md); border: 1px solid var(--border); }
+.slots-info-block-title { display: flex; align-items: center; gap: 0.4rem; font-weight: 800; font-size: 0.92rem; color: var(--slots-gold); margin-bottom: 0.35rem; }
+.slots-info-icon { width: 20px; height: 20px; object-fit: contain; }
+.slots-info-block p { font-size: 0.85rem; line-height: 1.65; color: var(--ink); }
+.slots-info-block p strong { color: var(--slots-gold); }
 
 .slots-paytable-list { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.75rem 0; }
 .slots-paytable-row {

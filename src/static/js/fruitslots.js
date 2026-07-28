@@ -36,8 +36,8 @@ window.addEventListener("unhandledrejection", (e) => {
 
 const API = "";
 const SYMBOL_LABEL = {
-  rope: "Rope", seastar: "Sea Star", lifebuoy: "Life Buoy", wheel: "Wheel (Wild)",
-  binocular: "Binocular", chest: "Treasure Chest", anchor: "Anchor", shell: "Shell",
+  rope: "ገመድ", seastar: "የባህር ኮከብ", lifebuoy: "የህይወት ቀለበት", wheel: "መሪ (WILD)",
+  binocular: "ቢኖክዮላር", chest: "የሀብት ሳጥን", anchor: "መልህቅ", shell: "ዛጎል",
 };
 const WILD_SYMBOL = "wheel";
 const PARTIAL_MATCH_SYMBOLS = ["shell"];
@@ -316,10 +316,10 @@ async function onSpin() {
 
   if (result.is_win) {
     highlightWinLines(result.win_lines);
-    setResultBanner(`🎉 You won ${result.payout_amount} ETB!`, "win");
+    setResultBanner(`🎉 ${result.payout_amount} ብር አሸንፈዋል!`, "win");
     tg?.HapticFeedback?.notificationOccurred?.("success");
   } else {
-    setResultBanner("No win this time - spin again!", "lose");
+    setResultBanner("በዚህ ዙር አላሸነፉም - እንደገና ይሞክሩ!", "lose");
     tg?.HapticFeedback?.notificationOccurred?.("warning");
   }
 
@@ -350,7 +350,7 @@ function renderPaytable() {
       <span class="slots-paytable-symbol">
         <img src="${symbolImg(sym)}" alt="">
         <span class="muted small">${SYMBOL_LABEL[sym] || sym}</span>
-        ${isWild ? '<span class="slots-paytable-tag">WILD</span>' : ""}
+        ${isWild ? '<span class="slots-paytable-tag">ዱር</span>' : ""}
         ${isPartial ? '<span class="slots-paytable-tag">1-2-3</span>' : ""}
       </span>
       <span class="slots-paytable-multiplier">${multText}</span>
@@ -362,11 +362,11 @@ function renderPaytable() {
 async function openHistoryModal() {
   document.getElementById("slots-history-modal").classList.remove("hidden");
   const list = document.getElementById("slots-history-list");
-  list.innerHTML = `<p class="muted small">Loading…</p>`;
+  list.innerHTML = `<p class="muted small">በመጫን ላይ…</p>`;
   try {
     const res = await api(`/api/slots/history?player_id=${state.playerId}&limit=20`);
     if (!res.spins.length) {
-      list.innerHTML = `<p class="muted small">No spins yet - good luck!</p>`;
+      list.innerHTML = `<p class="muted small">እስካሁን ምንም ሽክርክሪት የለም - መልካም እድል!</p>`;
       return;
     }
     list.innerHTML = "";
@@ -388,7 +388,7 @@ async function openHistoryModal() {
       list.appendChild(row);
     });
   } catch (e) {
-    list.innerHTML = `<p class="muted small">Couldn't load history.</p>`;
+    list.innerHTML = `<p class="muted small">ታሪክ መጫን አልተቻለም።</p>`;
   }
 }
 
@@ -407,6 +407,13 @@ function wireEvents() {
   document.getElementById("slots-history-btn").addEventListener("click", openHistoryModal);
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.add("hidden"));
+  });
+  document.querySelectorAll("[data-info-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-info-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      document.getElementById("slots-info-howto").classList.toggle("active", btn.dataset.infoTab === "howto");
+      document.getElementById("slots-info-paytable").classList.toggle("active", btn.dataset.infoTab === "paytable");
+    });
   });
 }
 

@@ -104,25 +104,57 @@
     </main>
   </div>
 
-  <!-- Paytable modal -->
+  <!-- Info modal: How to Play (Amharic) + Paytable -->
   <div id="slots-paytable-modal" class="slots-modal-overlay hidden">
     <div class="slots-modal">
+      <div class="slots-modal-handle"></div>
       <div class="slots-modal-header">
-        <h2>Paytable</h2>
+        <h2>🎰 ፍሩት ሪልስ</h2>
         <button class="slots-modal-close" data-close="slots-paytable-modal" aria-label="Close">✕</button>
       </div>
-      <p class="muted small">Pays left to right on active lines. Wheel is wild. Shell pays on 1, 2, or 3 in a row - every other symbol needs 3.</p>
-      <div id="slots-paytable-list" class="slots-paytable-list"></div>
-      <div class="slots-paylines-diagram">
-        <p class="muted small" style="margin-bottom:0.5rem;">5 paylines - choose how many are active</p>
-        <svg viewBox="0 0 300 300" class="slots-paylines-preview">
-          <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg"/>
-          <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top"/>
-          <line x1="15" y1="150" x2="285" y2="150" class="slots-payline-preview-line line-mid"/>
-          <line x1="15" y1="250" x2="285" y2="250" class="slots-payline-preview-line line-bot"/>
-          <line x1="15" y1="50" x2="285" y2="250" class="slots-payline-preview-line line-d1"/>
-          <line x1="285" y1="50" x2="15" y2="250" class="slots-payline-preview-line line-d2"/>
-        </svg>
+
+      <div class="slots-info-tabs">
+        <button class="slots-info-tab active" data-info-tab="howto">እንዴት እንደሚጫወቱ</button>
+        <button class="slots-info-tab" data-info-tab="paytable">የክፍያ ዝርዝር</button>
+      </div>
+
+      <div id="slots-info-howto" class="slots-info-panel active">
+        <div class="slots-info-block">
+          <div class="slots-info-block-title">🎯 ጨዋታው እንዴት ይሰራል</div>
+          <p>3×3 ፍርግርግ ውስጥ 5 የክፍያ መስመሮች (paylines) አሉ፦ የላይኛው ረድፍ፣ መካከለኛው ረድፍ፣ የታችኛው ረድፍ፣ እና 2 ዲያጎናል መስመሮች። ከመሽከርከርዎ በፊት ስንት መስመር ንቁ (active) እንደሚያደርጉ ይምረጡ - ከ1 እስከ 5 መስመር።</p>
+        </div>
+        <div class="slots-info-block">
+          <div class="slots-info-block-title">🏆 እንዴት ማሸነፍ ይቻላል</div>
+          <p>እያንዳንዱ ንቁ መስመር ከግራ ወደ ቀኝ ይነበባል። በአንድ መስመር ላይ ከግራ ጀምሮ 3ቱም ምልክቶች ተመሳሳይ ከሆኑ፣ ያ መስመር ያሸንፋል። በአንድ ሽክርክሪት ውስጥ ከአንድ በላይ መስመር በአንድ ጊዜ ማሸነፍ ይችላል!</p>
+        </div>
+        <div class="slots-info-block">
+          <div class="slots-info-block-title"><img src="/static/img/slots/steeringwheel.png" class="slots-info-icon" alt=""> መሪ (WILD) - ልዩ ምልክት</div>
+          <p>መሪው ማንኛውንም ሌላ ምልክት ሊተካ ይችላል። 3 መሪዎች በአንድ መስመር ላይ አብረው ከወጡ፣ የጨዋታውን ትልቁን ሽልማት ያገኛሉ።</p>
+        </div>
+        <div class="slots-info-block">
+          <div class="slots-info-block-title"><img src="/static/img/slots/shell.png" class="slots-info-icon" alt=""> ዛጎል - በከፊልም ይከፍላል</div>
+          <p>ሌሎች ምልክቶች ሁሉ ሙሉ 3 ተመሳሳይ ምልክት ያስፈልጋቸዋል። ዛጎል ግን ለየት ይላል፦ ከግራ 1 ዛጎል ብቻ ካለ አነስተኛ ሽልማት፣ 2 ዛጎል ካለ ከፍ ያለ ሽልማት፣ 3 ዛጎል ካለ ደግሞ ትልቁን ሽልማት ያገኛሉ።</p>
+        </div>
+        <div class="slots-info-block">
+          <div class="slots-info-block-title">💰 ውርርድ እንዴት ይሰላል</div>
+          <p>ጠቅላላ ውርርድ = <strong>የሳንቲም ውርርድ × ንቁ መስመሮች ብዛት</strong>። ለምሳሌ፦ 10 ብር ሳንቲም ውርርድ በ3 ንቁ መስመሮች = 30 ብር ጠቅላላ ውርርድ።</p>
+        </div>
+        <div class="slots-paylines-diagram">
+          <p class="muted small" style="margin-bottom:0.5rem;">5ቱ የክፍያ መስመሮች</p>
+          <svg viewBox="0 0 300 300" class="slots-paylines-preview">
+            <rect x="4" y="4" width="292" height="292" rx="12" class="slots-paylines-grid-bg"/>
+            <line x1="15" y1="50" x2="285" y2="50" class="slots-payline-preview-line line-top"/>
+            <line x1="15" y1="150" x2="285" y2="150" class="slots-payline-preview-line line-mid"/>
+            <line x1="15" y1="250" x2="285" y2="250" class="slots-payline-preview-line line-bot"/>
+            <line x1="15" y1="50" x2="285" y2="250" class="slots-payline-preview-line line-d1"/>
+            <line x1="285" y1="50" x2="15" y2="250" class="slots-payline-preview-line line-d2"/>
+          </svg>
+        </div>
+      </div>
+
+      <div id="slots-info-paytable" class="slots-info-panel">
+        <p class="muted small">የክፍያ መጠን = ማባዣ × የሳንቲም ውርርድዎ (ለያንዳንዱ አሸናፊ መስመር ለብቻው ይሰላል)</p>
+        <div id="slots-paytable-list" class="slots-paytable-list"></div>
       </div>
     </div>
   </div>
@@ -130,12 +162,13 @@
   <!-- History modal -->
   <div id="slots-history-modal" class="slots-modal-overlay hidden">
     <div class="slots-modal">
+      <div class="slots-modal-handle"></div>
       <div class="slots-modal-header">
-        <h2>My Spins</h2>
+        <h2>የእኔ ሽክርክሪቶች</h2>
         <button class="slots-modal-close" data-close="slots-history-modal" aria-label="Close">✕</button>
       </div>
       <div id="slots-history-list" class="slots-history-list">
-        <p class="muted small">Loading…</p>
+        <p class="muted small">በመጫን ላይ…</p>
       </div>
     </div>
   </div>
