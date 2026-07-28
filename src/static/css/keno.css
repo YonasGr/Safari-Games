@@ -90,11 +90,53 @@
 /* --- Main area --- */
 .keno-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0.75rem 0.85rem 1.25rem; gap: 0.7rem; }
 
-/* Drawn-number reveal strip */
-.keno-drawn-strip {
-  width: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 2.1rem; align-items: center;
-  padding: 0.35rem 0.5rem; background: var(--keno-board-bg); border: 1px solid var(--border); border-radius: var(--radius-md);
+/* Drawn-number card: big "latest call" badge on top, full history below */
+.keno-draw-card {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;
+  padding: 0.7rem 0.6rem; background: var(--keno-board-bg); border: 1px solid var(--border); border-radius: var(--radius-md);
 }
+.keno-current-ball-wrap { display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+.keno-current-ball {
+  width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-family: var(--keno-font-display); font-size: 1.7rem; font-weight: 800;
+  background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85);
+  box-shadow: 0 0 0 3px oklch(20% 0.05 280), 0 0 18px 2px oklch(78% 0.15 85 / 0.55);
+  border: 2px solid oklch(90% 0.1 85 / 0.7);
+}
+.keno-current-ball.empty { background: var(--keno-violet-light); color: var(--ink-muted); font-size: 1.1rem; box-shadow: none; border-color: var(--border); }
+.keno-current-ball.pop { animation: keno-current-ball-pop 0.45s var(--ease-out-expo); }
+@keyframes keno-current-ball-pop {
+  0% { transform: scale(0.5); box-shadow: 0 0 0 3px oklch(20% 0.05 280), 0 0 0 0 oklch(78% 0.15 85 / 0); }
+  55% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.keno-current-ball-label { font-size: 0.62rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+
+.keno-drawn-strip {
+  width: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 1.6rem; align-items: center; justify-content: center;
+}
+
+/* Live odds / "Reserving" card — updates instantly client-side (no round
+   trip) from the current pick selection + bet amount, using the exact
+   hypergeometric math also used server-side (see KenoService.estimate_rtp) */
+.keno-odds-card {
+  width: 100%; display: flex; flex-direction: column; gap: 0.5rem;
+  padding: 0.7rem 0.75rem; background: linear-gradient(160deg, oklch(22% 0.05 250 / 0.5), oklch(18% 0.04 280 / 0.5));
+  border: 1px solid var(--keno-cyan-deep); border-radius: var(--radius-md);
+}
+.keno-odds-reserving { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.keno-odds-reserving-label { font-size: 0.72rem; color: var(--ink-muted); font-weight: 700; }
+.keno-odds-picks { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+.keno-odds-picks span {
+  width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 0.68rem; font-weight: 800; background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85);
+}
+.keno-odds-rows { display: flex; flex-direction: column; gap: 0.25rem; }
+.keno-odds-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; padding: 0.15rem 0; }
+.keno-odds-row .keno-odds-chance { color: var(--ink-muted); }
+.keno-odds-row .keno-odds-payout { color: var(--keno-gold); font-weight: 800; }
+.keno-odds-footer { font-size: 0.72rem; color: var(--keno-cyan); text-align: right; border-top: 1px solid var(--border); padding-top: 0.4rem; }
+.keno-odds-footer strong { font-weight: 800; }
 .keno-drawn-ball {
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 0.68rem; font-weight: 800; background: var(--keno-violet-light); color: var(--ink); border: 1px solid var(--border);

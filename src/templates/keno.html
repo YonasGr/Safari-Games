@@ -70,8 +70,23 @@
     </div>
 
     <main class="keno-main">
-      <div id="keno-drawn-strip" class="keno-drawn-strip">
-        <span class="muted small">Draw appears here once betting closes…</span>
+      <div id="keno-draw-card" class="keno-draw-card">
+        <div class="keno-current-ball-wrap">
+          <div id="keno-current-ball" class="keno-current-ball">–</div>
+          <span class="keno-current-ball-label">Latest Call</span>
+        </div>
+        <div id="keno-drawn-strip" class="keno-drawn-strip">
+          <span class="muted small">Draw appears here once betting closes…</span>
+        </div>
+      </div>
+
+      <div id="keno-odds-card" class="keno-odds-card hidden">
+        <div class="keno-odds-reserving">
+          <span class="keno-odds-reserving-label">Reserving:</span>
+          <div id="keno-odds-picks" class="keno-odds-picks"></div>
+        </div>
+        <div id="keno-odds-rows" class="keno-odds-rows"></div>
+        <div class="keno-odds-footer">Return to player at this pick count: <strong id="keno-odds-rtp">–</strong></div>
       </div>
 
       <div id="keno-board" class="keno-board">

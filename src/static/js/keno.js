@@ -49,9 +49,11 @@ const state = {
   drawnNumbers: [],
   myTickets: [],
   selectedPicks: new Set(),
+  ticketLocked: false,
   placing: false,
   loaded: false,
   lastResultRoundShown: null,
+  lastCurrentBall: null,
 };
 
 function betAmount() { return state.betOptions[state.betIndex]; }
@@ -126,6 +128,10 @@ function togglePick(n) {
     toast("Betting is closed until the next round.", "error");
     return;
   }
+  if (state.ticketLocked) {
+    toast("You've already placed a ticket this round - wait for the next round to pick again.", "error");
+    return;
+  }
   if (state.selectedPicks.has(n)) {
     state.selectedPicks.delete(n);
   } else {
@@ -137,10 +143,11 @@ function togglePick(n) {
   }
   renderBoard();
   renderControls();
+  renderOddsCard();
 }
 
 function quickPick() {
-  if (state.phase !== "betting") return;
+  if (state.phase !== "betting" || state.ticketLocked) return;
   state.selectedPicks.clear();
   const pool = Array.from({ length: state.totalNumbers }, (_, i) => i + 1);
   const target = Math.max(state.minPicks, Math.min(state.maxPicks, 5));
@@ -150,23 +157,26 @@ function quickPick() {
   }
   renderBoard();
   renderControls();
+  renderOddsCard();
 }
 
 function clearPicks() {
-  if (state.phase !== "betting") return;
+  if (state.phase !== "betting" || state.ticketLocked) return;
   state.selectedPicks.clear();
   renderBoard();
   renderControls();
+  renderOddsCard();
 }
 
 function renderBoard() {
   const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
+  const locked = state.phase !== "betting" || state.ticketLocked;
   document.querySelectorAll(".keno-cell").forEach((cell) => {
     const n = Number(cell.dataset.num);
     cell.classList.toggle("picked", state.selectedPicks.has(n));
     cell.classList.toggle("drawn", drawnSoFar.has(n));
-    cell.classList.toggle("locked-unpicked", state.phase !== "betting" && !state.selectedPicks.has(n) && !drawnSoFar.has(n));
-    cell.disabled = state.phase !== "betting";
+    cell.classList.toggle("locked-unpicked", locked && !state.selectedPicks.has(n) && !drawnSoFar.has(n));
+    cell.disabled = locked;
   });
 }
 
@@ -184,6 +194,28 @@ function renderDrawnStrip() {
     ball.textContent = String(n);
     strip.appendChild(ball);
   });
+}
+
+function renderCurrentBall() {
+  const revealed = state.drawnNumbers.slice(0, state.ballsRevealed);
+  const badge = document.getElementById("keno-current-ball");
+  const latest = revealed.length ? revealed[revealed.length - 1] : null;
+  if (latest === null) {
+    badge.textContent = "–";
+    badge.classList.add("empty");
+    badge.classList.remove("pop");
+    state.lastCurrentBall = null;
+    return;
+  }
+  badge.classList.remove("empty");
+  if (state.lastCurrentBall !== latest) {
+    badge.textContent = String(latest);
+    state.lastCurrentBall = latest;
+    // Retrigger the pop animation even if the class was already present.
+    badge.classList.remove("pop");
+    void badge.offsetWidth; // force reflow so the animation restarts
+    badge.classList.add("pop");
+  }
 }
 
 // ---------------------------------------------------------------------
@@ -211,19 +243,31 @@ function renderRoundBar() {
 // ---------------------------------------------------------------------
 // My tickets (current round)
 // ---------------------------------------------------------------------
+// A ticket is settled server-side the instant betting closes (see
+// KenoService._settle_round) - but showing that result the moment
+// drawing STARTS would be jarring ("round just started and it already
+// says I lost"). So the client withholds the outcome until every ball
+// has actually been revealed, even though the numbers were technically
+// decided already.
+function isRevealComplete() {
+  return state.phase === "result" || state.ballsRevealed >= state.drawCount;
+}
+
 function renderMyTickets() {
   const wrap = document.getElementById("keno-my-tickets");
   wrap.innerHTML = "";
   if (!state.myTickets.length) return;
+  const revealComplete = isRevealComplete();
   state.myTickets.forEach((t) => {
+    const showResult = t.settled && revealComplete;
     const row = document.createElement("div");
-    row.className = `keno-ticket-row ${t.is_win ? "win" : ""}`;
+    row.className = `keno-ticket-row ${showResult && t.is_win ? "win" : ""}`;
     const picksHtml = t.picks.map((n) => `<span>${n}</span>`).join("");
-    const status = t.settled ? (t.is_win ? `+${t.payout_amount} ETB` : "No win") : "Awaiting draw…";
+    const status = showResult ? (t.is_win ? `+${t.payout_amount} ETB` : "No win") : "Awaiting draw…";
     row.innerHTML = `
       <div class="keno-ticket-picks">${picksHtml}</div>
       <div class="keno-ticket-meta">
-        <div class="keno-ticket-payout ${t.is_win ? "positive" : ""}">${t.bet_amount} ETB bet</div>
+        <div class="keno-ticket-payout ${showResult && t.is_win ? "positive" : ""}">${t.bet_amount} ETB bet</div>
         <div class="keno-ticket-status">${status}</div>
       </div>
     `;
@@ -239,7 +283,7 @@ function setResultBanner(text, type) {
 }
 
 function maybeAnnounceResult() {
-  if (state.phase === "betting") return;
+  if (!isRevealComplete()) return;
   const settled = state.myTickets.filter((t) => t.settled);
   if (!settled.length) return;
   if (state.lastResultRoundShown === state.roundId) return;
@@ -260,6 +304,7 @@ function maybeAnnounceResult() {
 function adjustBet(direction) {
   state.betIndex = Math.max(0, Math.min(state.betOptions.length - 1, state.betIndex + direction));
   renderControls();
+  renderOddsCard();
 }
 
 function renderControls() {
@@ -272,17 +317,18 @@ function renderControls() {
   const hasPicks = state.selectedPicks.size >= state.minPicks;
 
   const playBtn = document.getElementById("keno-play-btn");
-  playBtn.disabled = state.placing || !bettingOpen || !canAfford || !hasPicks;
+  playBtn.disabled = state.placing || !bettingOpen || !canAfford || !hasPicks || state.ticketLocked;
   const label = playBtn.querySelector(".keno-play-btn-label");
-  if (!bettingOpen) label.textContent = "BETTING CLOSED";
+  if (state.ticketLocked) label.textContent = "TICKET PLACED ✓";
+  else if (!bettingOpen) label.textContent = "BETTING CLOSED";
   else if (!hasPicks) label.textContent = "PICK A NUMBER";
   else if (!canAfford) label.textContent = "NOT ENOUGH BALANCE";
   else label.textContent = "PLACE TICKET";
 
-  document.getElementById("keno-bet-minus").disabled = state.placing || state.betIndex <= 0;
-  document.getElementById("keno-bet-plus").disabled = state.placing || state.betIndex >= state.betOptions.length - 1;
-  document.getElementById("keno-quickpick-btn").disabled = !bettingOpen;
-  document.getElementById("keno-clear-btn").disabled = !bettingOpen;
+  document.getElementById("keno-bet-minus").disabled = state.placing || state.betIndex <= 0 || state.ticketLocked;
+  document.getElementById("keno-bet-plus").disabled = state.placing || state.betIndex >= state.betOptions.length - 1 || state.ticketLocked;
+  document.getElementById("keno-quickpick-btn").disabled = !bettingOpen || state.ticketLocked;
+  document.getElementById("keno-clear-btn").disabled = !bettingOpen || state.ticketLocked;
 }
 
 async function onPlaceTicket() {
@@ -310,9 +356,13 @@ async function onPlaceTicket() {
     state.wonBalance = res.won_balance;
     state.bonusBalance = res.bonus_balance;
     renderBalances();
-    toast("Ticket placed - good luck!", "info");
+    toast("Ticket placed - good luck! Your numbers stay marked on the board.", "info");
     tg?.HapticFeedback?.impactOccurred?.("light");
-    state.selectedPicks.clear();
+    // Keep the picks marked on the board for the whole round instead of
+    // clearing them - that's the whole point of watching your numbers
+    // light up as they're called. Lock further edits since the ticket
+    // is already committed; picks reset automatically at the next round.
+    state.ticketLocked = true;
     renderBoard();
     await refreshState();
   } catch (e) {
@@ -326,6 +376,62 @@ async function onPlaceTicket() {
 // ---------------------------------------------------------------------
 // Paytable + history modals
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// Live odds / "Reserving" card - exact (not simulated) probabilities,
+// computed instantly client-side from the current pick count + bet, the
+// same hypergeometric math KenoService.estimate_rtp uses server-side.
+// Keno's outcome distribution has a closed form (unlike Fruit Slots'
+// line-based reels), so this is both accurate and free of round trips.
+// ---------------------------------------------------------------------
+function kenoLogComb(n, r) {
+  if (r < 0 || r > n) return -Infinity;
+  function logFact(x) { let s = 0; for (let i = 2; i <= x; i++) s += Math.log(i); return s; }
+  return logFact(n) - logFact(r) - logFact(n - r);
+}
+function kenoHyperPmf(total, drawn, picks, hits) {
+  if (hits < 0 || hits > picks || hits > drawn || (picks - hits) > (total - drawn)) return 0;
+  const logP = kenoLogComb(picks, hits) + kenoLogComb(total - picks, drawn - hits) - kenoLogComb(total, drawn);
+  return Math.exp(logP);
+}
+
+function renderOddsCard() {
+  const card = document.getElementById("keno-odds-card");
+  const picksCount = state.selectedPicks.size;
+  if (!picksCount) {
+    card.classList.add("hidden");
+    return;
+  }
+  card.classList.remove("hidden");
+
+  const picksSorted = Array.from(state.selectedPicks).sort((a, b) => a - b);
+  document.getElementById("keno-odds-picks").innerHTML = picksSorted.map((n) => `<span>${n}</span>`).join("");
+
+  const counts = state.payouts[String(picksCount)] || {};
+  const hitsSorted = Object.keys(counts).map(Number).sort((a, b) => b - a);
+  const bet = betAmount();
+  const rows = document.getElementById("keno-odds-rows");
+  if (!hitsSorted.length) {
+    rows.innerHTML = `<p class="muted small">No payouts configured for ${picksCount} picks.</p>`;
+    document.getElementById("keno-odds-rtp").textContent = "–";
+    return;
+  }
+  let rtp = 0;
+  rows.innerHTML = hitsSorted.map((hits) => {
+    const p = kenoHyperPmf(state.totalNumbers, state.drawCount, picksCount, hits);
+    rtp += p * counts[hits];
+    const chancePct = (p * 100).toFixed(2);
+    const payout = counts[hits] * bet;
+    return `
+      <div class="keno-odds-row">
+        <span>${hits}/${picksCount} hits</span>
+        <span class="keno-odds-chance">${chancePct}% chance</span>
+        <span class="keno-odds-payout">+${payout} ETB</span>
+      </div>
+    `;
+  }).join("");
+  document.getElementById("keno-odds-rtp").textContent = `${(rtp * 100).toFixed(1)}%`;
+}
+
 function renderPaytableTabs() {
   const tabs = document.getElementById("keno-paytable-tabs");
   tabs.innerHTML = "";
@@ -430,9 +536,11 @@ async function refreshState() {
 
   const roundChanged = state.roundId !== null && state.roundId !== res.round_id;
   if (roundChanged) {
-    // A new round has begun - clear this player's selection and last
-    // round's result banner so the board starts fresh.
+    // A new round has begun - clear this player's selection and lock,
+    // and last round's result banner, so the board starts fresh.
     state.selectedPicks.clear();
+    state.ticketLocked = false;
+    state.lastCurrentBall = null;
     setResultBanner("", "");
   }
 
@@ -456,6 +564,14 @@ async function refreshState() {
   state.wonBalance = res.won_balance;
   state.bonusBalance = res.bonus_balance;
 
+  // If the page was (re)loaded mid-round and the server already knows
+  // about a ticket we placed, restore the picks + lock so the board
+  // shows them marked instead of coming up blank.
+  if (state.myTickets.length && state.selectedPicks.size === 0 && !state.ticketLocked) {
+    state.myTickets[0].picks.forEach((n) => state.selectedPicks.add(n));
+    state.ticketLocked = true;
+  }
+
   document.getElementById("keno-beta-badge").classList.toggle("hidden", !res.admin_only_mode);
 
   if (!state.loaded) {
@@ -470,8 +586,10 @@ async function refreshState() {
   renderRoundBar();
   renderBoard();
   renderDrawnStrip();
+  renderCurrentBall();
   renderMyTickets();
   renderControls();
+  renderOddsCard();
   maybeAnnounceResult();
 }
 
