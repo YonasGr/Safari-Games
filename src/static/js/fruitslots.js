@@ -65,6 +65,29 @@ const PAYLINE_SVG_COORDS = {
 // Order paylines activate in, 1..5 - must match SLOT_PAYLINES order too.
 const PAYLINE_ORDER = ["top", "middle", "bottom", "down_diagonal", "up_diagonal"];
 
+// Sound effects. Durations below are the REAL measured lengths of each
+// clip (via ffprobe) - the reel animation's column-stop timing (see
+// animateSpin) is deliberately paced around per-column-stop's length so
+// consecutive "thunks" don't pile up into noise, and win-line reveals are
+// paced around per-line-win's length for the same reason. If any of
+// these audio files are ever swapped out, these numbers should be
+// re-measured and updated, or the pacing will drift out of sync with the
+// new clips.
+const SFX = {
+  spin: "/static/audio/slots/spin.mp3",
+  columnStop: "/static/audio/slots/per-column-stop.mp3",
+  lineWin: "/static/audio/slots/per-line-win.mp3",
+  jackpot: "/static/audio/slots/jackpot.mp3",
+  noWin: "/static/audio/slots/no-win.mp3",
+};
+const SFX_DURATION_MS = {
+  spin: 3683,
+  columnStop: 1097,
+  lineWin: 1097,
+  jackpot: 2112,
+  noWin: 1752,
+};
+
 const state = {
   playerId: null,
   telegramId: null,
@@ -77,6 +100,7 @@ const state = {
   wonBalance: 0,
   bonusBalance: 0,
   spinning: false,
+  soundEnabled: localStorage.getItem("fruitreels_sound") !== "off",
 };
 
 function coinBet() { return state.coinBetOptions[state.coinBetIndex]; }
@@ -117,6 +141,51 @@ function toast(message, type = "info") {
   el.className = `slots-toast ${type === "error" ? "error" : ""}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
+}
+
+// ---------------------------------------------------------------------
+// Sound
+// ---------------------------------------------------------------------
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+// A fresh Audio() per call (rather than one reused instance) so sounds
+// that can legitimately overlap - e.g. two per-line-win hits fired close
+// together for a multi-line win - actually layer instead of one call
+// cutting the previous one off.
+function playSound(key) {
+  if (!state.soundEnabled) return;
+  try {
+    const audio = new Audio(SFX[key]);
+    audio.play().catch(() => { /* browser blocked autoplay before any gesture - harmless, just no sound this once */ });
+  } catch (_) { /* Audio unavailable in this environment - never let sound break gameplay */ }
+}
+
+// spin.mp3 is the one sound that needs to be stoppable mid-playback (cut
+// short the instant the last column lands, so it never lingers into the
+// win/no-win moment) - kept as a single tracked instance for that reason,
+// unlike the fire-and-forget sounds above.
+let currentSpinAudio = null;
+function playSpinSound() {
+  currentSpinAudio = null;
+  if (!state.soundEnabled) return;
+  try {
+    currentSpinAudio = new Audio(SFX.spin);
+    currentSpinAudio.play().catch(() => {});
+  } catch (_) { /* ignore */ }
+}
+function stopSpinSound() {
+  if (currentSpinAudio) {
+    try { currentSpinAudio.pause(); } catch (_) { /* ignore */ }
+    currentSpinAudio = null;
+  }
+}
+
+function toggleSound() {
+  state.soundEnabled = !state.soundEnabled;
+  localStorage.setItem("fruitreels_sound", state.soundEnabled ? "on" : "off");
+  const btn = document.getElementById("slots-sound-btn");
+  if (btn) btn.textContent = state.soundEnabled ? "🔊" : "🔇";
+  if (!state.soundEnabled) stopSpinSound();
 }
 
 // ---------------------------------------------------------------------
@@ -191,24 +260,44 @@ function clearWinHighlights() {
   document.getElementById("slots-machine").classList.remove("win");
 }
 
-function highlightWinLines(winLines) {
+/** Reveals winning lines one at a time (not all at once) so multiple
+ * wins on one spin feel like an escalating "cha-ching, cha-ching" rather
+ * than a wall of noise - each line gets its own sound before the next one
+ * appears. The jackpot line (three wilds) is deliberately saved for last
+ * and given extra room, since jackpot.mp3 is the longest/most special
+ * sound and deserves to be the actual climax, not just another line. */
+async function revealWinLines(winLines) {
   const machine = document.getElementById("slots-machine");
   const svg = document.getElementById("slots-payline-svg");
   svg.innerHTML = "";
   if (!winLines.length) return;
   machine.classList.add("win");
   const cells = document.querySelectorAll(".slots-reel-cell");
-  winLines.forEach((wl) => {
+
+  const ordered = [...winLines].sort((a, b) => {
+    const aJackpot = a.symbol === WILD_SYMBOL ? 1 : 0;
+    const bJackpot = b.symbol === WILD_SYMBOL ? 1 : 0;
+    return aJackpot - bJackpot; // non-jackpot lines first, jackpot last
+  });
+
+  for (const wl of ordered) {
+    const isJackpot = wl.symbol === WILD_SYMBOL;
     (PAYLINES[wl.line] || []).forEach((idx) => cells[idx]?.classList.add("win-cell"));
     const coords = PAYLINE_SVG_COORDS[wl.line];
-    if (!coords) return;
-    const [x1, y1, x2, y2] = coords;
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    line.setAttribute("x1", x1); line.setAttribute("y1", y1);
-    line.setAttribute("x2", x2); line.setAttribute("y2", y2);
-    line.classList.add("active");
-    svg.appendChild(line);
-  });
+    if (coords) {
+      const [x1, y1, x2, y2] = coords;
+      const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+      line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+      line.classList.add("active");
+      svg.appendChild(line);
+    }
+    playSound(isJackpot ? "jackpot" : "lineWin");
+    tg?.HapticFeedback?.notificationOccurred?.("success");
+    // Regular wins stagger at a snappy-but-clear pace; the jackpot gets
+    // its full sound length as breathing room since it's the finale.
+    await sleep(isJackpot ? SFX_DURATION_MS.jackpot : 520);
+  }
 }
 
 /** Cosmetic-only animation: cycles random symbols in each cell, one
@@ -224,12 +313,13 @@ function animateSpin(finalGrid) {
     const columnOf = (i) => i % 3;
     const rowOf = (i) => Math.floor(i / 3);
 
-    // Each column lands roughly a second after the previous one - long
-    // enough to actually feel like suspense, not just a quick flicker.
-    // Rows within a column land almost together (a small stagger keeps
-    // it feeling alive) so the reel still reads as "column stops", not
-    // nine cells stopping independently.
-    const COLUMN_STOP_MS = [1000, 1950, 2950];
+    // Each column lands roughly 1.15s after the previous one - just past
+    // per-column-stop.mp3's real length (1.097s, see SFX_DURATION_MS) so
+    // each "thunk" has essentially finished before the next one fires,
+    // instead of piling up into noise. Rows within a column land almost
+    // together (a small stagger keeps it feeling alive) so the reel still
+    // reads as "column stops", not nine cells stopping independently.
+    const COLUMN_STOP_MS = [1150, 2300, 3450];
     const ROW_STAGGER_MS = 70;
     const stopTimes = cells.map((_, i) => COLUMN_STOP_MS[columnOf(i)] + rowOf(i) * ROW_STAGGER_MS);
 
@@ -266,8 +356,19 @@ function animateSpin(finalGrid) {
         cell.classList.add("just-landed");
         setTimeout(() => cell.classList.remove("just-landed"), 260);
         // A light haptic tick as each column lands adds to the "it's
-        // really landing" feel on top of the visual slow-down.
-        if (rowOf(i) === 0) tg?.HapticFeedback?.impactOccurred?.("light");
+        // really landing" feel on top of the visual slow-down, and this
+        // is also where the actual per-column-stop "chrrr" sound fires -
+        // once per column (row 0 landing = the column has landed), not
+        // once per cell, so it reads as one thunk per column like the
+        // haptic already does.
+        if (rowOf(i) === 0) {
+          tg?.HapticFeedback?.impactOccurred?.("light");
+          playSound("columnStop");
+          // Last column landing = the spin is visually resolved - cut the
+          // ambient spin bed short right here instead of letting its
+          // remaining ~230ms trail on top of the result.
+          if (columnOf(i) === 2) stopSpinSound();
+        }
         remaining -= 1;
         if (remaining === 0) resolve();
       }, stopAt);
@@ -289,18 +390,20 @@ async function onSpin() {
   setResultBanner("", "");
   document.getElementById("slots-spin-btn").classList.add("spinning");
   renderBetControls();
+  playSpinSound();
 
   let result;
   try {
     // Fire the network request immediately; animateSpin() is called once
     // the real, already-resolved grid comes back, so tapping SPIN starts
-    // the reel-cycling visual and the request in the same instant.
+    // the reel-cycling visual (and the spin sound) in the same instant.
     result = await api("/api/slots/spin", {
       method: "POST",
       body: JSON.stringify({ player_id: state.playerId, coin_bet: coinBet(), active_lines: state.activeLines }),
     });
-    await animateSpin(result.grid);
+    await animateSpin(result.grid); // also fires per-column-stop sfx and cuts the spin bed on the last column
   } catch (e) {
+    stopSpinSound();
     document.querySelectorAll(".slots-reel-cell").forEach((c) => c.classList.remove("spinning"));
     toast(e.message || "Spin failed. Please try again.", "error");
     state.spinning = false;
@@ -315,12 +418,18 @@ async function onSpin() {
   renderBalances();
 
   if (result.is_win) {
-    highlightWinLines(result.win_lines);
     setResultBanner(`🎉 ${result.payout_amount} ብር አሸንፈዋል!`, "win");
     tg?.HapticFeedback?.notificationOccurred?.("success");
+    // Spin stays locked through the whole staggered reveal - otherwise a
+    // fast tap could stack a new spin's sounds on top of this result's
+    // celebration, which is exactly the "chaos" this whole rework is
+    // meant to avoid.
+    await revealWinLines(result.win_lines);
   } else {
     setResultBanner("በዚህ ዙር አላሸነፉም - እንደገና ይሞክሩ!", "lose");
     tg?.HapticFeedback?.notificationOccurred?.("warning");
+    playSound("noWin");
+    await sleep(SFX_DURATION_MS.noWin);
   }
 
   state.spinning = false;
@@ -396,6 +505,8 @@ async function openHistoryModal() {
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
+  document.getElementById("slots-sound-btn").textContent = state.soundEnabled ? "🔊" : "🔇";
+  document.getElementById("slots-sound-btn").addEventListener("click", toggleSound);
   document.getElementById("slots-coin-minus").addEventListener("click", () => adjustCoinBet(-1));
   document.getElementById("slots-coin-plus").addEventListener("click", () => adjustCoinBet(1));
   document.getElementById("slots-lines-minus").addEventListener("click", () => adjustLines(-1));
