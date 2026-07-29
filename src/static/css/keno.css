@@ -130,6 +130,25 @@
 .keno-odds-picks span {
   width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 0.68rem; font-weight: 800; background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85);
+  position: relative; transition: transform 0.2s var(--ease-out-expo), background 0.2s ease;
+}
+.keno-odds-picks span.hit {
+  background: linear-gradient(160deg, var(--keno-win-glow), var(--success-green)); color: oklch(15% 0.05 130);
+  transform: scale(1.12); animation: keno-current-ball-pop 0.4s var(--ease-out-expo);
+}
+.keno-odds-picks span.hit::after {
+  content: "★"; position: absolute; top: -6px; right: -4px; font-size: 0.62rem; color: var(--keno-gold); filter: drop-shadow(0 0 2px black);
+}
+/* Focus mode: the board is hidden once the round starts, so this becomes
+   the player's sole reference for "which of my numbers hit" - make it
+   bigger and give the card more presence. */
+.keno-odds-card.focus-mode { border-color: var(--keno-gold-deep); box-shadow: 0 0 22px oklch(72% 0.15 85 / 0.15); }
+.keno-odds-card.focus-mode .keno-odds-picks span { width: 34px; height: 34px; font-size: 0.82rem; }
+.keno-odds-card.focus-mode .keno-odds-picks span.hit::after { top: -7px; right: -5px; font-size: 0.75rem; }
+
+.keno-board-hidden-note {
+  width: 100%; text-align: center; padding: 0.8rem; font-size: 0.8rem; color: var(--ink-muted);
+  background: var(--keno-board-bg); border: 1px dashed var(--border); border-radius: var(--radius-md);
 }
 .keno-odds-rows { display: flex; flex-direction: column; gap: 0.25rem; }
 .keno-odds-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; padding: 0.15rem 0; }

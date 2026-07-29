@@ -180,6 +180,19 @@ function renderBoard() {
   });
 }
 
+// On mobile/Telegram Mini App screen space is precious, and once betting
+// closes the 80-number board is no longer actionable anyway - so it (and
+// the now-inert pick/bet controls) hide entirely, leaving the drawn-call
+// card and the "Reserving" panel (which now doubles as the player's own
+// numbers tracker, see renderOddsCard) as the sole focus.
+function renderPhaseVisibility() {
+  const roundInPlay = state.phase !== "betting";
+  document.getElementById("keno-board").classList.toggle("hidden", roundInPlay);
+  document.getElementById("keno-board-hidden-note").classList.toggle("hidden", !roundInPlay);
+  document.querySelector(".keno-picks-row").classList.toggle("hidden", roundInPlay);
+  document.querySelector(".keno-bet-row").classList.toggle("hidden", roundInPlay);
+}
+
 function renderDrawnStrip() {
   const strip = document.getElementById("keno-drawn-strip");
   const revealed = state.drawnNumbers.slice(0, state.ballsRevealed);
@@ -402,9 +415,13 @@ function renderOddsCard() {
     return;
   }
   card.classList.remove("hidden");
+  card.classList.toggle("focus-mode", state.phase !== "betting");
 
+  const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
   const picksSorted = Array.from(state.selectedPicks).sort((a, b) => a - b);
-  document.getElementById("keno-odds-picks").innerHTML = picksSorted.map((n) => `<span>${n}</span>`).join("");
+  document.getElementById("keno-odds-picks").innerHTML = picksSorted
+    .map((n) => `<span class="${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
+    .join("");
 
   const counts = state.payouts[String(picksCount)] || {};
   const hitsSorted = Object.keys(counts).map(Number).sort((a, b) => b - a);
@@ -584,6 +601,7 @@ async function refreshState() {
 
   renderBalances();
   renderRoundBar();
+  renderPhaseVisibility();
   renderBoard();
   renderDrawnStrip();
   renderCurrentBall();
