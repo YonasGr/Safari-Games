@@ -134,7 +134,7 @@
 }
 .keno-odds-picks span.hit {
   background: linear-gradient(160deg, var(--keno-win-glow), var(--success-green)); color: oklch(15% 0.05 130);
-  transform: scale(1.12); animation: keno-current-ball-pop 0.4s var(--ease-out-expo);
+  transform: scale(1.12);
 }
 .keno-odds-picks span.hit::after {
   content: "★"; position: absolute; top: -6px; right: -4px; font-size: 0.62rem; color: var(--keno-gold); filter: drop-shadow(0 0 2px black);
@@ -159,10 +159,8 @@
 .keno-drawn-ball {
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 0.68rem; font-weight: 800; background: var(--keno-violet-light); color: var(--ink); border: 1px solid var(--border);
-  animation: keno-ball-pop 0.28s var(--ease-out-expo);
 }
 .keno-drawn-ball.hit { background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85); border-color: var(--keno-gold); }
-@keyframes keno-ball-pop { 0% { transform: scale(0.4); opacity: 0; } 70% { transform: scale(1.12); } 100% { transform: scale(1); opacity: 1; } }
 
 /* Number board: 80 numbers, 8 columns fits comfortably in a narrow
    Telegram viewport with a thumb-friendly ~34px cell. */
