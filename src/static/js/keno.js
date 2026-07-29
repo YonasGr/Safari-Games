@@ -188,7 +188,6 @@ function renderBoard() {
 function renderPhaseVisibility() {
   const roundInPlay = state.phase !== "betting";
   document.getElementById("keno-board").classList.toggle("hidden", roundInPlay);
-  document.getElementById("keno-board-hidden-note").classList.toggle("hidden", !roundInPlay);
   document.querySelector(".keno-picks-row").classList.toggle("hidden", roundInPlay);
   document.querySelector(".keno-bet-row").classList.toggle("hidden", roundInPlay);
 }
@@ -429,13 +428,10 @@ function renderOddsCard() {
   const rows = document.getElementById("keno-odds-rows");
   if (!hitsSorted.length) {
     rows.innerHTML = `<p class="muted small">No payouts configured for ${picksCount} picks.</p>`;
-    document.getElementById("keno-odds-rtp").textContent = "–";
     return;
   }
-  let rtp = 0;
   rows.innerHTML = hitsSorted.map((hits) => {
     const p = kenoHyperPmf(state.totalNumbers, state.drawCount, picksCount, hits);
-    rtp += p * counts[hits];
     const chancePct = (p * 100).toFixed(2);
     const payout = counts[hits] * bet;
     return `
@@ -446,7 +442,6 @@ function renderOddsCard() {
       </div>
     `;
   }).join("");
-  document.getElementById("keno-odds-rtp").textContent = `${(rtp * 100).toFixed(1)}%`;
 }
 
 function renderPaytableTabs() {
