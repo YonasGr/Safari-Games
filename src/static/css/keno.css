@@ -68,12 +68,19 @@
 }
 .keno-icon-btn:active { transform: scale(0.94); }
 
-/* --- Round status bar (phase + countdown) --- */
-#keno-round-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-  padding: 0.5rem 0.85rem; border-bottom: 1px solid var(--border); background: oklch(20% 0.04 280 / 0.6);
+.keno-back-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--keno-violet-light); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
 }
-.keno-round-phase { display: flex; flex-direction: column; gap: 0.1rem; }
+.keno-back-btn svg { width: 18px; height: 18px; }
+.keno-back-btn:active { transform: scale(0.9); }
+
+/* --- Round status bar: phase + round id only, no countdown/progress. --- */
+#keno-round-bar {
+  display: flex; align-items: center; gap: 0.6rem;
+  padding: 0.45rem 0.85rem; border-bottom: 1px solid var(--border); background: oklch(20% 0.04 280 / 0.6);
+}
 .keno-phase-label {
   font-weight: 800; font-size: 0.78rem; letter-spacing: 0.04em; padding: 0.1rem 0.4rem;
   border-radius: var(--radius-sm); width: fit-content;
@@ -82,10 +89,29 @@
 .keno-phase-label.drawing { background: oklch(55% 0.15 85 / 0.25); color: var(--keno-gold); }
 .keno-phase-label.result { background: oklch(50% 0.14 265 / 0.25); color: var(--keno-cyan); }
 .keno-round-id { font-size: 0.62rem; color: var(--ink-muted); }
-.keno-round-timer { display: flex; align-items: center; gap: 0.4rem; min-width: 90px; }
-.keno-timer-track { flex: 1; height: 6px; border-radius: 999px; background: var(--keno-violet-light); overflow: hidden; }
-.keno-timer-fill { height: 100%; background: linear-gradient(90deg, var(--keno-cyan-deep), var(--keno-gold)); width: 100%; transition: width 0.25s linear; }
-#keno-timer-text { font-size: 0.72rem; font-weight: 700; color: var(--ink-muted); min-width: 2.4em; text-align: right; }
+
+/* --- Tab content area + bottom tab bar --- */
+.keno-tab-content { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.keno-tabpanel { display: none; flex: 1; flex-direction: column; }
+.keno-tabpanel.active { display: flex; }
+.keno-tabpanel-header { padding: 0.85rem 0.85rem 0.4rem; }
+.keno-tabpanel-header h2 { font-family: var(--keno-font-display); font-size: 1.05rem; color: var(--keno-gold); }
+
+.keno-tabbar {
+  display: flex; border-top: 1px solid var(--border); background: oklch(16% 0.04 285 / 0.95);
+  backdrop-filter: blur(6px); position: sticky; bottom: 0; z-index: 10;
+  padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.keno-tab-btn {
+  flex: 1; display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
+  padding: 0.5rem 0.2rem 0.45rem; border: none; background: transparent; color: var(--ink-muted);
+  cursor: pointer; font: inherit;
+}
+.keno-tab-icon { font-size: 1.05rem; line-height: 1; }
+.keno-tab-label { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
+.keno-tab-btn.active { color: var(--keno-cyan); }
+.keno-tab-btn.active .keno-tab-icon { filter: drop-shadow(0 0 6px oklch(75% 0.14 200 / 0.6)); }
+.keno-tab-btn:active { transform: scale(0.96); }
 
 /* --- Main area --- */
 .keno-main { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 0.75rem 0.85rem 1.25rem; gap: 0.7rem; }
@@ -285,6 +311,31 @@
 .keno-history-payout { font-weight: 800; }
 .keno-history-payout.positive { color: var(--keno-win-glow); }
 .keno-history-time { font-size: 0.65rem; color: var(--ink-muted); }
+
+/* --- Results tab: recent completed rounds, drawn numbers only --- */
+.keno-results-list { display: flex; flex-direction: column; gap: 0.5rem; padding: 0 0.85rem 1.25rem; }
+.keno-results-row {
+  padding: 0.6rem 0.7rem; background: var(--keno-violet); border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.keno-results-round { font-size: 0.68rem; color: var(--ink-muted); font-weight: 700; margin-bottom: 0.35rem; }
+.keno-results-balls { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.keno-results-balls span {
+  width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: 0.62rem; font-weight: 800; background: var(--keno-board-bg); color: var(--ink);
+}
+
+/* --- Statistics tab: player's own aggregate numbers --- */
+.keno-stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; padding: 0 0.85rem 1.25rem; }
+.keno-stat-card {
+  display: flex; flex-direction: column; gap: 0.2rem; padding: 0.75rem 0.8rem;
+  background: linear-gradient(160deg, oklch(22% 0.05 250 / 0.5), oklch(18% 0.04 280 / 0.5));
+  border: 1px solid var(--border); border-radius: var(--radius-md);
+}
+.keno-stat-label { font-size: 0.62rem; color: var(--ink-muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
+.keno-stat-value { font-family: var(--keno-font-display); font-size: 1.15rem; font-weight: 800; color: var(--keno-gold); }
+.keno-stat-value.positive { color: var(--keno-win-glow); }
+.keno-stat-value.negative { color: var(--danger-red); }
 
 /* --- Toast --- */
 .keno-toast {

@@ -48,6 +48,8 @@ const state = {
   ballsRevealed: 0,
   drawnNumbers: [],
   myTickets: [],
+  recentRounds: [],
+  activeTab: "game",
   selectedPicks: new Set(),
   ticketLocked: false,
   placing: false,
@@ -233,23 +235,12 @@ function renderCurrentBall() {
 // ---------------------------------------------------------------------
 // Round phase / countdown
 // ---------------------------------------------------------------------
-function phaseTotalMs(phase) {
-  if (phase === "betting") return state.betWindowSeconds * 1000;
-  if (phase === "drawing") return state.drawCount * state.drawIntervalSeconds * 1000;
-  return state.resultPauseSeconds * 1000;
-}
-
 function renderRoundBar() {
   const label = document.getElementById("keno-phase-label");
   const map = { betting: "BETTING OPEN", drawing: "DRAWING…", result: "ROUND RESULTS" };
   label.textContent = map[state.phase] || state.phase.toUpperCase();
   label.className = `keno-phase-label ${state.phase}`;
   document.getElementById("keno-round-id").textContent = `Round #${state.roundId}`;
-
-  const total = phaseTotalMs(state.phase) || 1;
-  const pct = Math.max(0, Math.min(100, (state.remainingMs / total) * 100));
-  document.getElementById("keno-timer-fill").style.width = `${pct}%`;
-  document.getElementById("keno-timer-text").textContent = `${Math.ceil(state.remainingMs / 1000)}s`;
 }
 
 // ---------------------------------------------------------------------
@@ -491,12 +482,12 @@ function renderPaytableList(picksCount) {
   });
 }
 
-async function openHistoryModal() {
-  document.getElementById("keno-history-modal").classList.remove("hidden");
+async function loadHistoryTab() {
   const list = document.getElementById("keno-history-list");
   list.innerHTML = `<p class="muted small">Loading…</p>`;
   try {
-    const res = await api(`/api/keno/history?player_id=${state.playerId}&limit=20`);
+    const res = await api(`/api/keno/history?player_id=${state.playerId}&limit=30`);
+    state.historyTickets = res.tickets;
     if (!res.tickets.length) {
       list.innerHTML = `<p class="muted small">No tickets yet - good luck!</p>`;
       return;
@@ -523,6 +514,58 @@ async function openHistoryModal() {
   } catch (e) {
     list.innerHTML = `<p class="muted small">Couldn't load history.</p>`;
   }
+}
+
+// Recent completed rounds come along for free on every /api/keno/state
+// poll (see keno_state in main.py) - the Results tab just renders
+// whatever's already in state.recentRounds instead of a separate fetch.
+function renderResultsTab() {
+  const list = document.getElementById("keno-results-list");
+  if (!state.recentRounds.length) {
+    list.innerHTML = `<p class="muted small">No completed rounds yet.</p>`;
+    return;
+  }
+  list.innerHTML = state.recentRounds.map((r) => `
+    <div class="keno-results-row">
+      <div class="keno-results-round">Round #${r.round_id}</div>
+      <div class="keno-results-balls">${(r.drawn_numbers || []).map((n) => `<span>${n}</span>`).join("")}</div>
+    </div>
+  `).join("");
+}
+
+async function loadStatisticsTab() {
+  const grid = document.getElementById("keno-stats-grid");
+  grid.innerHTML = `<p class="muted small">Loading…</p>`;
+  try {
+    const res = await api(`/api/keno/history?player_id=${state.playerId}&limit=100`);
+    const tickets = res.tickets;
+    const settled = tickets.filter((t) => t.settled);
+    const wins = settled.filter((t) => t.is_win);
+    const totalWagered = tickets.reduce((s, t) => s + t.bet_amount, 0);
+    const totalWon = settled.reduce((s, t) => s + (t.is_win ? t.payout_amount : 0), 0);
+    const net = totalWon - totalWagered;
+    const winRate = settled.length ? ((wins.length / settled.length) * 100).toFixed(1) : "0.0";
+    const biggestWin = wins.length ? Math.max(...wins.map((t) => t.payout_amount)) : 0;
+    grid.innerHTML = `
+      <div class="keno-stat-card"><span class="keno-stat-label">Tickets Played</span><span class="keno-stat-value">${tickets.length}</span></div>
+      <div class="keno-stat-card"><span class="keno-stat-label">Win Rate</span><span class="keno-stat-value">${winRate}%</span></div>
+      <div class="keno-stat-card"><span class="keno-stat-label">Total Wagered</span><span class="keno-stat-value">${totalWagered} ETB</span></div>
+      <div class="keno-stat-card"><span class="keno-stat-label">Total Won</span><span class="keno-stat-value positive">${totalWon} ETB</span></div>
+      <div class="keno-stat-card"><span class="keno-stat-label">Net Result</span><span class="keno-stat-value ${net >= 0 ? "positive" : "negative"}">${net >= 0 ? "+" : ""}${net} ETB</span></div>
+      <div class="keno-stat-card"><span class="keno-stat-label">Biggest Win</span><span class="keno-stat-value positive">${biggestWin} ETB</span></div>
+    `;
+  } catch (e) {
+    grid.innerHTML = `<p class="muted small">Couldn't load statistics.</p>`;
+  }
+}
+
+function switchTab(tab) {
+  state.activeTab = tab;
+  document.querySelectorAll(".keno-tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tab));
+  document.querySelectorAll(".keno-tabpanel").forEach((panel) => panel.classList.toggle("active", panel.id === `keno-tab-${tab}`));
+  if (tab === "history") loadHistoryTab();
+  else if (tab === "results") renderResultsTab();
+  else if (tab === "statistics") loadStatisticsTab();
 }
 
 // ---------------------------------------------------------------------
@@ -572,6 +615,7 @@ async function refreshState() {
   state.ballsRevealed = res.balls_revealed;
   state.drawnNumbers = res.drawn_numbers;
   state.myTickets = res.my_tickets;
+  state.recentRounds = res.recent_rounds || [];
   state.realBalance = res.real_balance;
   state.wonBalance = res.won_balance;
   state.bonusBalance = res.bonus_balance;
@@ -602,6 +646,7 @@ async function refreshState() {
   renderControls();
   renderOddsCard();
   maybeAnnounceResult();
+  if (state.activeTab === "results") renderResultsTab();
 }
 
 // ---------------------------------------------------------------------
@@ -622,7 +667,9 @@ function wireEvents() {
   document.getElementById("keno-paytable-btn").addEventListener("click", () => {
     document.getElementById("keno-paytable-modal").classList.remove("hidden");
   });
-  document.getElementById("keno-history-btn").addEventListener("click", openHistoryModal);
+  document.querySelectorAll(".keno-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+  });
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.add("hidden"));
   });

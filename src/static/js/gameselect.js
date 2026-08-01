@@ -845,16 +845,26 @@ function wireEvents() {
   wireDepositScreenshotInput();
   wireAutoGrowTextareas();
 
-  document.getElementById("profile-btn")?.addEventListener("click", openProfileDrawer);
-  document.getElementById("profile-close-btn")?.addEventListener("click", closeProfileDrawer);
-  document.getElementById("profile-backdrop")?.addEventListener("click", closeProfileDrawer);
-
-  document.getElementById("profile-deposit-btn")?.addEventListener("click", () => {
+  document.getElementById("hub-tab-profile")?.addEventListener("click", () => {
+    setHubTab("profile");
+    openProfileDrawer();
+  });
+  document.getElementById("profile-close-btn")?.addEventListener("click", () => {
     closeProfileDrawer();
+    setHubTab("games");
+  });
+  document.getElementById("profile-backdrop")?.addEventListener("click", () => {
+    closeProfileDrawer();
+    setHubTab("games");
+  });
+
+  document.getElementById("hub-tab-games")?.addEventListener("click", () => setHubTab("games"));
+  document.getElementById("hub-tab-deposit")?.addEventListener("click", () => {
+    setHubTab("deposit");
     openDepositModal();
   });
-  document.getElementById("profile-withdraw-btn")?.addEventListener("click", () => {
-    closeProfileDrawer();
+  document.getElementById("hub-tab-withdraw")?.addEventListener("click", () => {
+    setHubTab("withdraw");
     openWithdrawModal();
   });
   document.getElementById("profile-referral-btn")?.addEventListener("click", () => {
@@ -875,6 +885,22 @@ function wireEvents() {
   document.querySelectorAll(".modal-close").forEach((btn) =>
     btn.addEventListener("click", () => closeModal(btn.dataset.close))
   );
+  // Deposit/withdraw modals aren't their own screen - closing either one
+  // (backdrop tap or the × button) drops the bottom nav back to Games.
+  document.getElementById("deposit-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "deposit-modal" || e.target.dataset.close === "deposit-modal") setHubTab("games");
+  });
+  document.getElementById("withdraw-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "withdraw-modal" || e.target.dataset.close === "withdraw-modal") setHubTab("games");
+  });
+}
+
+// Highlights the active bottom-nav tab. Deposit/Withdraw/Profile open
+// their existing modal/drawer on top of this same screen rather than
+// navigating anywhere, so this only ever toggles the visual state.
+function setHubTab(tab) {
+  document.querySelectorAll(".hub-tab-btn").forEach((btn) => btn.classList.remove("active"));
+  document.getElementById(`hub-tab-${tab}`)?.classList.add("active");
 }
 
 // ---------------------------------------------------------------------
@@ -885,6 +911,8 @@ async function main() {
     initIdentity();
     wireEvents();
     document.getElementById("top-bar").classList.remove("hidden");
+    document.getElementById("hub-tabbar")?.classList.remove("hidden");
+    document.getElementById("support-btn")?.classList.remove("hidden");
     await refreshWallet();
     try {
       const limits = await api(`/api/wallet/${state.playerId}/limits`);
