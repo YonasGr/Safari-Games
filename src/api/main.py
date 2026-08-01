@@ -353,7 +353,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 # in index.html so clients always fetch fresh CSS/JS after a deploy. Without
 # it, Telegram's WebView / CDN aggressively caches /static/* and old bugs
 # (broken grid, missing winner screen) appear to "never get fixed".
-APP_VERSION = "10"
+APP_VERSION = "11"
 
 from fastapi.staticfiles import StaticFiles as _StaticFiles
 class CacheStaticFiles(_StaticFiles):
@@ -423,8 +423,19 @@ async def health_check():
 
 @app.get("/app", response_class=HTMLResponse)
 async def mini_app(request: Request):
-    """Serve the Telegram Mini App frontend."""
+    """Serve the game-selection screen - the shared entry point for every
+    game (Bingo, Fruit Reels, Keno). Each game itself lives at its own
+    route (/bingo, /slots, /keno) with its own header; this page is just
+    the hub that gets a player to the right one, plus the one place the
+    profile/wallet (deposit, withdraw, balance) lives, since that's
+    account-level, not specific to any one game."""
     return templates.TemplateResponse("index.html", {"request": request, "APP_VERSION": APP_VERSION})
+
+
+@app.get("/bingo", response_class=HTMLResponse)
+async def bingo_app(request: Request):
+    """Serve the Safari Bingo Mini App frontend."""
+    return templates.TemplateResponse("bingo.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/slots", response_class=HTMLResponse)

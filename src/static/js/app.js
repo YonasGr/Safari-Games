@@ -1859,6 +1859,22 @@ function openSupport() {
 // Wire up
 // ---------------------------------------------------------------------
 function wireEvents() {
+  // The full wallet/profile UI (deposit, withdraw, history, referral,
+  // linking a Telegram account) moved to the game-selection hub (/app) -
+  // it's account-level, not Bingo-specific, and the profile button now
+  // lives only in that hub's header. The listeners below that reference
+  // profile-btn/deposit-modal/etc. are harmless no-ops here (every one
+  // uses `?.`, so a missing element just means "nothing to wire") - kept
+  // as-is rather than stripped out under time pressure, since ripping out
+  // battle-tested payment-flow code is exactly the kind of edit that
+  // deserves its own careful pass, not a rushed one bundled into a
+  // routing change. TODO: once the hub is verified working end-to-end,
+  // delete the now-dead deposit/withdraw/history/referral/link-telegram
+  // function bodies from this file entirely.
+  document.getElementById("game-select-btn")?.addEventListener("click", () => {
+    window.location.href = "/app";
+  });
+
   // Profile drawer: open/close
   document.getElementById("profile-btn")?.addEventListener("click", openProfileDrawer);
   document.getElementById("profile-close-btn")?.addEventListener("click", closeProfileDrawer);

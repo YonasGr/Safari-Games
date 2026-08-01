@@ -193,9 +193,10 @@ function toggleSound() {
 // ---------------------------------------------------------------------
 function renderBalances() {
   document.getElementById("slots-balance-real").textContent = state.realBalance;
-  const bonusPill = document.getElementById("slots-balance-bonus-pill");
-  document.getElementById("slots-balance-bonus").textContent = state.bonusBalance;
-  bonusPill.classList.toggle("hidden", state.bonusBalance <= 0);
+  // Bonus balance is still tracked (see totalAvailable/spending logic
+  // below) and still spendable in-game - it's just no longer shown as
+  // its own pill here, per the "other games show real balance only"
+  // header convention. It's still visible on the main hub (/app).
 }
 
 function totalAvailable() {
@@ -505,6 +506,12 @@ async function openHistoryModal() {
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
+  document.getElementById("slots-game-select-btn").addEventListener("click", () => {
+    window.location.href = "/app";
+  });
+  document.getElementById("slots-gate-back-btn")?.addEventListener("click", () => {
+    window.location.href = "/app";
+  });
   document.getElementById("slots-sound-btn").textContent = state.soundEnabled ? "🔊" : "🔇";
   document.getElementById("slots-sound-btn").addEventListener("click", toggleSound);
   document.getElementById("slots-coin-minus").addEventListener("click", () => adjustCoinBet(-1));
@@ -564,7 +571,6 @@ async function main() {
   state.wonBalance = res.won_balance;
   state.bonusBalance = res.bonus_balance;
 
-  document.getElementById("slots-beta-badge").classList.toggle("hidden", !res.admin_only_mode);
   renderBalances();
   renderBetControls();
   renderPaytable();

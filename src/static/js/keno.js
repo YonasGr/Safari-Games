@@ -101,9 +101,9 @@ function toast(message, type = "info") {
 // ---------------------------------------------------------------------
 function renderBalances() {
   document.getElementById("keno-balance-real").textContent = state.realBalance;
-  const bonusPill = document.getElementById("keno-balance-bonus-pill");
-  document.getElementById("keno-balance-bonus").textContent = state.bonusBalance;
-  bonusPill.classList.toggle("hidden", state.bonusBalance <= 0);
+  // Bonus balance stays tracked (still spendable, see totalAvailable) but
+  // is no longer shown as its own pill here - per-game headers show real
+  // balance only; the full picture lives on the hub (/app).
 }
 
 // ---------------------------------------------------------------------
@@ -584,8 +584,6 @@ async function refreshState() {
     state.ticketLocked = true;
   }
 
-  document.getElementById("keno-beta-badge").classList.toggle("hidden", !res.admin_only_mode);
-
   if (!state.loaded) {
     state.loaded = true;
     if (state.betOptions.indexOf(res.default_bet) >= 0) state.betIndex = state.betOptions.indexOf(res.default_bet);
@@ -610,6 +608,12 @@ async function refreshState() {
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
+  document.getElementById("keno-game-select-btn").addEventListener("click", () => {
+    window.location.href = "/app";
+  });
+  document.getElementById("keno-gate-back-btn")?.addEventListener("click", () => {
+    window.location.href = "/app";
+  });
   document.getElementById("keno-bet-minus").addEventListener("click", () => adjustBet(-1));
   document.getElementById("keno-bet-plus").addEventListener("click", () => adjustBet(1));
   document.getElementById("keno-play-btn").addEventListener("click", onPlaceTicket);

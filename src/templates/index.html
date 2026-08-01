@@ -6,14 +6,19 @@
 <title>Safari Games</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/css/style.css?v={{ APP_VERSION }}">
+<link rel="stylesheet" href="/static/css/gameselect.css?v={{ APP_VERSION }}">
 </head>
 <body>
 <div id="app-shell">
 
-  <!-- Always-on header: SAFRIC brand + balances + profile/auto toggle. Hidden until identity/wallet load. -->
+  <!-- The shared hub header - the ONE place the profile/wallet lives
+       (deposit, withdraw, history, referral - all account-level, not
+       specific to any game), plus both balances. Every game's own
+       header is informational-only for balance and has no profile
+       button; this is the only page that does. -->
   <header id="top-bar" class="hidden">
     <div class="topbar-brand">
-      <span class="brand-text">Safari Games</span>
+      <img src="/static/img/safari-brand-logo.png" alt="Safari Games" class="brand-logo-img">
     </div>
     <div class="topbar-balances">
       <button id="balance-btn" class="balance-pill" title="Tap for transaction history" aria-label="Transaction History">
@@ -26,25 +31,12 @@
       </button>
     </div>
     <div class="topbar-actions">
-      <button id="rooms-btn" class="profile-icon-btn hidden" title="ክፍል ቀይር" aria-label="ክፍሎች">
-        <span class="profile-icon-emoji">🏠</span>
-      </button>
       <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
         <span class="profile-icon-emoji">👤</span>
       </button>
-
-      <!-- Auto Bingo Toggle switch vertically below the profile button -->
-      <div class="header-auto-toggle-box" title="Auto-claim BINGO the instant your card completes">
-        <span class="auto-toggle-text">Auto</span>
-        <label class="switch header-switch">
-          <input type="checkbox" id="auto-bingo-toggle">
-          <span class="slider round"></span>
-        </label>
-      </div>
     </div>
   </header>
 
-  <!-- Single content area - exactly one view is visible at a time. -->
   <main id="view-container">
 
     <div id="loading-view" class="view active">
@@ -52,80 +44,42 @@
       <p>Loading Safari Games...</p>
     </div>
 
-    <!-- The FIRST screen a player sees: pick which of the 3 rooms to
-         play in. Each card is fetched live from /api/lobby (state,
-         player count, prize pool) - see loadTrackSelect() in app.js.
-         This screen's text is in Amharic - all other screens stay
-         English (per explicit request: only the room-choosing screen). -->
-    <div id="track-select-view" class="view">
-      <div class="lobby-header">
-        <div class="view-title-row"><h2>🏠 ክፍል ይምረጡ</h2></div>
-        <p class="muted">የሚቀላቀሉበትን ክፍል ይምረጡ። በማንኛውም ጊዜ ከላይ ባለው 🏠 አዝራር ክፍል መቀየር ይችላሉ።</p>
-      </div>
-      <div id="track-cards" class="track-cards">
-        <div class="loader" style="margin: 2rem auto;"></div>
-      </div>
-    </div>
-
-    <div id="lobby-view" class="view">
-      <div class="lobby-header">
-        <div class="view-title-row"><h2>🎟️ Pick Your Cartela</h2><span class="live-badge">● LIVE</span></div>
-        <p class="muted">Reserve any free number below – it's free until the round starts. You can optionally play up to 2 cartelas.</p>
-        <div id="countdown-banner" class="countdown-banner hidden">
-          Round starts in <strong id="countdown-seconds">30</strong>s · <span id="players-joined-count">0</span> cartela(s) selected
-        </div>
-        <p id="lobby-status" class="muted small"></p>
+    <!-- The game selection hub itself -->
+    <div id="game-select-view" class="view">
+      <div class="gameselect-header">
+        <h2>🎮 Choose a Game</h2>
+        <p class="muted">Pick a game to play - your balance carries across all of them.</p>
       </div>
 
-      <div id="my-cartelas-preview" class="my-cartelas-preview hidden"></div>
-
-      <div id="cartela-grid" class="cartela-grid"></div>
-    </div>
-
-    <!-- Shown when a game is in progress and this user has no cartela -->
-    <div id="waiting-view" class="view">
-      <div class="waiting-screen">
-        <div class="waiting-icon">🎲</div>
-        <h2 class="waiting-title">Game in Progress</h2>
-        <p class="waiting-desc">A round is already underway. Hang tight — you can join the next one as soon as it ends.</p>
-
-        <div class="waiting-stats" id="waiting-stats">
-          <div class="waiting-stat">
-            <span class="waiting-stat-value" id="wait-numbers-called">—</span>
-            <span class="waiting-stat-label">Numbers Called</span>
+      <div class="game-card-list">
+        <button class="game-card game-card-bingo" data-game="bingo">
+          <div class="game-card-art">🎱</div>
+          <div class="game-card-body">
+            <h3>Safari Bingo</h3>
+            <p class="muted small">Classic live bingo - pick a cartela, watch the numbers call, race to BINGO.</p>
           </div>
-          <div class="waiting-stat">
-            <span class="waiting-stat-value" id="wait-prize-pool">— ETB</span>
-            <span class="waiting-stat-label derash-label">Derash</span>
+          <div class="game-card-chevron">›</div>
+        </button>
+
+        <button class="game-card game-card-slots" data-game="slots">
+          <div class="game-card-art">🎰</div>
+          <div class="game-card-body">
+            <h3>Fruit Reels</h3>
+            <p class="muted small">3×3 slots - wheel is wild, shell pays even on a partial match.</p>
           </div>
-          <div class="waiting-stat">
-            <span class="waiting-stat-value" id="wait-players">—</span>
-            <span class="waiting-stat-label">Players</span>
+          <div class="game-card-chevron">›</div>
+        </button>
+
+        <button class="game-card game-card-keno" data-game="keno">
+          <div class="game-card-art">🎱</div>
+          <div class="game-card-body">
+            <h3>Keno Master</h3>
+            <p class="muted small">Pick your numbers, watch the draw, win on how many you match.</p>
+            <span class="game-card-badge">Under Development</span>
           </div>
-        </div>
-
-        <div class="waiting-pulse">
-          <span class="waiting-pulse-dot"></span>
-          <span class="waiting-pulse-text">Live game running...</span>
-        </div>
+          <div class="game-card-chevron">›</div>
+        </button>
       </div>
-    </div>
-
-    <div id="game-view" class="view">
-      <div class="game-top">
-        <div class="pool-pill"><strong class="derash-label">Derash</strong> <strong id="prize-pool">0</strong> ETB</div>
-      </div>
-
-      <div class="called-numbers-panel">
-        <div class="current-call" id="current-call">
-          <span class="call-letter" id="current-call-letter"></span>
-          <span class="call-number" id="current-call-number">-</span>
-        </div>
-        <div id="called-history" class="called-history"></div>
-      </div>
-
-      <div id="my-cards-container"></div>
-      <p id="game-message" class="game-message"></p>
     </div>
 
   </main>
@@ -227,8 +181,6 @@
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
-
   <!-- Profile drawer -->
   <div id="profile-backdrop" class="drawer-backdrop hidden"></div>
   <aside id="profile-drawer" class="profile-drawer" role="complementary" aria-labelledby="profile-title">
@@ -319,22 +271,9 @@
       </div>
     </div>
   </div>
-
-  <!-- Winner celebration overlay -->
-  <div id="winner-overlay" class="winner-overlay hidden">
-    <div class="winner-overlay-content">
-      <button id="winner-close-x" class="winner-close-x" aria-label="Close">&times;</button>
-      <div class="winner-confetti">🎉</div>
-      <h2 id="winner-name">-</h2>
-      <p id="winner-subtitle" class="muted">got BINGO!</p>
-      <div id="winner-card" class="winner-card"></div>
-
-      <p id="winner-payout" class="winner-payout hidden"></p>
-      <button id="winner-close-btn" class="primary-btn" style="margin-top: 1.5rem; width: 100%;">Go to Lobby</button>
-    </div>
-  </div>
+  <div id="toast" class="toast hidden"></div>
 </div>
 
-<script src="/static/js/app.js?v={{ APP_VERSION }}"></script>
+<script src="/static/js/gameselect.js?v={{ APP_VERSION }}"></script>
 </body>
 </html>

@@ -144,7 +144,7 @@ class KenoService:
         if not s.enabled:
             raise KenoUnavailableError("Keno Master is temporarily unavailable. Please check back soon.")
         if s.admin_only_mode and not await self.admin_service.is_admin(telegram_id):
-            raise KenoUnavailableError("Keno Master is still in private testing and isn't open to everyone yet.")
+            raise KenoUnavailableError("Keno Master is coming soon! We're still putting the finishing touches on it.")
         return s
 
     # ------------------------------------------------------------------

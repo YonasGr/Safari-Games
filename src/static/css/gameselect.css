@@ -1,0 +1,98 @@
+/* ===========================================================================
+   Game Selection Hub - header logo + game cards.
+   Loaded after style.css, reuses its :root tokens (--surface, --ink,
+   --border, --festival-gold, --trust-blue, --success-green, --radius-*).
+   =========================================================================== */
+
+.brand-logo-img {
+  height: 32px;
+  width: auto;
+  display: block;
+}
+
+#game-select-view {
+  display: none;
+  flex-direction: column;
+  padding: 1rem 1rem 2rem;
+  gap: 1.1rem;
+}
+#game-select-view.active { display: flex; }
+
+.gameselect-header { text-align: center; padding: 0.5rem 0 0.25rem; }
+.gameselect-header h2 { font-size: 1.3rem; margin-bottom: 0.3rem; }
+.gameselect-header p { font-size: 0.85rem; }
+
+.game-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.game-card {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  padding: 1rem 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+.game-card:active { transform: scale(0.98); }
+.game-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0.08;
+  pointer-events: none;
+}
+.game-card-bingo { border-left: 4px solid var(--festival-gold); }
+.game-card-bingo::before { background: radial-gradient(circle at top right, var(--festival-gold), transparent 70%); }
+.game-card-slots { border-left: 4px solid oklch(62% 0.16 70); }
+.game-card-slots::before { background: radial-gradient(circle at top right, oklch(62% 0.16 70), transparent 70%); }
+.game-card-keno { border-left: 4px solid var(--trust-blue); }
+.game-card-keno::before { background: radial-gradient(circle at top right, var(--trust-blue), transparent 70%); }
+
+.game-card-art {
+  font-size: 2.1rem;
+  line-height: 1;
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: oklch(20% 0.02 260);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.game-card-body { flex: 1; min-width: 0; }
+.game-card-body h3 { font-size: 1.05rem; margin-bottom: 0.15rem; }
+.game-card-body p { font-size: 0.8rem; line-height: 1.4; }
+
+.game-card-badge {
+  display: inline-block;
+  margin-top: 0.4rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: oklch(55% 0.18 265 / 0.18);
+  color: var(--trust-blue);
+  border: 1px solid oklch(55% 0.18 265 / 0.35);
+}
+
+.game-card-chevron {
+  font-size: 1.6rem;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
