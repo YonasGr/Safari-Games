@@ -31,13 +31,16 @@
       <div class="keno-gate-emoji">🚧</div>
       <p id="keno-gate-message" class="muted">Keno Master is coming soon! We're still putting the finishing touches on it.</p>
       <p class="muted small">Safari Games · Bingo and Fruit Reels are ready to play right now.</p>
-      <button id="keno-gate-back-btn" class="keno-mini-btn" style="margin-top:1rem;">🎮 Back to Game Selection</button>
+      <button id="keno-gate-back-btn" class="keno-mini-btn" style="margin-top:1rem;">← Back to Game Selection</button>
     </div>
   </div>
 
   <!-- Main game view -->
   <div id="keno-game-view" class="keno-view">
     <header id="keno-top-bar">
+      <button id="keno-game-select-btn" class="keno-back-btn" title="Back to game selection" aria-label="Back to game selection">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <div class="keno-brand">
         <span class="keno-brand-logo">🎱</span>
         <span class="keno-brand-name">Keno Master</span>
@@ -49,74 +52,118 @@
         </button>
       </div>
       <div class="keno-top-actions">
-        <button id="keno-game-select-btn" class="keno-icon-btn" title="ጨዋታ ይቀይሩ" aria-label="Back to game selection">🎮</button>
-        <button id="keno-history-btn" class="keno-icon-btn" title="My tickets" aria-label="History">🕓</button>
         <button id="keno-paytable-btn" class="keno-icon-btn" title="Paytable" aria-label="Paytable">ℹ️</button>
       </div>
     </header>
 
+    <!-- Round phase indicator - status only, no countdown. -->
     <div id="keno-round-bar">
-      <div class="keno-round-phase">
-        <span id="keno-phase-label" class="keno-phase-label betting">BETTING OPEN</span>
-        <span id="keno-round-id" class="keno-round-id">Round #0</span>
-      </div>
-      <div class="keno-round-timer">
-        <div class="keno-timer-track"><div id="keno-timer-fill" class="keno-timer-fill"></div></div>
-        <span id="keno-timer-text">0s</span>
-      </div>
+      <span id="keno-phase-label" class="keno-phase-label betting">BETTING OPEN</span>
+      <span id="keno-round-id" class="keno-round-id">Round #0</span>
     </div>
 
-    <main class="keno-main">
-      <div id="keno-draw-card" class="keno-draw-card">
-        <div class="keno-current-ball-wrap">
-          <div id="keno-current-ball" class="keno-current-ball">–</div>
-          <span class="keno-current-ball-label">Latest Call</span>
-        </div>
-        <div id="keno-drawn-strip" class="keno-drawn-strip">
-          <span class="muted small">Draw appears here once betting closes…</span>
-        </div>
-      </div>
+    <!-- Tab content: exactly one panel visible at a time, switched by the
+         bottom tab bar below. Game/History/Results/Statistics. -->
+    <div id="keno-tab-content" class="keno-tab-content">
 
-      <div id="keno-odds-card" class="keno-odds-card hidden">
-        <div class="keno-odds-reserving">
-          <span class="keno-odds-reserving-label">Reserving:</span>
-          <div id="keno-odds-picks" class="keno-odds-picks"></div>
-        </div>
-        <div id="keno-odds-rows" class="keno-odds-rows"></div>
-      </div>
-
-      <div id="keno-board" class="keno-board">
-        <!-- 80 number cells injected by JS -->
-      </div>
-
-      <div id="keno-result-banner" class="keno-result-banner hidden"></div>
-
-      <div class="keno-controls">
-        <div class="keno-picks-row">
-          <span class="keno-picks-count"><strong id="keno-picks-selected">0</strong>/<span id="keno-picks-max">10</span> picked</span>
-          <div class="keno-picks-actions">
-            <button id="keno-quickpick-btn" class="keno-mini-btn">🎲 Quick Pick</button>
-            <button id="keno-clear-btn" class="keno-mini-btn">Clear</button>
-          </div>
-        </div>
-
-        <div class="keno-bet-row">
-          <div class="keno-bet-field">
-            <span class="keno-bet-label">Bet per Ticket</span>
-            <div class="keno-bet-stepper">
-              <button id="keno-bet-minus" class="keno-stepper-btn" aria-label="Decrease bet">−</button>
-              <span id="keno-bet-amount">10</span>
-              <button id="keno-bet-plus" class="keno-stepper-btn" aria-label="Increase bet">+</button>
+      <section id="keno-tab-game" class="keno-tabpanel active">
+        <main class="keno-main">
+          <div id="keno-draw-card" class="keno-draw-card">
+            <div class="keno-current-ball-wrap">
+              <div id="keno-current-ball" class="keno-current-ball">–</div>
+              <span class="keno-current-ball-label">Latest Call</span>
+            </div>
+            <div id="keno-drawn-strip" class="keno-drawn-strip">
+              <span class="muted small">Draw appears here once betting closes…</span>
             </div>
           </div>
-          <button id="keno-play-btn" class="keno-play-btn">
-            <span class="keno-play-btn-label">PLACE TICKET</span>
-          </button>
-        </div>
 
-        <div id="keno-my-tickets" class="keno-my-tickets"></div>
-      </div>
-    </main>
+          <div id="keno-odds-card" class="keno-odds-card hidden">
+            <div class="keno-odds-reserving">
+              <span class="keno-odds-reserving-label">Reserving:</span>
+              <div id="keno-odds-picks" class="keno-odds-picks"></div>
+            </div>
+            <div id="keno-odds-rows" class="keno-odds-rows"></div>
+          </div>
+
+          <div id="keno-board" class="keno-board">
+            <!-- 80 number cells injected by JS -->
+          </div>
+
+          <div id="keno-result-banner" class="keno-result-banner hidden"></div>
+
+          <div class="keno-controls">
+            <div class="keno-picks-row">
+              <span class="keno-picks-count"><strong id="keno-picks-selected">0</strong>/<span id="keno-picks-max">10</span> picked</span>
+              <div class="keno-picks-actions">
+                <button id="keno-quickpick-btn" class="keno-mini-btn">🎲 Quick Pick</button>
+                <button id="keno-clear-btn" class="keno-mini-btn">Clear</button>
+              </div>
+            </div>
+
+            <div class="keno-bet-row">
+              <div class="keno-bet-field">
+                <span class="keno-bet-label">Bet per Ticket</span>
+                <div class="keno-bet-stepper">
+                  <button id="keno-bet-minus" class="keno-stepper-btn" aria-label="Decrease bet">−</button>
+                  <span id="keno-bet-amount">10</span>
+                  <button id="keno-bet-plus" class="keno-stepper-btn" aria-label="Increase bet">+</button>
+                </div>
+              </div>
+              <button id="keno-play-btn" class="keno-play-btn">
+                <span class="keno-play-btn-label">PLACE TICKET</span>
+              </button>
+            </div>
+
+            <div id="keno-my-tickets" class="keno-my-tickets"></div>
+          </div>
+        </main>
+      </section>
+
+      <section id="keno-tab-history" class="keno-tabpanel">
+        <div class="keno-tabpanel-header">
+          <h2>My Tickets</h2>
+        </div>
+        <div id="keno-history-list" class="keno-history-list">
+          <p class="muted small">Loading…</p>
+        </div>
+      </section>
+
+      <section id="keno-tab-results" class="keno-tabpanel">
+        <div class="keno-tabpanel-header">
+          <h2>Recent Results</h2>
+        </div>
+        <div id="keno-results-list" class="keno-results-list">
+          <p class="muted small">Loading…</p>
+        </div>
+      </section>
+
+      <section id="keno-tab-statistics" class="keno-tabpanel">
+        <div class="keno-tabpanel-header">
+          <h2>My Statistics</h2>
+        </div>
+        <div id="keno-stats-grid" class="keno-stats-grid">
+          <p class="muted small">Loading…</p>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- Bottom tab bar -->
+    <nav id="keno-tabbar" class="keno-tabbar">
+      <button class="keno-tab-btn active" data-tab="game" aria-label="Game">
+        <span class="keno-tab-icon">▶</span><span class="keno-tab-label">Game</span>
+      </button>
+      <button class="keno-tab-btn" data-tab="history" aria-label="History">
+        <span class="keno-tab-icon">↻</span><span class="keno-tab-label">History</span>
+      </button>
+      <button class="keno-tab-btn" data-tab="results" aria-label="Results">
+        <span class="keno-tab-icon">✓</span><span class="keno-tab-label">Results</span>
+      </button>
+      <button class="keno-tab-btn" data-tab="statistics" aria-label="Statistics">
+        <span class="keno-tab-icon">📊</span><span class="keno-tab-label">Statistics</span>
+      </button>
+    </nav>
   </div>
 
   <!-- Paytable modal -->
@@ -129,19 +176,6 @@
       <p class="muted small">Pick 1-10 numbers from 1-80. 20 numbers are drawn each round. Multiplier x your bet, based on how many of your numbers hit.</p>
       <div class="keno-paytable-tabs" id="keno-paytable-tabs"></div>
       <div id="keno-paytable-list" class="keno-paytable-list"></div>
-    </div>
-  </div>
-
-  <!-- History modal -->
-  <div id="keno-history-modal" class="keno-modal-overlay hidden">
-    <div class="keno-modal">
-      <div class="keno-modal-header">
-        <h2>My Tickets</h2>
-        <button class="keno-modal-close" data-close="keno-history-modal" aria-label="Close">✕</button>
-      </div>
-      <div id="keno-history-list" class="keno-history-list">
-        <p class="muted small">Loading…</p>
-      </div>
     </div>
   </div>
 

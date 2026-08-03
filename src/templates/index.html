@@ -18,7 +18,7 @@
        button; this is the only page that does. -->
   <header id="top-bar" class="hidden">
     <div class="topbar-brand">
-      <img src="/static/img/safari-brand-logo.png" alt="Safari Games" class="brand-logo-img">
+      <img src="/static/img/safari-brand-logo-trim.png" alt="Safari Games" class="brand-logo-img">
     </div>
     <div class="topbar-balances">
       <button id="balance-btn" class="balance-pill" title="Tap for transaction history" aria-label="Transaction History">
@@ -30,12 +30,12 @@
         <span><strong id="balance-bonus">0</strong> ETB</span>
       </button>
     </div>
-    <div class="topbar-actions">
-      <button id="profile-btn" class="profile-icon-btn" title="Profile & Wallet" aria-label="Profile">
-        <span class="profile-icon-emoji">👤</span>
-      </button>
-    </div>
   </header>
+
+  <!-- Floating support bubble - pinned to the bottom-right corner, above
+       the bottom nav, so it's reachable from anywhere on the hub without
+       taking a slot in the nav itself. -->
+  <button id="support-btn" class="support-fab hidden" title="Contact Support" aria-label="Contact Support">💬</button>
 
   <main id="view-container">
 
@@ -47,42 +47,61 @@
     <!-- The game selection hub itself -->
     <div id="game-select-view" class="view">
       <div class="gameselect-header">
-        <h2>🎮 Choose a Game</h2>
-        <p class="muted">Pick a game to play - your balance carries across all of them.</p>
+        <h2>Choose Your Game</h2>
       </div>
 
       <div class="game-card-list">
         <button class="game-card game-card-bingo" data-game="bingo">
-          <div class="game-card-art">🎱</div>
-          <div class="game-card-body">
-            <h3>Safari Bingo</h3>
-            <p class="muted small">Classic live bingo - pick a cartela, watch the numbers call, race to BINGO.</p>
-          </div>
-          <div class="game-card-chevron">›</div>
+          <div class="game-card-glow"></div>
+          <div class="game-card-art"><img src="/static/img/lottery.png" alt="" class="game-card-art-img"></div>
+          <span class="game-card-name">Bingo</span>
         </button>
 
         <button class="game-card game-card-slots" data-game="slots">
+          <div class="game-card-glow"></div>
           <div class="game-card-art">🎰</div>
-          <div class="game-card-body">
-            <h3>Fruit Reels</h3>
-            <p class="muted small">3×3 slots - wheel is wild, shell pays even on a partial match.</p>
-          </div>
-          <div class="game-card-chevron">›</div>
+          <span class="game-card-name">Fruit Reels</span>
         </button>
 
         <button class="game-card game-card-keno" data-game="keno">
+          <div class="game-card-glow"></div>
+          <span class="game-card-badge">New</span>
           <div class="game-card-art">🎱</div>
-          <div class="game-card-body">
-            <h3>Keno Master</h3>
-            <p class="muted small">Pick your numbers, watch the draw, win on how many you match.</p>
-            <span class="game-card-badge">Under Development</span>
-          </div>
-          <div class="game-card-chevron">›</div>
+          <span class="game-card-name">Keno</span>
+        </button>
+
+        <button class="game-card game-card-aviator" disabled aria-disabled="true">
+          <div class="game-card-glow"></div>
+          <span class="game-card-badge game-card-badge-soon">Coming Soon</span>
+          <div class="game-card-art"><img src="/static/img/aviator.png" alt="" class="game-card-art-img"></div>
+          <span class="game-card-name">Aviator</span>
         </button>
       </div>
     </div>
 
   </main>
+
+  <!-- Bottom hub nav - Games (this screen), Deposit, Withdraw, Profile.
+       Deposit/Withdraw open their existing modals directly; Profile opens
+       the existing profile drawer. Nothing here navigates away from /app. -->
+  <nav id="hub-tabbar" class="hub-tabbar hidden">
+    <button id="hub-tab-games" class="hub-tab-btn active" aria-label="Games">
+      <span class="hub-tab-icon">🎮</span><span class="hub-tab-label">Games</span>
+    </button>
+    <button id="hub-tab-deposit" class="hub-tab-btn" aria-label="Deposit">
+      <span class="hub-tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span><span class="hub-tab-label">Deposit</span>
+    </button>
+    <button id="hub-tab-withdraw" class="hub-tab-btn" aria-label="Withdraw">
+      <span class="hub-tab-icon">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5V19M12 19L6 13M12 19L18 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span><span class="hub-tab-label">Withdraw</span>
+    </button>
+    <button id="hub-tab-profile" class="hub-tab-btn" aria-label="Profile">
+      <span class="hub-tab-icon">👤</span><span class="hub-tab-label">Profile</span>
+    </button>
+  </nav>
 
   <!-- Deposit modal -->
   <div id="deposit-modal" class="modal hidden" role="dialog" aria-labelledby="deposit-modal-title">
@@ -193,20 +212,9 @@
       <div class="profile-avatar">👤</div>
     </div>
 
-    <!-- Wallet actions - right below the avatar for quick access -->
+    <!-- Wallet action still relevant to the drawer itself; Deposit/Withdraw
+         now live in the bottom nav for one-tap access from anywhere. -->
     <div class="profile-actions">
-      <button id="profile-deposit-btn" class="profile-action-btn deposit-action">
-        <span class="action-icon">
-          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span class="action-label">Deposit</span>
-      </button>
-      <button id="profile-withdraw-btn" class="profile-action-btn withdraw-action">
-        <span class="action-icon">
-          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5V19M12 19L6 13M12 19L18 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </span>
-        <span class="action-label">Withdraw</span>
-      </button>
       <button id="profile-referral-btn" class="profile-action-btn referral-action">
         <span class="action-icon">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="2.2"/><circle cx="17" cy="15" r="3" stroke="currentColor" stroke-width="2.2"/><path d="M10.5 9.5L14.5 13.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
@@ -238,8 +246,6 @@
         <span class="muted small">Your account is safe across devices</span>
       </span>
     </div>
-
-    <button id="support-btn" class="support-btn">💬 Contact Support</button>
   </aside>
 
   <!-- Link Telegram Account modal -->
