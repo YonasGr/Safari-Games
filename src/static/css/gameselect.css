@@ -58,9 +58,9 @@
   inset: 0;
   z-index: 0;
   background:
-    radial-gradient(circle at 18% 25%, oklch(85% 0.17 90), transparent 42%),
-    radial-gradient(circle at 82% 72%, oklch(68% 0.18 165), transparent 45%),
-    linear-gradient(120deg, oklch(74% 0.18 55), oklch(70% 0.19 310) 48%, oklch(68% 0.17 230));
+    radial-gradient(circle at 22% 18%, oklch(96% 0.12 100), transparent 38%),
+    radial-gradient(circle at 84% 82%, oklch(76% 0.18 55), transparent 42%),
+    linear-gradient(120deg, oklch(88% 0.18 95), oklch(82% 0.18 72));
 }
 
 .topbar-balances {
@@ -191,7 +191,12 @@
   transform: scale(1.08);
   filter: drop-shadow(0 7px 8px oklch(0% 0 0 / 0.38));
 }
-.game-card-art-img { width: 82px; height: 82px; object-fit: contain; }
+.game-card-art-img {
+  width: 112px;
+  height: 112px;
+  object-fit: cover;
+  border-radius: var(--radius-lg);
+}
 
 .game-card-name {
   position: relative;
@@ -246,13 +251,13 @@
   .game-card-list { gap: 0.6rem; }
   .game-card { min-height: 160px; padding: 0.75rem 0.25rem; }
   .game-card-art { font-size: 3.6rem; }
-  .game-card-art-img { width: 70px; height: 70px; }
+  .game-card-art-img { width: 96px; height: 96px; }
 }
 
 @media (min-width: 560px) {
   .game-card { min-height: 215px; padding: 1.2rem; }
   .game-card-art { font-size: 5rem; }
-  .game-card-art-img { width: 96px; height: 96px; }
+  .game-card-art-img { width: 132px; height: 132px; }
   .game-card-name { font-size: 1.05rem; }
 }
 
