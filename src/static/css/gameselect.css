@@ -6,24 +6,20 @@
    =========================================================================== */
 
 .brand-logo-img {
-  position: relative;
-  z-index: 1;
-  height: 50px;
+  height: 62px;
   width: auto;
   display: block;
-  filter: drop-shadow(0 2px 10px oklch(0% 0 0 / 0.45));
 }
 
 @media (min-width: 380px) {
-  .brand-logo-img { height: 58px; }
+  .brand-logo-img { height: 68px; }
 }
 
 /* Header decluttered down to just the (now much bigger) brand mark plus
    compact balance pills - profile/deposit/withdraw all moved to the
    bottom hub nav, so this bar no longer needs the height it used to.
-   The logo file itself is pre-trimmed to its visible content (no baked-in
-   transparent margin), so sizing .brand-logo-img directly controls the
-   header's height - it doesn't need extra padding to "make room". */
+   The supplied transparent logo keeps its natural aspect ratio; sizing the
+   image by height preserves the artwork without stretching or added chrome. */
 #top-bar {
   position: sticky;
   display: grid;
@@ -42,25 +38,8 @@
 }
 
 .topbar-brand {
-  position: relative;
   grid-column: 2;
   justify-self: center;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: var(--radius-md);
-}
-
-/* The colour lives directly behind the transparent PNG, so the dark logo
-   stays crisp while its transparent canvas becomes bright and distinctive. */
-.topbar-brand::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background:
-    radial-gradient(circle at 22% 18%, oklch(96% 0.12 100), transparent 38%),
-    radial-gradient(circle at 84% 82%, oklch(76% 0.18 55), transparent 42%),
-    linear-gradient(120deg, oklch(88% 0.18 95), oklch(82% 0.18 72));
 }
 
 .topbar-balances {
