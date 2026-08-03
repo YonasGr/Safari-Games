@@ -84,8 +84,8 @@
 #game-select-view {
   display: none;
   flex-direction: column;
-  padding: 1.1rem 1rem 2rem;
-  gap: 1.3rem;
+  justify-content: center;
+  padding: 1.25rem 1rem 2rem;
   min-height: 100%;
   background:
     radial-gradient(ellipse 90% 50% at 50% 0%, oklch(45% 0.09 170 / 0.35), transparent 65%),
@@ -93,15 +93,6 @@
     radial-gradient(ellipse 70% 40% at 10% 60%, oklch(72% 0.15 85 / 0.10), transparent 60%);
 }
 #game-select-view.active { display: flex; }
-
-.gameselect-header { text-align: center; padding: 0.35rem 0 0.1rem; }
-.gameselect-header h2 {
-  font-size: 1.35rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  color: var(--festival-gold);
-  text-shadow: 0 2px 18px oklch(72% 0.15 85 / 0.25);
-}
 
 .game-card-list {
   display: grid;
@@ -114,25 +105,21 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: 0.65rem;
-  min-height: 190px;
-  padding: 1rem;
-  background: linear-gradient(160deg, oklch(30% 0.025 260), oklch(21% 0.02 260));
-  border: 1px solid color-mix(in oklch, var(--card-accent, var(--border)) 38%, var(--border));
-  border-radius: var(--radius-lg);
+  align-items: center;
+  justify-content: center;
+  gap: 0.85rem;
+  min-height: 180px;
+  padding: 1rem 0.5rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
   color: var(--ink);
   cursor: pointer;
-  overflow: hidden;
   isolation: isolate;
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.06), 0 6px 8px oklch(0% 0 0 / 0.22);
-  transition: transform 0.18s var(--ease-out-expo), border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.2s var(--ease-out-expo), opacity 0.18s ease;
 }
 .game-card:hover:not([disabled]) {
-  transform: translateY(-3px);
-  border-color: color-mix(in oklch, var(--card-accent) 72%, white);
-  box-shadow: inset 0 1px 0 oklch(100% 0 0 / 0.08), 0 8px 8px oklch(0% 0 0 / 0.28);
+  transform: translateY(-5px);
 }
 .game-card:focus-visible {
   outline: 3px solid var(--festival-gold);
@@ -145,17 +132,26 @@
    than a flat overlay. */
 .game-card-glow {
   position: absolute;
-  inset: -20%;
+  width: 128px;
+  height: 128px;
+  top: 17px;
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 0;
-  opacity: 0.55;
+  opacity: 0.32;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 38%, var(--card-accent, var(--trust-blue)), transparent 65%);
-  filter: blur(2px);
+  background: radial-gradient(circle, var(--card-accent, var(--trust-blue)), transparent 68%);
+  filter: blur(10px);
+  transition: opacity 0.2s ease, transform 0.2s var(--ease-out-expo);
 }
-.game-card-bingo { --card-accent: var(--festival-gold); border-color: oklch(72% 0.15 85 / 0.35); }
-.game-card-slots { --card-accent: oklch(62% 0.16 70); border-color: oklch(62% 0.16 70 / 0.35); }
-.game-card-keno  { --card-accent: var(--trust-blue); border-color: oklch(55% 0.18 265 / 0.35); }
-.game-card-aviator { --card-accent: oklch(55% 0.20 25); border-color: oklch(55% 0.20 25 / 0.35); }
+.game-card:hover:not([disabled]) .game-card-glow {
+  opacity: 0.52;
+  transform: translateX(-50%) scale(1.08);
+}
+.game-card-bingo { --card-accent: var(--festival-gold); }
+.game-card-slots { --card-accent: oklch(62% 0.16 70); }
+.game-card-keno  { --card-accent: var(--trust-blue); }
+.game-card-aviator { --card-accent: oklch(55% 0.20 25); }
 
 .game-card[disabled] {
   cursor: not-allowed;
@@ -167,50 +163,26 @@
 .game-card-art {
   position: relative;
   z-index: 1;
-  font-size: 3rem;
+  font-size: 4.2rem;
   line-height: 1;
   filter: drop-shadow(0 4px 14px oklch(0% 0 0 / 0.45));
+  transition: transform 0.2s var(--ease-out-expo), filter 0.2s ease;
 }
-.game-card-art-img { width: 58px; height: 58px; object-fit: contain; }
-
-.game-card-copy {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.2rem;
-  text-align: left;
+.game-card:hover:not([disabled]) .game-card-art {
+  transform: scale(1.08);
+  filter: drop-shadow(0 7px 8px oklch(0% 0 0 / 0.38));
 }
+.game-card-art-img { width: 82px; height: 82px; object-fit: contain; }
 
 .game-card-name {
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-
-.game-card-description {
-  color: var(--ink-muted);
-  font-size: 0.7rem;
-  line-height: 1.35;
-  text-wrap: pretty;
-}
-
-.game-card-action {
   position: relative;
   z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  color: color-mix(in oklch, var(--card-accent) 78%, white);
-  font-size: 0.72rem;
+  font-size: 0.95rem;
   font-weight: 800;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  text-shadow: 0 2px 8px oklch(0% 0 0 / 0.5);
 }
-.game-card-action span {
-  transition: transform 0.18s var(--ease-out-expo);
-}
-.game-card:hover .game-card-action span { transform: translateX(3px); }
 
 .game-card-badge {
   position: absolute;
@@ -253,22 +225,22 @@
 @media (max-width: 350px) {
   #game-select-view { padding-inline: 0.7rem; }
   .game-card-list { gap: 0.6rem; }
-  .game-card { min-height: 174px; padding: 0.8rem; }
-  .game-card-art { font-size: 2.6rem; }
-  .game-card-art-img { width: 50px; height: 50px; }
-  .game-card-description { font-size: 0.65rem; }
+  .game-card { min-height: 160px; padding: 0.75rem 0.25rem; }
+  .game-card-art { font-size: 3.6rem; }
+  .game-card-art-img { width: 70px; height: 70px; }
 }
 
 @media (min-width: 560px) {
-  .game-card { min-height: 220px; padding: 1.2rem; }
-  .game-card-art { font-size: 3.4rem; }
-  .game-card-art-img { width: 66px; height: 66px; }
+  .game-card { min-height: 215px; padding: 1.2rem; }
+  .game-card-art { font-size: 5rem; }
+  .game-card-art-img { width: 96px; height: 96px; }
   .game-card-name { font-size: 1.05rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .game-card,
-  .game-card-action span { transition: none; }
+  .game-card-art,
+  .game-card-glow { transition: none; }
 }
 
 /* --- Bottom hub nav: Games / Deposit / Withdraw / Profile --- */
