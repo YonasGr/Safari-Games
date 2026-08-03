@@ -1,0 +1,70 @@
+version: '3.8'
+
+# Production compose file for EC2 deployment.
+#
+# This file contains ONLY the three services that should run on the server:
+#   - api:    the FastAPI HTTP / WebSocket server (on port 8000 internally)
+#   - bot:    the Telegram long-polling bot process
+#   - caddy:  Caddy reverse proxy for automatic HTTPS on safari.yonasgr.me
+#
+# There is NO local `db` service here. The database is managed externally
+# (Azure Database for PostgreSQL or equivalent). DATABASE_URL in the .env
+# file (or environment) points directly at that hosted Postgres instance.
+#
+# Deployment (GitHub Actions sets IMAGE_TAG before calling this):
+#   docker compose -f docker-compose.production.yml up -d --build
+#
+# or for a zero-downtime rolling restart after git pull:
+#   docker compose -f docker-compose.production.yml up -d --build --remove-orphans
+
+services:
+  api:
+    build: .
+    image: bingo-app:${IMAGE_TAG:-latest}
+    container_name: bingo-api
+    command: ["python", "main.py", "api"]
+    env_file:
+      - .env
+    environment:
+      - PORT=8000
+      - HOST=0.0.0.0
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  bot:
+    build: .
+    image: bingo-app:${IMAGE_TAG:-latest}
+    container_name: bingo-bot
+    command: ["python", "main.py", "bot"]
+    env_file:
+      - .env
+    volumes:
+      - ./uploads:/app/uploads
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: bingo-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  caddy_data:
+  caddy_config:

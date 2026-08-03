@@ -1,44 +1,37 @@
-name: Test, Build, and Deploy to Azure
+name: Deploy to AWS EC2
 
-# Runs on every push to main: tests the code, builds one Docker image, pushes
-# it to Azure Container Registry, then redeploys BOTH Azure Container
-# Instances (the API and the bot) from that same image - exactly the two
-# `az container create` commands you were running by hand, now automatic.
+# Deploys on every push to main (after tests pass).
+# Strategy: SSH into the EC2 instance, git pull the latest code, and
+# do an in-place `docker compose up --build` restart.
 #
-# ACI doesn't reliably support swapping just the image on a running
-# container group, so (matching what you found necessary manually) each
-# deploy DELETES the existing container group and recreates it fresh. This
-# means each deploy has a short downtime window (roughly the time it takes
-# ACI to pull the image and start the container, usually well under a
-# minute) - acceptable for this app since the Mini App/bot reconnect on
-# their own, but worth knowing.
+# This avoids:
+#   - a separate container registry (no ECR costs, no image push time)
+#   - delete-and-recreate downtime (containers restart in seconds, not minutes)
+#   - per-second-billed serverless containers (the Azure trap)
+#
+# The only resources billed: one t4g.micro EC2 instance + its EBS volume.
 
 on:
   push:
     branches: [main]
-  workflow_dispatch: {} # lets you trigger a deploy manually from the Actions tab
+  workflow_dispatch: {}   # manual trigger from the Actions tab
 
-# The workflow never needs write access to repository contents. Deployment
-# credentials are supplied exclusively through GitHub Actions Secrets.
 permissions:
   contents: read
 
 concurrency:
   group: deploy-production
-  cancel-in-progress: false # never cancel a deploy that's already redeploying containers
+  cancel-in-progress: false   # never cancel a mid-flight deploy
 
 env:
-  ACR_LOGIN_SERVER: safaribingo.azurecr.io
-  IMAGE_NAME: bingo-api
-  RESOURCE_GROUP: bingo-rg
-  LOCATION: uaenorth
-  API_CONTAINER_NAME: bingo-web-api
-  BOT_CONTAINER_NAME: bingo-bot
-  API_DNS_LABEL: safaribingo-api
   PUBLIC_BASE_URL: https://safari.yonasgr.me
 
 jobs:
+  # ─────────────────────────────────────────────────────────────────────────
+  # 1. Run tests
+  # ─────────────────────────────────────────────────────────────────────────
   test:
+    name: Run Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -46,6 +39,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install dependencies
         run: pip install -r requirements.txt
@@ -54,198 +48,123 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: test
           DATABASE_URL: postgresql://test:test@localhost:5432/test
-          SECRET_KEY: test
+          SECRET_KEY: test-secret-key-for-ci
         run: pytest
 
-  build-and-push:
+  # ─────────────────────────────────────────────────────────────────────────
+  # 2. Deploy to EC2
+  # ─────────────────────────────────────────────────────────────────────────
+  deploy:
+    name: Deploy to EC2
     needs: test
     runs-on: ubuntu-latest
     environment: production
-    outputs:
-      image_tag: ${{ steps.vars.outputs.image_tag }}
     steps:
       - uses: actions/checkout@v4
 
+      # Inject a cache-busting version string into HTML templates so browsers
+      # pick up updated static assets immediately after each deploy.
       - name: Compute image tag (short commit SHA)
         id: vars
         run: echo "image_tag=$(echo ${{ github.sha }} | cut -c1-12)" >> "$GITHUB_OUTPUT"
 
       - name: Inject cache buster into HTML templates
-        run: sed -i -E 's@(/static/(css|js)/[^"]+\.(css|js))(\?v=[a-zA-Z0-9_-]*)?@\1?v=${{ steps.vars.outputs.image_tag }}@g' src/templates/*.html
-
-      - name: Log in to Azure Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.ACR_LOGIN_SERVER }}
-          username: ${{ secrets.ACR_USERNAME }}
-          password: ${{ secrets.ACR_PASSWORD }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Build and push image
-        uses: docker/build-push-action@v5
-        with:
-          context: .
-          push: true
-          tags: |
-            ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ steps.vars.outputs.image_tag }}
-            ${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  deploy:
-    needs: build-and-push
-    runs-on: ubuntu-latest
-    # Configure this protected GitHub Environment and place production secrets
-    # there. Required reviewers prevent an arbitrary push from deploying.
-    environment: production
-    steps:
-      - name: Log in to Azure
-        uses: azure/login@v2
-        with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Deploy API container (bingo-web-api)
         run: |
-          IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
+          sed -i -E 's@(/static/(css|js)/[^"]+\.(css|js))(\?v=[a-zA-Z0-9_-]*)?@\1?v=${{ steps.vars.outputs.image_tag }}@g' src/templates/*.html || true
 
-          az container delete \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" \
-            --yes || true
-
-          az container create \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" \
-            --image "$IMAGE" \
-            --location "${{ env.LOCATION }}" \
-            --os-type Linux \
-            --cpu 2 \
-            --memory 4 \
-            --registry-login-server "${{ env.ACR_LOGIN_SERVER }}" \
-            --registry-username "${{ secrets.ACR_USERNAME }}" \
-            --registry-password "${{ secrets.ACR_PASSWORD }}" \
-            --ip-address public \
-            --ports 8000 \
-            --dns-name-label "${{ env.API_DNS_LABEL }}" \
-            --environment-variables \
-              PORT="8000" \
-              HOST="0.0.0.0" \
-              APP_ENV="production" \
-              DEBUG="False" \
-              PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
-              PAYMENT_METHODS="Telebirr,CBE Birr" \
-              MAX_PLAYERS_PER_ROOM="100" \
-              DEFAULT_DRAW_INTERVAL="2" \
-              AUTO_MARK_ENABLED="False" \
-              GAME_STAKE_AMOUNT="10" \
-              FREE_CREDIT_AMOUNT="50" \
-              MIN_PLAYERS_TO_START="1" \
-              LOBBY_COUNTDOWN_SECONDS="30" \
-              MIN_DEPOSIT_AMOUNT="50" \
-              MAX_DEPOSIT_AMOUNT="70000" \
-              MIN_WITHDRAWAL_AMOUNT="200" \
-              MAX_WITHDRAWAL_AMOUNT="10000" \
-              AZURE_STORAGE_CONTAINER_NAME="screenshots" \
-            --secure-environment-variables \
-              DATABASE_URL="${{ secrets.DATABASE_URL }}" \
-              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
-              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
-              SECRET_KEY="${{ secrets.SECRET_KEY }}" \
-              SUPER_ADMIN_TELEGRAM_ID="${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}" \
-              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
-              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
-              ADMIN_TOTP_SECRETS="${{ secrets.ADMIN_TOTP_SECRETS }}" \
-              AZURE_STORAGE_CONNECTION_STRING="${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}"
-
-      - name: Deploy bot container (bingo-bot)
+      # Sync only the changed source files to EC2 (fast, skips .git / .venv / etc.)
+      - name: Install SSH key
         run: |
-          IMAGE="${{ env.ACR_LOGIN_SERVER }}/${{ env.IMAGE_NAME }}:${{ needs.build-and-push.outputs.image_tag }}"
-          # BOT_CONFIG_SECRET_KEY is a distinct random configuration value;
-          # the bot receives neither the API's TOTP seeds nor its session key.
+          mkdir -p ~/.ssh
+          echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" > ~/.ssh/ec2_key
+          chmod 600 ~/.ssh/ec2_key
+          ssh-keyscan -H "${{ secrets.EC2_HOST }}" >> ~/.ssh/known_hosts
 
-          az container delete \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.BOT_CONTAINER_NAME }}" \
-            --yes || true
-
-          az container create \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.BOT_CONTAINER_NAME }}" \
-            --image "$IMAGE" \
-            --location "${{ env.LOCATION }}" \
-            --os-type Linux \
-            --cpu 1 \
-            --memory 1.5 \
-            --registry-login-server "${{ env.ACR_LOGIN_SERVER }}" \
-            --registry-username "${{ secrets.ACR_USERNAME }}" \
-            --registry-password "${{ secrets.ACR_PASSWORD }}" \
-            --command-line "python main.py bot" \
-            --environment-variables \
-              HOST="0.0.0.0" \
-              PORT="8000" \
-              TELEGRAM_GAME_SHORT_NAME="bingo" \
-              APP_ENV="production" \
-              DEBUG="False" \
-              PUBLIC_BASE_URL="${{ env.PUBLIC_BASE_URL }}" \
-              PAYMENT_METHODS="Telebirr,CBE Birr" \
-              MAX_PLAYERS_PER_ROOM="100" \
-              DEFAULT_DRAW_INTERVAL="2" \
-              AUTO_MARK_ENABLED="False" \
-              GAME_STAKE_AMOUNT="10" \
-              FREE_CREDIT_AMOUNT="50" \
-              MIN_PLAYERS_TO_START="1" \
-              LOBBY_COUNTDOWN_SECONDS="30" \
-              MIN_DEPOSIT_AMOUNT="50" \
-              MAX_DEPOSIT_AMOUNT="70000" \
-              MIN_WITHDRAWAL_AMOUNT="200" \
-              MAX_WITHDRAWAL_AMOUNT="10000" \
-              AZURE_STORAGE_CONTAINER_NAME="screenshots" \
-            --secure-environment-variables \
-              DATABASE_URL="${{ secrets.DATABASE_URL }}" \
-              TELEGRAM_BOT_TOKEN="${{ secrets.TELEGRAM_BOT_TOKEN }}" \
-              TELEGRAM_BOT_USERNAME="${{ secrets.TELEGRAM_BOT_USERNAME }}" \
-              SECRET_KEY="${{ secrets.BOT_CONFIG_SECRET_KEY }}" \
-              ADMIN_TELEGRAM_IDS="${{ secrets.ADMIN_TELEGRAM_IDS }}" \
-              ADMIN_CHAT_ID="${{ secrets.ADMIN_CHAT_ID }}" \
-              AZURE_STORAGE_CONNECTION_STRING="${{ secrets.AZURE_STORAGE_CONNECTION_STRING }}"
-
-      - name: Show container state (diagnostics)
-        if: always()
+      - name: Rsync source code to EC2
         run: |
-          echo "=== bingo-web-api ==="
-          az container show \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" \
-            --query "{state:containers[0].instanceView.currentState.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image, fqdn:ipAddress.fqdn}" \
-            -o table || true
-          echo ""
-          echo "=== bingo-bot ==="
-          az container show \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.BOT_CONTAINER_NAME }}" \
-            --query "{state:containers[0].instanceView.currentState.state, restartCount:containers[0].instanceView.restartCount, image:containers[0].image}" \
-            -o table || true
+          rsync -az --delete \
+            --exclude='.git' \
+            --exclude='.venv' \
+            --exclude='__pycache__' \
+            --exclude='*.pyc' \
+            --exclude='.pytest_cache' \
+            --exclude='uploads' \
+            --exclude='azure_db_dump_*.sql' \
+            --exclude='*.pem' \
+            --exclude='.env' \
+            -e "ssh -i ~/.ssh/ec2_key -o StrictHostKeyChecking=no" \
+            ./ ubuntu@${{ secrets.EC2_HOST }}:~/bingo/
 
-      - name: Wait for API to come up and check health
+      # Write the .env file on the server from GitHub Secrets.
+      # (Never commit .env to git.)
+      - name: Write .env file on server
         run: |
+          ssh -i ~/.ssh/ec2_key ubuntu@${{ secrets.EC2_HOST }} << 'ENDSSH'
+          cat > ~/bingo/.env << 'EOF'
+          TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_BOT_USERNAME=${{ secrets.TELEGRAM_BOT_USERNAME }}
+          TELEGRAM_GAME_SHORT_NAME=bingo
+          PUBLIC_BASE_URL=${{ env.PUBLIC_BASE_URL }}
+          DATABASE_URL=${{ secrets.DATABASE_URL }}
+          DB_USE_PREPARED_STATEMENTS=true
+          DB_POOL_MIN_SIZE=2
+          DB_POOL_MAX_SIZE=20
+          DB_COMMAND_TIMEOUT_SECONDS=15
+          SECRET_KEY=${{ secrets.SECRET_KEY }}
+          APP_ENV=production
+          DEBUG=False
+          MAX_PLAYERS_PER_ROOM=100
+          DEFAULT_DRAW_INTERVAL=2
+          AUTO_MARK_ENABLED=False
+          GAME_STAKE_AMOUNT=10
+          FREE_CREDIT_AMOUNT=50
+          MIN_PLAYERS_TO_START=1
+          LOBBY_COUNTDOWN_SECONDS=30
+          MIN_DEPOSIT_AMOUNT=50
+          MAX_DEPOSIT_AMOUNT=70000
+          MIN_WITHDRAWAL_AMOUNT=200
+          MAX_WITHDRAWAL_AMOUNT=10000
+          SUPER_ADMIN_TELEGRAM_ID=${{ secrets.SUPER_ADMIN_TELEGRAM_ID }}
+          ADMIN_TOTP_SECRETS=${{ secrets.ADMIN_TOTP_SECRETS }}
+          ADMIN_TELEGRAM_IDS=${{ secrets.ADMIN_TELEGRAM_IDS }}
+          ADMIN_CHAT_ID=${{ secrets.ADMIN_CHAT_ID }}
+          PAYMENT_METHODS=Telebirr,CBE Birr
+          HOST=0.0.0.0
+          PORT=8000
+          EOF
+          ENDSSH
+
+      - name: Build and restart containers on EC2
+        run: |
+          ssh -i ~/.ssh/ec2_key ubuntu@${{ secrets.EC2_HOST }} << 'ENDSSH'
+          set -e
+          cd ~/bingo
+
+          # Build the new image and do a rolling restart.
+          # `--remove-orphans` cleans up any leftover containers from the old AI setup (bingo-db etc.)
+          IMAGE_TAG=${{ steps.vars.outputs.image_tag }} \
+            docker compose -f docker-compose.production.yml up -d --build --remove-orphans
+
+          # Prune dangling images to keep EBS usage low
+          docker image prune -f
+          ENDSSH
+
+      - name: Wait for API health check
+        run: |
+          echo "Waiting for API to come up..."
           for i in $(seq 1 18); do
             if curl -sf "${{ env.PUBLIC_BASE_URL }}/health" > /dev/null; then
-              echo "API is healthy."
+              echo "✅ API is healthy after $((i * 10))s."
               exit 0
             fi
-            echo "Waiting for API to respond... ($i/18)"
+            echo "  [$i/18] Not ready yet, retrying in 10s..."
             sleep 10
           done
-
-          echo "::error::API did not respond to /health within 3 minutes - deploy considered FAILED."
-          echo ""
-          echo "=== Last container events (bingo-web-api) ==="
-          az container show \
-            --resource-group "${{ env.RESOURCE_GROUP }}" \
-            --name "${{ env.API_CONTAINER_NAME }}" \
-            --query "containers[0].instanceView.events" -o table || true
-          echo ""
-          echo "Container logs are deliberately not copied to GitHub Actions. Review them in Azure with authorised access."
+          echo "❌ API did not respond to /health within 3 minutes."
           exit 1
+
+      - name: Print container status (diagnostics)
+        if: always()
+        run: |
+          ssh -i ~/.ssh/ec2_key ubuntu@${{ secrets.EC2_HOST }} \
+            "cd ~/bingo && docker compose -f docker-compose.production.yml ps && docker compose -f docker-compose.production.yml logs --tail=30"
