@@ -6,6 +6,8 @@
    =========================================================================== */
 
 .brand-logo-img {
+  position: relative;
+  z-index: 1;
   height: 50px;
   width: auto;
   display: block;
@@ -40,8 +42,25 @@
 }
 
 .topbar-brand {
+  position: relative;
   grid-column: 2;
   justify-self: center;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+}
+
+/* The colour lives directly behind the transparent PNG, so the dark logo
+   stays crisp while its transparent canvas becomes bright and distinctive. */
+.topbar-brand::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(circle at 18% 25%, oklch(85% 0.17 90), transparent 42%),
+    radial-gradient(circle at 82% 72%, oklch(68% 0.18 165), transparent 45%),
+    linear-gradient(120deg, oklch(74% 0.18 55), oklch(70% 0.19 310) 48%, oklch(68% 0.17 230));
 }
 
 .topbar-balances {
