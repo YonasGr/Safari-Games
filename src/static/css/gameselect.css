@@ -252,7 +252,7 @@
   .game-card-glow { transition: none; }
 }
 
-/* --- Bottom hub nav: Games / Deposit / Withdraw / Profile --- */
+/* --- Bottom hub nav: Games / Deposit / Withdraw / Refer / Profile --- */
 .hub-tabbar {
   display: flex;
   border-top: 1px solid var(--border);

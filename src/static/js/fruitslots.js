@@ -485,14 +485,21 @@ async function openHistoryModal() {
       row.className = `slots-history-row ${s.is_win ? "win" : ""}`;
       const gridImgs = s.grid.map((sym) => `<img src="${symbolImg(sym)}" alt="">`).join("");
       const time = new Date(s.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const coin = Number(s.coin_bet);
+      const lines = Number(s.active_lines);
+      const hasBreakdown = Number.isFinite(coin) && Number.isFinite(lines);
+      const betBreakdown = hasBreakdown
+        ? `${coin} ETB × ${lines} ${lines === 1 ? "line" : "lines"}`
+        : `Total bet: ${s.bet_amount} ETB`;
       row.innerHTML = `
         <div>
           <div class="slots-history-grid-mini">${gridImgs}</div>
           <div class="slots-history-time">${time}</div>
         </div>
         <div class="slots-history-meta">
-          <div>${s.coin_bet}×${s.active_lines} = ${s.bet_amount} ETB</div>
-          <div class="slots-history-payout ${s.is_win ? "positive" : ""}">${s.is_win ? `+${s.payout_amount}` : "—"}</div>
+          <div>${betBreakdown}</div>
+          ${hasBreakdown ? `<div class="slots-history-time">Total bet: ${s.bet_amount} ETB</div>` : ""}
+          <div class="slots-history-payout ${s.is_win ? "positive" : ""}">${s.is_win ? `Won +${s.payout_amount} ETB` : "No win"}</div>
         </div>
       `;
       list.appendChild(row);

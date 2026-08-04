@@ -88,13 +88,6 @@ async function refreshWallet() {
   try {
     const wallet = await api(`/api/wallet/${state.playerId}`);
     document.getElementById("balance-real").textContent = wallet.balance;
-    const bonusPill = document.getElementById("balance-bonus-pill");
-    if (wallet.bonus_balance > 0) {
-      bonusPill.classList.remove("hidden");
-      document.getElementById("balance-bonus").textContent = wallet.bonus_balance;
-    } else {
-      bonusPill.classList.add("hidden");
-    }
   } catch (e) { /* non-fatal - header just won't update this tick */ }
 }
 
@@ -864,8 +857,8 @@ function wireEvents() {
     setHubTab("withdraw");
     openWithdrawModal();
   });
-  document.getElementById("profile-referral-btn")?.addEventListener("click", () => {
-    closeProfileDrawer();
+  document.getElementById("hub-tab-refer")?.addEventListener("click", () => {
+    setHubTab("refer");
     openReferralModal();
   });
   document.getElementById("link-telegram-row")?.addEventListener("click", () => {
@@ -890,9 +883,12 @@ function wireEvents() {
   document.getElementById("withdraw-modal")?.addEventListener("click", (e) => {
     if (e.target.id === "withdraw-modal" || e.target.dataset.close === "withdraw-modal") setHubTab("games");
   });
+  document.getElementById("referral-modal")?.addEventListener("click", (e) => {
+    if (e.target.id === "referral-modal" || e.target.dataset.close === "referral-modal") setHubTab("games");
+  });
 }
 
-// Highlights the active bottom-nav tab. Deposit/Withdraw/Profile open
+// Highlights the active bottom-nav tab. Deposit/Withdraw/Refer/Profile open
 // their existing modal/drawer on top of this same screen rather than
 // navigating anywhere, so this only ever toggles the visual state.
 function setHubTab(tab) {

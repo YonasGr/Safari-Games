@@ -51,7 +51,6 @@ const state = {
   recentRounds: [],
   activeTab: "game",
   selectedPicks: new Set(),
-  ticketLocked: false,
   placing: false,
   loaded: false,
   lastResultRoundShown: null,
@@ -93,7 +92,7 @@ let toastTimer = null;
 function toast(message, type = "info") {
   const el = document.getElementById("keno-toast");
   el.textContent = message;
-  el.className = `keno-toast ${type === "error" ? "error" : ""}`;
+  el.className = `keno-toast ${type === "error" ? "error" : type === "success" ? "success" : ""}`;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
@@ -130,10 +129,6 @@ function togglePick(n) {
     toast("Betting is closed until the next round.", "error");
     return;
   }
-  if (state.ticketLocked) {
-    toast("You've already placed a ticket this round - wait for the next round to pick again.", "error");
-    return;
-  }
   if (state.selectedPicks.has(n)) {
     state.selectedPicks.delete(n);
   } else {
@@ -149,7 +144,7 @@ function togglePick(n) {
 }
 
 function quickPick() {
-  if (state.phase !== "betting" || state.ticketLocked) return;
+  if (state.phase !== "betting") return;
   state.selectedPicks.clear();
   const pool = Array.from({ length: state.totalNumbers }, (_, i) => i + 1);
   const target = Math.max(state.minPicks, Math.min(state.maxPicks, 5));
@@ -163,7 +158,7 @@ function quickPick() {
 }
 
 function clearPicks() {
-  if (state.phase !== "betting" || state.ticketLocked) return;
+  if (state.phase !== "betting") return;
   state.selectedPicks.clear();
   renderBoard();
   renderControls();
@@ -172,7 +167,7 @@ function clearPicks() {
 
 function renderBoard() {
   const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
-  const locked = state.phase !== "betting" || state.ticketLocked;
+  const locked = state.phase !== "betting";
   document.querySelectorAll(".keno-cell").forEach((cell) => {
     const n = Number(cell.dataset.num);
     cell.classList.toggle("picked", state.selectedPicks.has(n));
@@ -242,8 +237,14 @@ function renderRoundBar() {
   label.className = `keno-phase-label ${state.phase}`;
   const seconds = Math.max(0, Math.ceil(state.remainingMs / 1000));
   const timer = document.getElementById("keno-round-timer");
-  timer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
-  timer.setAttribute("aria-label", `${seconds} seconds remaining in ${map[state.phase] || state.phase}`);
+  const bettingOpen = state.phase === "betting";
+  timer.classList.toggle("hidden", !bettingOpen);
+  if (bettingOpen) {
+    timer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+    timer.setAttribute("aria-label", `${seconds} seconds remaining to place a bet`);
+  } else {
+    timer.removeAttribute("aria-label");
+  }
   document.getElementById("keno-round-id").textContent = `Round #${state.roundId}`;
 }
 
@@ -265,11 +266,14 @@ function renderMyTickets() {
   wrap.innerHTML = "";
   if (!state.myTickets.length) return;
   const revealComplete = isRevealComplete();
+  const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
   state.myTickets.forEach((t) => {
     const showResult = t.settled && revealComplete;
     const row = document.createElement("div");
     row.className = `keno-ticket-row ${showResult && t.is_win ? "win" : ""}`;
-    const picksHtml = t.picks.map((n) => `<span>${n}</span>`).join("");
+    const picksHtml = t.picks
+      .map((n) => `<span class="${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
+      .join("");
     const status = showResult ? (t.is_win ? `+${t.payout_amount} ETB` : "No win") : "Awaiting draw…";
     row.innerHTML = `
       <div class="keno-ticket-picks">${picksHtml}</div>
@@ -324,18 +328,17 @@ function renderControls() {
   const hasPicks = state.selectedPicks.size >= state.minPicks;
 
   const playBtn = document.getElementById("keno-play-btn");
-  playBtn.disabled = state.placing || !bettingOpen || !canAfford || !hasPicks || state.ticketLocked;
+  playBtn.disabled = state.placing || !bettingOpen || !canAfford || !hasPicks;
   const label = playBtn.querySelector(".keno-play-btn-label");
-  if (state.ticketLocked) label.textContent = "TICKET PLACED ✓";
-  else if (!bettingOpen) label.textContent = "BETTING CLOSED";
+  if (!bettingOpen) label.textContent = "BETTING CLOSED";
   else if (!hasPicks) label.textContent = "BET";
   else if (!canAfford) label.textContent = "NOT ENOUGH BALANCE";
   else label.textContent = "BET";
 
-  document.getElementById("keno-bet-minus").disabled = state.placing || state.betIndex <= 0 || state.ticketLocked;
-  document.getElementById("keno-bet-plus").disabled = state.placing || state.betIndex >= state.betOptions.length - 1 || state.ticketLocked;
-  document.getElementById("keno-quickpick-btn").disabled = !bettingOpen || state.ticketLocked;
-  document.getElementById("keno-clear-btn").disabled = !bettingOpen || state.ticketLocked;
+  document.getElementById("keno-bet-minus").disabled = state.placing || state.betIndex <= 0;
+  document.getElementById("keno-bet-plus").disabled = state.placing || state.betIndex >= state.betOptions.length - 1;
+  document.getElementById("keno-quickpick-btn").disabled = !bettingOpen || state.placing;
+  document.getElementById("keno-clear-btn").disabled = !bettingOpen || state.placing;
 }
 
 async function onPlaceTicket() {
@@ -363,13 +366,11 @@ async function onPlaceTicket() {
     state.wonBalance = res.won_balance;
     state.bonusBalance = res.bonus_balance;
     renderBalances();
-    toast("Ticket placed - good luck! Your numbers stay marked on the board.", "info");
+    toast("Ticket placed ✓", "success");
     tg?.HapticFeedback?.impactOccurred?.("light");
-    // Keep the picks marked on the board for the whole round instead of
-    // clearing them - that's the whole point of watching your numbers
-    // light up as they're called. Lock further edits since the ticket
-    // is already committed; picks reset automatically at the next round.
-    state.ticketLocked = true;
+    // This selection is now an independent ticket. Clear the draft so the
+    // player can immediately build another ticket before betting closes.
+    state.selectedPicks.clear();
     renderBoard();
     await refreshState();
   } catch (e) {
@@ -560,10 +561,9 @@ async function refreshState() {
 
   const roundChanged = state.roundId !== null && state.roundId !== res.round_id;
   if (roundChanged) {
-    // A new round has begun - clear this player's selection and lock,
+    // A new round has begun - clear this player's draft selection,
     // and last round's result banner, so the board starts fresh.
     state.selectedPicks.clear();
-    state.ticketLocked = false;
     state.lastCurrentBall = null;
     setResultBanner("", "");
   }
@@ -588,14 +588,6 @@ async function refreshState() {
   state.realBalance = res.real_balance;
   state.wonBalance = res.won_balance;
   state.bonusBalance = res.bonus_balance;
-
-  // If the page was (re)loaded mid-round and the server already knows
-  // about a ticket we placed, restore the picks + lock so the board
-  // shows them marked instead of coming up blank.
-  if (state.myTickets.length && state.selectedPicks.size === 0 && !state.ticketLocked) {
-    state.myTickets[0].picks.forEach((n) => state.selectedPicks.add(n));
-    state.ticketLocked = true;
-  }
 
   if (!state.loaded) {
     state.loaded = true;

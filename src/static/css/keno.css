@@ -262,6 +262,7 @@
 .keno-ticket-row.win { border-color: var(--keno-win-glow); }
 .keno-ticket-picks { display: flex; gap: 0.2rem; flex-wrap: wrap; max-width: 70%; }
 .keno-ticket-picks span { background: var(--keno-board-bg); border-radius: var(--radius-sm); padding: 0.05rem 0.3rem; font-size: 0.68rem; }
+.keno-ticket-picks span.hit { background: var(--success-green); color: oklch(15% 0.05 130); font-weight: 800; }
 .keno-ticket-meta { text-align: right; }
 .keno-ticket-payout { font-weight: 800; }
 .keno-ticket-payout.positive { color: var(--keno-win-glow); }
@@ -344,6 +345,9 @@
   box-shadow: 0 6px 18px oklch(0% 0 0 / 0.3); max-width: 90vw; text-align: center;
 }
 .keno-toast.error { border-color: var(--danger-red); color: var(--danger-red); }
+.keno-toast.success {
+  background: oklch(24% 0.06 155); border-color: var(--success-green); color: var(--keno-win-glow);
+}
 .keno-toast.hidden { display: none; }
 
 /* Slightly larger board cells on wider phones/tablets */

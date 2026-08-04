@@ -2116,6 +2116,8 @@ async def slots_history(
         "spins": [
             {
                 "id": s.id,
+                "coin_bet": s.coin_bet,
+                "active_lines": s.active_lines,
                 "bet_amount": s.bet_amount,
                 "grid": s.grid,
                 "win_lines": s.win_lines,
