@@ -70,7 +70,7 @@
 
 .keno-back-btn {
   width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border);
-  background: var(--keno-violet-light); color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: #fff; color: #000; cursor: pointer; display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
 .keno-back-btn svg { width: 18px; height: 18px; }

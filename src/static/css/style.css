@@ -146,6 +146,13 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   box-shadow: 0 4px 16px oklch(0% 0 0 / 0.12);
 }
 
+.game-back-btn {
+  width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: #fff; color: #000; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.game-back-btn svg { width: 18px; height: 18px; }
+.game-back-btn:active { transform: scale(0.9); }
+
 /* ── Brand ──────────────────────────────────────────────────────────── */
 .topbar-brand {
   display: flex;

@@ -212,6 +212,7 @@ function renderBoard() {
 // numbers tracker, see renderOddsCard) as the sole focus.
 function renderPhaseVisibility() {
   const roundInPlay = state.phase !== "betting";
+  document.getElementById("keno-draw-card").classList.toggle("hidden", !roundInPlay);
   document.getElementById("keno-board").classList.toggle("hidden", roundInPlay);
   document.querySelector(".keno-picks-row").classList.toggle("hidden", roundInPlay);
   document.querySelector(".keno-bet-row").classList.toggle("hidden", roundInPlay);

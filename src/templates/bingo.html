@@ -15,6 +15,9 @@
        Auto-Bingo toggle, "back to bingo lobby" and "back to game
        selection" navigation. No profile button here - see index.html. -->
   <header id="top-bar" class="hidden">
+    <button id="game-select-btn" class="game-back-btn" title="Back to game selection" aria-label="Back to game selection">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
     <div class="topbar-brand">
       <span class="brand-logo" aria-hidden="true">🎱</span>
       <span class="brand-text">Bingo</span>
@@ -30,9 +33,6 @@
       </button>
     </div>
     <div class="topbar-actions">
-      <button id="game-select-btn" class="profile-icon-btn" title="ጨዋታ ይቀይሩ" aria-label="Back to game selection">
-        <span class="profile-icon-emoji">🎮</span>
-      </button>
       <button id="rooms-btn" class="profile-icon-btn hidden" title="ክፍል ቀይር" aria-label="ክፍሎች">
         <span class="profile-icon-emoji">🏠</span>
       </button>

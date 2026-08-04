@@ -67,6 +67,12 @@
   background: var(--slots-navy-light); font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center;
 }
 .slots-icon-btn:active { transform: scale(0.94); }
+.slots-back-btn {
+  width: 32px; height: 32px; flex: 0 0 32px; border-radius: 50%; border: 1px solid var(--border);
+  background: #fff; color: #000; cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.slots-back-btn svg { width: 18px; height: 18px; }
+.slots-back-btn:active { transform: scale(0.9); }
 
 /* --- Main game area --- */
 .slots-main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 1.25rem 1rem 1.5rem; gap: 1rem; }
