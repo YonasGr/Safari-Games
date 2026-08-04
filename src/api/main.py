@@ -989,8 +989,8 @@ async def request_deposit(
 ):
     """Body: {amount, payment_method, sms_text, screenshot_base64}. Player says they
     already sent the money; an admin approves it after checking their own
-    account. Both `sms_text` (containing an https:// verification URL) and
-    `screenshot_base64` are MANDATORY."""
+    account. SMS text and a screenshot are mandatory; a verification URL
+    is optional because some payment providers omit it."""
     await _require_player_identity(player_id, x_telegram_init_data)
     await _reject_if_banned(player_id)
     amount = payload.get("amount")
@@ -1010,11 +1010,6 @@ async def request_deposit(
         )
 
     url = extract_verification_url(sms_text)
-    if not url:
-        raise HTTPException(
-            status_code=400,
-            detail="No transaction verification URL (starting with https://) was found in your SMS text. Please copy and paste the entire SMS message from your payment platform.",
-        )
 
     try:
         amount = int(amount)

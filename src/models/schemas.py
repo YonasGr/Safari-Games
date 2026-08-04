@@ -579,7 +579,7 @@ class KenoSettings(BaseModel):
     admin_only_mode: bool = True  # while true, only accounts in `admins` may play
     bet_options: List[int] = Field(default_factory=lambda: [5, 10, 20, 50, 100])
     default_bet: int = 10
-    bet_window_seconds: int = 30
+    bet_window_seconds: int = 60
     draw_interval_seconds: int = 2
     result_pause_seconds: int = 6
     deposit_bonus_enabled: bool = True

@@ -56,9 +56,10 @@
       </div>
     </header>
 
-    <!-- Round phase indicator - status only, no countdown. -->
+    <!-- Round phase indicator and server-synchronized countdown. -->
     <div id="keno-round-bar">
       <span id="keno-phase-label" class="keno-phase-label betting">BETTING OPEN</span>
+      <span id="keno-round-timer" class="keno-round-timer" aria-live="polite">01:00</span>
       <span id="keno-round-id" class="keno-round-id">Round #0</span>
     </div>
 
@@ -83,7 +84,6 @@
               <span class="keno-odds-reserving-label">Reserving:</span>
               <div id="keno-odds-picks" class="keno-odds-picks"></div>
             </div>
-            <div id="keno-odds-rows" class="keno-odds-rows"></div>
           </div>
 
           <div id="keno-board" class="keno-board">
@@ -111,7 +111,7 @@
                 </div>
               </div>
               <button id="keno-play-btn" class="keno-play-btn">
-                <span class="keno-play-btn-label">PLACE TICKET</span>
+                <span class="keno-play-btn-label">BET</span>
               </button>
             </div>
 

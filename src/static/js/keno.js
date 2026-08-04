@@ -41,7 +41,7 @@ const state = {
   roundId: null,
   phase: "betting",
   remainingMs: 0,
-  betWindowSeconds: 30,
+  betWindowSeconds: 60,
   drawIntervalSeconds: 2,
   resultPauseSeconds: 6,
   drawCount: 20,
@@ -240,6 +240,10 @@ function renderRoundBar() {
   const map = { betting: "BETTING OPEN", drawing: "DRAWING…", result: "ROUND RESULTS" };
   label.textContent = map[state.phase] || state.phase.toUpperCase();
   label.className = `keno-phase-label ${state.phase}`;
+  const seconds = Math.max(0, Math.ceil(state.remainingMs / 1000));
+  const timer = document.getElementById("keno-round-timer");
+  timer.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+  timer.setAttribute("aria-label", `${seconds} seconds remaining in ${map[state.phase] || state.phase}`);
   document.getElementById("keno-round-id").textContent = `Round #${state.roundId}`;
 }
 
@@ -324,9 +328,9 @@ function renderControls() {
   const label = playBtn.querySelector(".keno-play-btn-label");
   if (state.ticketLocked) label.textContent = "TICKET PLACED ✓";
   else if (!bettingOpen) label.textContent = "BETTING CLOSED";
-  else if (!hasPicks) label.textContent = "PICK A NUMBER";
+  else if (!hasPicks) label.textContent = "BET";
   else if (!canAfford) label.textContent = "NOT ENOUGH BALANCE";
-  else label.textContent = "PLACE TICKET";
+  else label.textContent = "BET";
 
   document.getElementById("keno-bet-minus").disabled = state.placing || state.betIndex <= 0 || state.ticketLocked;
   document.getElementById("keno-bet-plus").disabled = state.placing || state.betIndex >= state.betOptions.length - 1 || state.ticketLocked;
@@ -380,23 +384,9 @@ async function onPlaceTicket() {
 // Paytable + history modals
 // ---------------------------------------------------------------------
 // ---------------------------------------------------------------------
-// Live odds / "Reserving" card - exact (not simulated) probabilities,
-// computed instantly client-side from the current pick count + bet, the
-// same hypergeometric math KenoService.estimate_rtp uses server-side.
-// Keno's outcome distribution has a closed form (unlike Fruit Slots'
-// line-based reels), so this is both accurate and free of round trips.
+// Concise reserved-number tracker. During the draw, only the player's
+// called picks change state; payout details remain in the paytable.
 // ---------------------------------------------------------------------
-function kenoLogComb(n, r) {
-  if (r < 0 || r > n) return -Infinity;
-  function logFact(x) { let s = 0; for (let i = 2; i <= x; i++) s += Math.log(i); return s; }
-  return logFact(n) - logFact(r) - logFact(n - r);
-}
-function kenoHyperPmf(total, drawn, picks, hits) {
-  if (hits < 0 || hits > picks || hits > drawn || (picks - hits) > (total - drawn)) return 0;
-  const logP = kenoLogComb(picks, hits) + kenoLogComb(total - picks, drawn - hits) - kenoLogComb(total, drawn);
-  return Math.exp(logP);
-}
-
 function renderOddsCard() {
   const card = document.getElementById("keno-odds-card");
   const picksCount = state.selectedPicks.size;
@@ -412,27 +402,6 @@ function renderOddsCard() {
   document.getElementById("keno-odds-picks").innerHTML = picksSorted
     .map((n) => `<span class="${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
     .join("");
-
-  const counts = state.payouts[String(picksCount)] || {};
-  const hitsSorted = Object.keys(counts).map(Number).sort((a, b) => b - a);
-  const bet = betAmount();
-  const rows = document.getElementById("keno-odds-rows");
-  if (!hitsSorted.length) {
-    rows.innerHTML = `<p class="muted small">No payouts configured for ${picksCount} picks.</p>`;
-    return;
-  }
-  rows.innerHTML = hitsSorted.map((hits) => {
-    const p = kenoHyperPmf(state.totalNumbers, state.drawCount, picksCount, hits);
-    const chancePct = (p * 100).toFixed(2);
-    const payout = counts[hits] * bet;
-    return `
-      <div class="keno-odds-row">
-        <span>${hits}/${picksCount} hits</span>
-        <span class="keno-odds-chance">${chancePct}% chance</span>
-        <span class="keno-odds-payout">+${payout} ETB</span>
-      </div>
-    `;
-  }).join("");
 }
 
 function renderPaytableTabs() {

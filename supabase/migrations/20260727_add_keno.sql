@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS keno_settings (
     bet_options            JSONB NOT NULL DEFAULT '[5,10,20,50,100]'::jsonb,
     default_bet            INTEGER NOT NULL DEFAULT 10,
     -- Round timing, all admin-tunable without a redeploy.
-    bet_window_seconds      INTEGER NOT NULL DEFAULT 30 CHECK (bet_window_seconds >= 10),
+    bet_window_seconds      INTEGER NOT NULL DEFAULT 60 CHECK (bet_window_seconds >= 10),
     draw_interval_seconds   INTEGER NOT NULL DEFAULT 2 CHECK (draw_interval_seconds >= 1),
     result_pause_seconds    INTEGER NOT NULL DEFAULT 6 CHECK (result_pause_seconds >= 2),
     -- First-deposit welcome bonus, credited into keno_wallets.bonus_balance

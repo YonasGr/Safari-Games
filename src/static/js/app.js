@@ -1345,9 +1345,6 @@ async function submitDeposit() {
   if (!state.selectedDepositMethod) return toast("Choose a payment method first", "error");
   if (!amount) return toast("Enter an amount", "error");
   if (!smsText) return toast("Please paste the transaction SMS message - it's required.", "error");
-  if (!smsText.includes("https://")) {
-    return toast("Payment SMS must contain a transaction verification link (starting with https://).", "error");
-  }
   if (!state.depositScreenshotDataUrl) {
     return toast("Please attach a screenshot of your transaction - it's required to submit a deposit.", "error");
   }

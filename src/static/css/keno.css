@@ -76,7 +76,7 @@
 .keno-back-btn svg { width: 18px; height: 18px; }
 .keno-back-btn:active { transform: scale(0.9); }
 
-/* --- Round status bar: phase + round id only, no countdown/progress. --- */
+/* --- Round status bar: phase, countdown, and round id. --- */
 #keno-round-bar {
   display: flex; align-items: center; gap: 0.6rem;
   padding: 0.45rem 0.85rem; border-bottom: 1px solid var(--border); background: oklch(20% 0.04 280 / 0.6);
@@ -88,6 +88,10 @@
 .keno-phase-label.betting { background: oklch(45% 0.13 160 / 0.25); color: var(--success-green); }
 .keno-phase-label.drawing { background: oklch(55% 0.15 85 / 0.25); color: var(--keno-gold); }
 .keno-phase-label.result { background: oklch(50% 0.14 265 / 0.25); color: var(--keno-cyan); }
+.keno-round-timer {
+  min-width: 3.2rem; color: var(--ink); font-size: 0.8rem; font-weight: 800;
+  font-variant-numeric: tabular-nums; text-align: center;
+}
 .keno-round-id { font-size: 0.62rem; color: var(--ink-muted); }
 
 /* --- Tab content area + bottom tab bar --- */
@@ -173,26 +177,21 @@
 .keno-odds-card.focus-mode .keno-odds-picks span.hit::after { top: -7px; right: -5px; font-size: 0.75rem; }
 
 
-.keno-odds-rows { display: flex; flex-direction: column; gap: 0.25rem; }
-.keno-odds-row { display: flex; align-items: center; justify-content: space-between; font-size: 0.78rem; padding: 0.15rem 0; }
-.keno-odds-row .keno-odds-chance { color: var(--ink-muted); }
-.keno-odds-row .keno-odds-payout { color: var(--keno-gold); font-weight: 800; }
 .keno-drawn-ball {
   width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 0.68rem; font-weight: 800; background: var(--keno-violet-light); color: var(--ink); border: 1px solid var(--border);
 }
 .keno-drawn-ball.hit { background: linear-gradient(160deg, var(--keno-gold), var(--keno-gold-deep)); color: oklch(20% 0.05 85); border-color: var(--keno-gold); }
 
-/* Number board: 80 numbers, 8 columns fits comfortably in a narrow
-   Telegram viewport with a thumb-friendly ~34px cell. */
+/* Number board: the familiar 1-10 sequence on every row. */
 .keno-board {
-  width: 100%; display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px;
+  width: 100%; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px;
   background: var(--keno-board-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px;
 }
 .keno-cell {
   aspect-ratio: 1; border-radius: var(--radius-sm); border: 1px solid var(--border);
   background: linear-gradient(160deg, oklch(24% 0.03 280), oklch(15% 0.02 280));
-  color: var(--ink); font-weight: 700; font-size: 0.72rem; cursor: pointer;
+  color: var(--ink); font-weight: 700; font-size: 0.66rem; cursor: pointer;
   display: flex; align-items: center; justify-content: center; transition: transform 0.1s ease, background 0.15s ease;
   position: relative;
 }

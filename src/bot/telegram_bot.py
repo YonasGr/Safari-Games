@@ -534,7 +534,7 @@ class EthioBingoBot:
                 await update.message.reply_text(
                     f"📱 ደርሶናል - {amount} ብር።\n\n"
                     "አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *SMS መልእክት* ይለጥፉ።\n\n"
-                    "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
+                    "የግብይት ማረጋገጫ አድራሻ ካለው አብረው ይላኩ፤ ከሌለውም ጥያቄዎ በአስተዳዳሪ ይረጋገጣል።",
                     parse_mode="Markdown",
                 )
             else:
@@ -558,7 +558,7 @@ class EthioBingoBot:
             context.user_data["topup_state"] = "awaiting_sms"
             await update.message.reply_text(
                 "📱 አመሰግናለሁ! አሁን ክፍያውን ከፈጸሙበት መተግበሪያ የደረሰዎትን ሙሉ *SMS መልእክት* ይለጥፉ።\n\n"
-                "⚠️ መልእክቱ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) ሙሉ በሙሉ መያዙን ያረጋግጡ።",
+                "የግብይት ማረጋገጫ አድራሻ ካለው አብረው ይላኩ፤ ከሌለውም ጥያቄዎ በአስተዳዳሪ ይረጋገጣል።",
                 parse_mode="Markdown",
             )
             return
@@ -566,14 +566,7 @@ class EthioBingoBot:
         # Step: waiting for the SMS message text
         if context.user_data.get("topup_state") == "awaiting_sms":
             url = extract_verification_url(text)
-            if not url:
-                await update.message.reply_text(
-                    "⚠️ በላኩት መልእክት ውስጥ የግብይት ማረጋገጫ አድራሻ (በ https:// የሚጀምር) አልተገኘም።\n\n"
-                    "እባክዎ ከክፍያ መተግበሪያዎ የደረሰዎትን ሙሉ SMS መልእክት (ከ https:// አድራሻ ጋር) ቀድተው እንደገና ይላኩ።"
-                )
-                return
-
-            existing = await self.wallets.transaction_repo.get_by_payment_url(url)
+            existing = await self.wallets.transaction_repo.get_by_payment_url(url) if url else None
             if existing:
                 context.user_data.pop("topup_state", None)
                 context.user_data.pop("topup_amount", None)

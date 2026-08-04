@@ -240,7 +240,9 @@ class KenoService:
         KenoRoundRepository.claim_draw)."""
         round_ = await self.rounds.get_or_create(round_id)
         if phase != "betting" and round_.drawn_numbers is None:
-            drawn = sorted(_secure_random.sample(range(1, KENO_TOTAL_NUMBERS + 1), KENO_DRAW_COUNT))
+            # Preserve the sampled order. Sorting kept the set random but
+            # made the live calls appear strictly smallest-to-largest.
+            drawn = _secure_random.sample(range(1, KENO_TOTAL_NUMBERS + 1), KENO_DRAW_COUNT)
             won_race = await self.rounds.claim_draw(round_id, drawn)
             if won_race:
                 round_.drawn_numbers = drawn
