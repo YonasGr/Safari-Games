@@ -146,9 +146,8 @@
   width: 100%; display: flex; flex-wrap: wrap; gap: 0.3rem; min-height: 1.6rem; align-items: center; justify-content: center;
 }
 
-/* Live odds / "Reserving" card — updates instantly client-side (no round
-   trip) from the current pick selection + bet amount, using the exact
-   hypergeometric math also used server-side (see KenoService.estimate_rtp) */
+/* Draft/confirmed number tracker. Draft selections appear only while
+   betting is open; live play is sourced from server-confirmed tickets. */
 .keno-odds-card {
   width: 100%; display: flex; flex-direction: column; gap: 0.5rem;
   padding: 0.7rem 0.75rem; background: linear-gradient(160deg, oklch(22% 0.05 250 / 0.5), oklch(18% 0.04 280 / 0.5));
@@ -164,7 +163,8 @@
 }
 .keno-odds-picks span.hit {
   background: linear-gradient(160deg, var(--keno-win-glow), var(--success-green)); color: oklch(15% 0.05 130);
-  transform: scale(1.12);
+  transform: scale(1.12); box-shadow: 0 0 0 2px oklch(88% 0.2 135 / 0.35), 0 0 14px oklch(78% 0.2 145 / 0.85);
+  animation: keno-confirmed-hit-glow 1.4s ease-in-out infinite alternate;
 }
 .keno-odds-picks span.hit::after {
   content: "★"; position: absolute; top: -6px; right: -4px; font-size: 0.62rem; color: var(--keno-gold); filter: drop-shadow(0 0 2px black);
@@ -175,6 +175,15 @@
 .keno-odds-card.focus-mode { border-color: var(--keno-gold-deep); box-shadow: 0 0 22px oklch(72% 0.15 85 / 0.15); }
 .keno-odds-card.focus-mode .keno-odds-picks span { width: 34px; height: 34px; font-size: 0.82rem; }
 .keno-odds-card.focus-mode .keno-odds-picks span.hit::after { top: -7px; right: -5px; font-size: 0.75rem; }
+
+@keyframes keno-confirmed-hit-glow {
+  from { box-shadow: 0 0 0 2px oklch(88% 0.2 135 / 0.3), 0 0 8px oklch(78% 0.2 145 / 0.65); }
+  to { box-shadow: 0 0 0 3px oklch(88% 0.2 135 / 0.5), 0 0 18px oklch(78% 0.2 145 / 0.95); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keno-odds-picks span.hit { animation: none; }
+}
 
 
 .keno-drawn-ball {
@@ -301,13 +310,17 @@
 
 .keno-history-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
 .keno-history-row {
-  display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 0.7rem;
+  display: flex; flex-direction: column; padding: 0.55rem 0.7rem;
   background: var(--keno-violet); border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.82rem;
 }
 .keno-history-row.win { border-color: var(--keno-win-glow); }
-.keno-history-picks { display: flex; gap: 2px; flex-wrap: wrap; max-width: 60%; }
-.keno-history-picks span { font-size: 0.65rem; background: var(--keno-board-bg); border-radius: 4px; padding: 0.05rem 0.25rem; }
-.keno-history-meta { text-align: right; }
+.keno-history-round-header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.keno-history-tickets { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
+.keno-history-ticket { padding-top: 0.5rem; border-top: 1px solid var(--border); }
+.keno-history-ticket-label { margin-bottom: 0.3rem; color: var(--ink-muted); font-size: 0.65rem; font-weight: 700; }
+.keno-history-picks { display: flex; gap: 3px; flex-wrap: nowrap; width: 100%; overflow-x: auto; padding-bottom: 0.2rem; }
+.keno-history-picks span { flex: 0 0 auto; font-size: 0.68rem; background: var(--keno-board-bg); border-radius: 4px; padding: 0.1rem 0.3rem; }
+.keno-history-meta { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 0.25rem; }
 .keno-history-payout { font-weight: 800; }
 .keno-history-payout.positive { color: var(--keno-win-glow); }
 .keno-history-time { font-size: 0.65rem; color: var(--ink-muted); }

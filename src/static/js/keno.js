@@ -97,6 +97,34 @@ function toast(message, type = "info") {
   toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
+// Short synthesized hit cue. Web Audio keeps the game lightweight and
+// avoids shipping or licensing another media asset. The context is armed
+// by the player's first tap to comply with mobile autoplay restrictions.
+let kenoAudioContext = null;
+function armKenoAudio() {
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  if (!kenoAudioContext) kenoAudioContext = new AudioContext();
+  if (kenoAudioContext.state === "suspended") kenoAudioContext.resume().catch(() => {});
+}
+
+function playConfirmedHitSound() {
+  if (!kenoAudioContext || kenoAudioContext.state !== "running") return;
+  const now = kenoAudioContext.currentTime;
+  const oscillator = kenoAudioContext.createOscillator();
+  const gain = kenoAudioContext.createGain();
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(960, now);
+  oscillator.frequency.exponentialRampToValueAtTime(360, now + 0.18);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.14, now + 0.012);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+  oscillator.connect(gain);
+  gain.connect(kenoAudioContext.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.21);
+}
+
 // ---------------------------------------------------------------------
 // Balances
 // ---------------------------------------------------------------------
@@ -192,6 +220,7 @@ function renderPhaseVisibility() {
 function renderDrawnStrip() {
   const strip = document.getElementById("keno-drawn-strip");
   const revealed = state.drawnNumbers.slice(0, state.ballsRevealed);
+  const confirmedPicks = confirmedTicketPicks();
   if (!revealed.length) {
     strip.innerHTML = `<span class="muted small">Draw appears here once betting closes…</span>`;
     return;
@@ -199,7 +228,7 @@ function renderDrawnStrip() {
   strip.innerHTML = "";
   revealed.forEach((n) => {
     const ball = document.createElement("span");
-    ball.className = `keno-drawn-ball ${state.selectedPicks.has(n) ? "hit" : ""}`;
+    ball.className = `keno-drawn-ball ${confirmedPicks.has(n) ? "hit" : ""}`;
     ball.textContent = String(n);
     strip.appendChild(ball);
   });
@@ -388,18 +417,28 @@ async function onPlaceTicket() {
 // Concise reserved-number tracker. During the draw, only the player's
 // called picks change state; payout details remain in the paytable.
 // ---------------------------------------------------------------------
+function confirmedTicketPicks() {
+  return new Set(state.myTickets.flatMap((ticket) => ticket.picks || []));
+}
+
 function renderOddsCard() {
   const card = document.getElementById("keno-odds-card");
-  const picksCount = state.selectedPicks.size;
-  if (!picksCount) {
+  const bettingOpen = state.phase === "betting";
+  // Draft picks may be previewed only while they can still be submitted.
+  // Once betting closes, the tracker is sourced exclusively from tickets
+  // returned by the server, never from an unsubmitted local selection.
+  const trackedPicks = bettingOpen ? state.selectedPicks : confirmedTicketPicks();
+  if (!trackedPicks.size) {
     card.classList.add("hidden");
+    document.getElementById("keno-odds-picks").replaceChildren();
     return;
   }
   card.classList.remove("hidden");
-  card.classList.toggle("focus-mode", state.phase !== "betting");
+  card.classList.toggle("focus-mode", !bettingOpen);
+  document.querySelector(".keno-odds-reserving-label").textContent = bettingOpen ? "Selecting:" : "Your numbers:";
 
   const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
-  const picksSorted = Array.from(state.selectedPicks).sort((a, b) => a - b);
+  const picksSorted = Array.from(trackedPicks).sort((a, b) => a - b);
   document.getElementById("keno-odds-picks").innerHTML = picksSorted
     .map((n) => `<span class="${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
     .join("");
@@ -456,30 +495,43 @@ async function loadHistoryTab() {
   const list = document.getElementById("keno-history-list");
   list.innerHTML = `<p class="muted small">Loading…</p>`;
   try {
-    const res = await api(`/api/keno/history?player_id=${state.playerId}&limit=30`);
+    const res = await api(`/api/keno/history?player_id=${state.playerId}&limit=100`);
     state.historyTickets = res.tickets;
     if (!res.tickets.length) {
       list.innerHTML = `<p class="muted small">No tickets yet - good luck!</p>`;
       return;
     }
     list.innerHTML = "";
-    res.tickets.forEach((t) => {
-      const row = document.createElement("div");
-      row.className = `keno-history-row ${t.is_win ? "win" : ""}`;
-      const picksHtml = t.picks.map((n) => `<span>${n}</span>`).join("");
-      const time = new Date(t.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-      const status = t.settled ? (t.is_win ? `+${t.payout_amount}` : "—") : "Pending";
-      row.innerHTML = `
-        <div>
-          <div class="keno-history-picks">${picksHtml}</div>
-          <div class="keno-history-time">${time}</div>
+    const rounds = new Map();
+    res.tickets.forEach((ticket) => {
+      if (!rounds.has(ticket.round_id)) rounds.set(ticket.round_id, []);
+      rounds.get(ticket.round_id).push(ticket);
+    });
+
+    rounds.forEach((tickets, roundId) => {
+      const card = document.createElement("section");
+      card.className = `keno-history-row ${tickets.some((ticket) => ticket.is_win) ? "win" : ""}`;
+      const time = new Date(tickets[0].created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const ticketRows = tickets.map((ticket, index) => {
+        const picksHtml = ticket.picks.map((n) => `<span>${n}</span>`).join("");
+        const status = ticket.settled ? (ticket.is_win ? `Won +${ticket.payout_amount} ETB` : "No win") : "Pending";
+        return `
+          <div class="keno-history-ticket">
+            <div class="keno-history-ticket-label">Ticket ${index + 1}</div>
+            <div class="keno-history-picks">${picksHtml}</div>
+            <div class="keno-history-meta">
+              <span>${ticket.bet_amount} ETB bet</span>
+              <span class="keno-history-payout ${ticket.is_win ? "positive" : ""}">${status}</span>
+            </div>
+          </div>`;
+      }).join("");
+      card.innerHTML = `
+        <div class="keno-history-round-header">
+          <strong>Round #${roundId}</strong>
+          <span class="keno-history-time">${time}</span>
         </div>
-        <div class="keno-history-meta">
-          <div>${t.bet_amount} ETB</div>
-          <div class="keno-history-payout ${t.is_win ? "positive" : ""}">${status}</div>
-        </div>
-      `;
-      list.appendChild(row);
+        <div class="keno-history-tickets">${ticketRows}</div>`;
+      list.appendChild(card);
     });
   } catch (e) {
     list.innerHTML = `<p class="muted small">Couldn't load history.</p>`;
@@ -559,7 +611,10 @@ async function refreshState() {
     return;
   }
 
-  const roundChanged = state.roundId !== null && state.roundId !== res.round_id;
+  const wasLoaded = state.loaded;
+  const previousRoundId = state.roundId;
+  const previousBallsRevealed = state.ballsRevealed;
+  const roundChanged = previousRoundId !== null && previousRoundId !== res.round_id;
   if (roundChanged) {
     // A new round has begun - clear this player's draft selection,
     // and last round's result banner, so the board starts fresh.
@@ -589,6 +644,22 @@ async function refreshState() {
   state.wonBalance = res.won_balance;
   state.bonusBalance = res.bonus_balance;
 
+  // Notify only for calls that arrived since the previous poll. Existing
+  // hits are rendered silently on reload, and draft picks can never sound
+  // because the match set comes solely from server-confirmed tickets.
+  if (wasLoaded && previousRoundId === res.round_id && res.balls_revealed > previousBallsRevealed) {
+    const ticketPicks = new Set(res.my_tickets.flatMap((ticket) => ticket.picks || []));
+    const newCalls = res.drawn_numbers.slice(previousBallsRevealed, res.balls_revealed);
+    const newHits = newCalls.filter((number) => ticketPicks.has(number));
+    newHits.forEach((_, index) => setTimeout(playConfirmedHitSound, index * 140));
+  }
+
+  // A local selection is only a draft. If betting closes before it is
+  // submitted, discard it so it can never look like a confirmed ticket.
+  if (state.phase !== "betting" && state.selectedPicks.size) {
+    state.selectedPicks.clear();
+  }
+
   if (!state.loaded) {
     state.loaded = true;
     if (state.betOptions.indexOf(res.default_bet) >= 0) state.betIndex = state.betOptions.indexOf(res.default_bet);
@@ -614,6 +685,7 @@ async function refreshState() {
 // Bootstrap
 // ---------------------------------------------------------------------
 function wireEvents() {
+  document.addEventListener("pointerdown", armKenoAudio, { once: true });
   document.getElementById("keno-game-select-btn").addEventListener("click", () => {
     window.location.href = "/app";
   });
