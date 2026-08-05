@@ -454,11 +454,17 @@ async function bootstrapSession() {
 // lets the player switch rooms at any time via the header 🏠 button.
 // ---------------------------------------------------------------------
 function trackStateLabel(track) {
-  if (track.state === "running") return `● በቀጥታ · ጨዋታ በመካሄድ ላይ`;
+  if (track.state === "running") return "በቀጥታ · ጨዋታ በመካሄድ ላይ";
   if (track.state === "waiting") {
-    return track.player_count > 0 ? `በመጠባበቅ ላይ · ${track.player_count} ተቀላቅለዋል` : "ተጫዋቾችን በመጠባበቅ ላይ";
+    return "በመጠባበቅ ላይ";
   }
   return "ጨዋታው አሁን አብቅቷል";
+}
+
+function trackActionLabel(track) {
+  if (track.state === "running") return "ይመልከቱ";
+  if (track.state === "ended") return "ውጤቱን ይመልከቱ";
+  return "ይግቡ";
 }
 
 async function loadTrackSelect() {
@@ -468,6 +474,8 @@ async function loadTrackSelect() {
     lobby = await api("/api/lobby");
   } catch (e) {
     container.innerHTML = "";
+    const summary = document.getElementById("track-ready-summary");
+    if (summary) summary.textContent = "የሎቢ ሁኔታን ማየት አልተቻለም";
     const err = document.createElement("p");
     err.className = "muted small";
     err.textContent = "ክፍሎችን መጫን አልተቻለም - እንደገና ለመሞከር ወደ ታች ይጎትቱ።";
@@ -476,6 +484,13 @@ async function loadTrackSelect() {
   }
 
   container.innerHTML = "";
+  const readyCount = TRACK_ORDER.filter((trackId) => lobby[trackId]?.state === "waiting").length;
+  const summary = document.getElementById("track-ready-summary");
+  if (summary) {
+    summary.textContent = readyCount > 0
+      ? `${readyCount} ክፍሎች ለመግባት ዝግጁ`
+      : "ቀጣዩን ዙር በመጠባበቅ ላይ";
+  }
   TRACK_ORDER.forEach((trackId) => {
     const meta = TRACK_META[trackId];
     const track = lobby[trackId];
@@ -483,18 +498,23 @@ async function loadTrackSelect() {
 
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `track-card track-card-${meta.balanceKind}`;
+    card.className = `track-card track-card-${meta.balanceKind} track-card-${track.state}`;
+    card.setAttribute("aria-label", `${meta.title}፣ ${trackStateLabel(track)}፣ ${track.prize_pool ?? 0} ብር ሽልማት`);
     card.innerHTML = `
       <div class="track-card-top">
-        <span class="track-card-icon">${meta.icon}</span>
         <div class="track-card-titles">
           <h3>${meta.title}</h3>
           <span class="track-card-subtitle">${meta.subtitle}</span>
         </div>
+        <span class="track-card-state"><i aria-hidden="true"></i>${trackStateLabel(track)}</span>
       </div>
       <div class="track-card-stats">
-        <span class="track-card-stat">${trackStateLabel(track)}</span>
-        <span class="track-card-stat">🏆 ${track.prize_pool} ብር ሽልማት</span>
+        <div class="track-card-metrics">
+          <span class="track-card-stat"><small>ሽልማት</small><strong>${track.prize_pool ?? 0} ብር</strong></span>
+          <span class="track-card-stat"><small>${track.state === "running" ? "ተጫዋቾች" : "ተቀላቅለዋል"}</small><strong>${track.player_count ?? 0}</strong></span>
+          <span class="track-card-kind track-card-kind-${meta.balanceKind}">${meta.balanceKind === "bonus" ? "ቦነስ" : "መደበኛ"}</span>
+        </div>
+        <span class="track-card-action">${trackActionLabel(track)} <span aria-hidden="true">›</span></span>
       </div>
     `;
     card.addEventListener("click", () => selectTrack(trackId));
