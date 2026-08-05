@@ -1,284 +1,82 @@
-/* ===========================================================================
-   Game Selection Hub - header logo + game cards.
-   Loaded after style.css, reuses its :root tokens (--surface, --ink,
-   --border, --festival-gold, --trust-blue, --success-green, --radius-*).
-   Styled as an arcade/gaming lobby: bold brand mark, glowing icon tiles.
-   =========================================================================== */
-
-.brand-logo-img {
-  height: 62px;
-  width: auto;
-  display: block;
+/* Safari Games selection hub — compact, trustworthy, mobile-first. */
+:root {
+  --hub-bg: oklch(95% 0.008 165);
+  --hub-surface: oklch(99% 0.003 165);
+  --hub-ink: oklch(24% 0.025 165);
+  --hub-muted: oklch(48% 0.022 165);
+  --hub-border: oklch(89% 0.012 165);
+  --hub-green: oklch(35% 0.075 165);
+  --hub-green-dark: oklch(29% 0.065 165);
+  --hub-green-soft: oklch(93% 0.025 165);
 }
-
-@media (min-width: 380px) {
-  .brand-logo-img { height: 68px; }
-}
-
-/* Header decluttered down to just the (now much bigger) brand mark plus
-   compact balance pills - profile/deposit/withdraw all moved to the
-   bottom hub nav, so this bar no longer needs the height it used to.
-   The supplied transparent logo keeps its natural aspect ratio; sizing the
-   image by height preserves the artwork without stretching or added chrome. */
-#top-bar {
-  position: sticky;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  padding: 0.35rem 0.7rem;
-  align-items: center;
-  background: linear-gradient(
-    100deg,
-    oklch(30% 0.09 295) 0%,
-    oklch(35% 0.14 265) 22%,
-    oklch(45% 0.16 230) 42%,
-    oklch(55% 0.15 190) 60%,
-    oklch(60% 0.15 150) 78%,
-    oklch(65% 0.15 90) 100%
-  );
-}
-
-.topbar-brand {
-  grid-column: 1;
-  justify-self: start;
-}
-
-.topbar-balances {
-  grid-column: 3;
-  justify-self: end;
-  margin: 0;
-  gap: 0.25rem;
-  align-items: flex-end;
-}
-.topbar-balances .balance-pill {
-  padding: 0.15rem 0.35rem;
-  font-size: 0.58rem;
-  border-radius: 5px;
-  line-height: 1.05;
-}
-.topbar-balances .balance-pill strong { font-size: 0.66rem; }
-.topbar-balances .balance-label { font-size: 0.45rem; }
-
-/* Floating support bubble, pinned bottom-right above the bottom nav. */
-.support-fab {
-  position: fixed;
-  right: 0.9rem;
-  bottom: calc(4.6rem + env(safe-area-inset-bottom, 0));
-  z-index: 45;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  border: none;
-  background: linear-gradient(135deg, var(--trust-blue), var(--secondary-purple));
-  color: #fff;
-  font-size: 1.2rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 6px 18px oklch(0% 0 0 / 0.35);
-}
+body { background: var(--hub-bg); }
+.brand-logo-img { display: block; width: 108px; height: 56px; object-fit: contain; }
+#top-bar { display: flex; justify-content: space-between; padding: max(0.55rem, env(safe-area-inset-top)) 1rem 0.45rem; background: var(--hub-surface); color: var(--hub-ink); box-shadow: none; border-bottom: 1px solid var(--hub-border); }
+.header-profile-btn { display: grid; place-items: center; width: 42px; height: 42px; border: 0; border-radius: 50%; background: var(--hub-green-soft); color: var(--hub-green); cursor: pointer; transition: background 180ms ease, transform 180ms var(--ease-out-expo); }
+.header-profile-btn svg { width: 22px; height: 22px; }
+.header-profile-btn:hover { background: oklch(90% 0.04 165); }
+.header-profile-btn:active { transform: scale(0.94); }
+.header-profile-btn:focus-visible, .wallet-balance:focus-visible, .wallet-action:focus-visible, .game-card:focus-visible, .hub-tab-btn:focus-visible, .support-fab:focus-visible { outline: 3px solid var(--trust-blue); outline-offset: 2px; }
+#view-container { max-width: 720px; padding: 0; background: var(--hub-bg); color: var(--hub-ink); }
+#loading-view { color: var(--hub-muted); }
+#game-select-view { display: none; padding: 1rem 1rem 1.5rem; }
+#game-select-view.active { display: block; }
+.wallet-summary { display: flex; align-items: stretch; justify-content: space-between; gap: 0.75rem; padding: 1rem; border-radius: 12px; background: var(--hub-green-dark); color: #fff; }
+.wallet-balance { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.wallet-balance .balance-label { display: block; color: oklch(83% 0.035 165); font-size: 0.68rem; font-weight: 650; letter-spacing: 0; text-transform: none; }
+.wallet-amount { display: block; margin-top: 0.12rem; line-height: 1.15; white-space: nowrap; }
+.wallet-amount strong { font-size: 1.45rem; font-weight: 800; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+.wallet-amount small { font-size: 0.68rem; font-weight: 700; color: oklch(83% 0.035 165); }
+.history-hint { display: block; margin-top: 0.35rem; color: oklch(79% 0.03 165); font-size: 0.61rem; }
+.wallet-quick-actions { display: flex; align-items: center; gap: 0.4rem; }
+.wallet-action { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-width: 62px; min-height: 58px; padding: 0.4rem 0.5rem; border: 0; border-radius: 8px; background: oklch(100% 0 0 / 0.12); color: #fff; font-size: 0.62rem; font-weight: 750; cursor: pointer; transition: background 180ms ease, transform 180ms var(--ease-out-expo); }
+.wallet-action-primary { background: #fff; color: var(--hub-green-dark); }
+.wallet-action svg { width: 19px; height: 19px; }
+.wallet-action:hover { background: oklch(100% 0 0 / 0.2); }
+.wallet-action-primary:hover { background: var(--hub-bg); }
+.wallet-action:active { transform: scale(0.96); }
+.game-list-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; padding: 1.4rem 0.15rem 0.7rem; }
+.game-list-heading h1 { margin: 0; color: var(--hub-ink); font-size: 1.18rem; line-height: 1.2; }
+.game-list-heading p { margin: 0.25rem 0 0; color: var(--hub-muted); font-size: 0.75rem; }
+.games-available { display: flex; align-items: center; gap: 0.35rem; padding-bottom: 0.1rem; color: var(--hub-muted); font-size: 0.66rem; white-space: nowrap; }
+.games-available > span { width: 7px; height: 7px; border-radius: 50%; background: var(--success-green); }
+.game-card-list { display: flex; flex-direction: column; gap: 0.55rem; }
+.game-card { position: relative; display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 0.8rem; width: 100%; min-height: 88px; padding: 0.55rem 0.7rem 0.55rem 0.55rem; border: 0; border-radius: 12px; background: var(--hub-surface); color: var(--hub-ink); text-align: left; cursor: pointer; box-shadow: 0 2px 6px oklch(25% 0.025 165 / 0.07); transition: transform 180ms var(--ease-out-expo), box-shadow 180ms ease; }
+.game-card:hover:not([disabled]) { transform: translateY(-2px); box-shadow: 0 4px 8px oklch(25% 0.025 165 / 0.1); }
+.game-card:active:not([disabled]) { transform: scale(0.99); }
+.game-card[disabled] { cursor: not-allowed; opacity: 0.58; box-shadow: none; }
+.game-card-art { width: 70px; height: 70px; }
+.game-card-art-img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+.game-card-copy { display: block; min-width: 0; }
+.game-card-name { display: flex; align-items: center; gap: 0.4rem; color: var(--hub-ink); font-size: 0.92rem; font-weight: 800; line-height: 1.25; }
+.game-card-description { display: block; margin-top: 0.25rem; color: var(--hub-muted); font-size: 0.7rem; line-height: 1.3; }
+.game-card-action { display: flex; align-items: center; gap: 0.28rem; padding: 0.42rem 0.58rem; border-radius: 999px; background: var(--hub-green-soft); color: var(--hub-green); font-size: 0.66rem; font-weight: 800; white-space: nowrap; }
+.game-card-action span { font-size: 1rem; line-height: 0.6; }
+.game-card-badge { padding: 0.16rem 0.36rem; border-radius: 999px; background: var(--hub-green-soft); color: var(--hub-green); font-size: 0.52rem; font-weight: 800; text-transform: uppercase; }
+.game-card-badge-soon { background: oklch(92% 0.005 165); color: var(--hub-muted); }
+.support-fab { position: fixed; right: 0.9rem; bottom: calc(4.7rem + env(safe-area-inset-bottom, 0)); z-index: 45; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--hub-green); color: #fff; box-shadow: 0 3px 8px oklch(25% 0.025 165 / 0.22); cursor: pointer; transition: transform 180ms var(--ease-out-expo), background 180ms ease; }
+.support-fab svg { width: 21px; height: 21px; }
+.support-fab:hover { background: var(--hub-green-dark); }
 .support-fab:active { transform: scale(0.94); }
-
-#view-container {
-  background:
-    radial-gradient(ellipse 82% 58% at 8% 4%, oklch(52% 0.14 165 / 0.58), transparent 68%),
-    radial-gradient(ellipse 75% 62% at 94% 22%, oklch(51% 0.18 262 / 0.62), transparent 66%),
-    radial-gradient(ellipse 72% 54% at 18% 96%, oklch(48% 0.16 305 / 0.38), transparent 70%),
-    radial-gradient(ellipse 65% 50% at 92% 92%, oklch(66% 0.15 78 / 0.34), transparent 68%),
-    linear-gradient(155deg, oklch(23% 0.045 180), oklch(18% 0.055 265) 52%, oklch(22% 0.06 292));
-}
-
-#game-select-view {
-  display: none;
-  flex-direction: column;
-  justify-content: center;
-  padding: 1.25rem 1rem 2rem;
-  min-height: 100%;
-  background: transparent;
-}
-#game-select-view.active { display: flex; }
-
-.game-card-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.85rem;
-  width: 100%;
-}
-
-.game-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.85rem;
-  min-height: 180px;
-  padding: 1rem 0.5rem;
-  background: transparent;
-  border: 0;
-  border-radius: var(--radius-md);
-  color: var(--ink);
-  cursor: pointer;
-  isolation: isolate;
-  transition: transform 0.2s var(--ease-out-expo), opacity 0.18s ease;
-}
-.game-card:hover:not([disabled]) {
-  transform: translateY(-5px);
-}
-.game-card:focus-visible {
-  outline: 3px solid var(--festival-gold);
-  outline-offset: 3px;
-}
-.game-card:active:not([disabled]) { transform: translateY(1px) scale(0.98); }
-
-/* Radial glow behind each icon, colored per game, sits above the base
-   gradient but below the icon/label so it reads as ambient light rather
-   than a flat overlay. */
-.game-card-glow {
-  position: absolute;
-  width: 128px;
-  height: 128px;
-  top: 17px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 0;
-  opacity: 0.32;
-  pointer-events: none;
-  background: radial-gradient(circle, var(--card-accent, var(--trust-blue)), transparent 68%);
-  filter: blur(10px);
-  transition: opacity 0.2s ease, transform 0.2s var(--ease-out-expo);
-}
-.game-card:hover:not([disabled]) .game-card-glow {
-  opacity: 0.52;
-  transform: translateX(-50%) scale(1.08);
-}
-.game-card-bingo { --card-accent: var(--festival-gold); }
-.game-card-slots { --card-accent: oklch(62% 0.16 70); }
-.game-card-keno  { --card-accent: var(--trust-blue); }
-.game-card-aviator { --card-accent: oklch(55% 0.20 25); }
-
-.game-card[disabled] {
-  cursor: not-allowed;
-  opacity: 0.72;
-  filter: grayscale(0.35);
-}
-.game-card[disabled]:active { transform: none; }
-
-.game-card-art {
-  position: relative;
-  z-index: 1;
-  font-size: 4.2rem;
-  line-height: 1;
-  filter: drop-shadow(0 4px 14px oklch(0% 0 0 / 0.45));
-  transition: transform 0.2s var(--ease-out-expo), filter 0.2s ease;
-}
-.game-card:hover:not([disabled]) .game-card-art {
-  transform: scale(1.08);
-  filter: drop-shadow(0 7px 8px oklch(0% 0 0 / 0.38));
-}
-.game-card-art-img {
-  width: 112px;
-  height: 112px;
-  object-fit: cover;
-  border-radius: var(--radius-lg);
-}
-
-.game-card-name {
-  position: relative;
-  z-index: 1;
-  font-size: 0.95rem;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  color: var(--ink);
-  text-shadow: 0 2px 8px oklch(0% 0 0 / 0.5);
-}
-
-.game-card-badge {
-  position: absolute;
-  z-index: 2;
-  top: 0.5rem;
-  right: 0.5rem;
-  font-size: 0.55rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  padding: 0.12rem 0.4rem;
-  border-radius: 999px;
-  background: linear-gradient(135deg, var(--success-green), oklch(70% 0.16 150));
-  color: oklch(15% 0.05 150);
-}
-.game-card-badge-soon {
-  background: linear-gradient(135deg, oklch(55% 0.02 260), oklch(40% 0.02 260));
-  color: var(--ink-muted);
-}
-
-@media (max-width: 480px) {
-  #top-bar {
-    display: grid;
-    grid-template-areas: none;
-    grid-template-columns: 1fr auto 1fr;
-    padding: 0.35rem 0.7rem;
-    row-gap: 0;
-  }
-  .topbar-brand { grid-area: auto; grid-column: 1; }
-  .topbar-balances {
-    grid-area: auto;
-    grid-column: 3;
-    width: auto;
-    justify-content: flex-end;
-    gap: 0.25rem;
-  }
-  .topbar-balances .balance-pill { flex: none; }
-}
-
-@media (max-width: 350px) {
-  #game-select-view { padding-inline: 0.7rem; }
-  .game-card-list { gap: 0.6rem; }
-  .game-card { min-height: 160px; padding: 0.75rem 0.25rem; }
-  .game-card-art { font-size: 3.6rem; }
-  .game-card-art-img { width: 96px; height: 96px; }
-}
-
-@media (min-width: 560px) {
-  .game-card { min-height: 215px; padding: 1.2rem; }
-  .game-card-art { font-size: 5rem; }
-  .game-card-art-img { width: 132px; height: 132px; }
-  .game-card-name { font-size: 1.05rem; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .game-card,
-  .game-card-art,
-  .game-card-glow { transition: none; }
-}
-
-/* --- Bottom hub nav: Games / Deposit / Withdraw / Refer / Profile --- */
-.hub-tabbar {
-  display: flex;
-  border-top: 1px solid var(--border);
-  background: oklch(16% 0.02 260 / 0.95);
-  backdrop-filter: blur(6px);
-  position: sticky;
-  bottom: 0;
-  z-index: 40;
-  padding-bottom: env(safe-area-inset-bottom, 0);
-}
-.hub-tab-btn {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.15rem;
-  padding: 0.5rem 0.2rem 0.45rem;
-  border: none;
-  background: transparent;
-  color: var(--ink-muted);
-  cursor: pointer;
-  font: inherit;
-}
-.hub-tab-icon { font-size: 1.05rem; line-height: 1; display: flex; align-items: center; justify-content: center; }
-.hub-tab-icon svg { width: 18px; height: 18px; }
-.hub-tab-label { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.02em; }
-.hub-tab-btn.active { color: var(--festival-gold); }
-.hub-tab-btn.active .hub-tab-icon { filter: drop-shadow(0 0 6px oklch(72% 0.15 85 / 0.6)); }
+.hub-tabbar { position: sticky; bottom: 0; z-index: 40; display: flex; padding-bottom: env(safe-area-inset-bottom, 0); border-top: 1px solid var(--hub-border); background: oklch(99% 0.003 165 / 0.97); color: var(--hub-muted); }
+.hub-tab-btn { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-width: 0; min-height: 60px; padding: 0.45rem 0.15rem; border: 0; background: transparent; color: inherit; cursor: pointer; }
+.hub-tab-icon { display: grid; place-items: center; width: 22px; height: 22px; }
+.hub-tab-icon svg { width: 20px; height: 20px; }
+.hub-tab-label { font-size: 0.61rem; font-weight: 700; }
+.hub-tab-btn.active { color: var(--hub-green); }
 .hub-tab-btn:active { transform: scale(0.96); }
+@media (max-width: 360px) {
+  #game-select-view { padding-inline: 0.7rem; }
+  .wallet-summary { gap: 0.4rem; padding: 0.85rem; }
+  .wallet-action { min-width: 55px; padding-inline: 0.3rem; }
+  .wallet-amount strong { font-size: 1.2rem; }
+  .game-card { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0.65rem; }
+  .game-card-art { width: 62px; height: 62px; }
+  .game-card-action { padding-inline: 0.45rem; }
+}
+@media (min-width: 620px) {
+  #game-select-view { padding: 1.25rem 1.25rem 2rem; }
+  .game-card-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wallet-summary { padding: 1.1rem 1.2rem; }
+}
+@media (prefers-reduced-motion: reduce) { .header-profile-btn, .wallet-action, .game-card, .support-fab { transition: none; } }

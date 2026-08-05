@@ -20,18 +20,17 @@
     <div class="topbar-brand">
       <img src="/static/img/safari-games-logo.png" alt="Safari Games" class="brand-logo-img">
     </div>
-    <div class="topbar-balances">
-      <button id="balance-btn" class="balance-pill" title="Tap for transaction history" aria-label="Transaction History">
-        <span class="balance-label">Balance</span>
-        <span><strong id="balance-real">0</strong> ETB</span>
-      </button>
-    </div>
+    <button id="header-profile-btn" class="header-profile-btn" type="button" aria-label="Open profile">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 20c.5-4 2.7-6 6.5-6s6 2 6.5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
   </header>
 
   <!-- Floating support bubble - pinned to the bottom-right corner, above
        the bottom nav, so it's reachable from anywhere on the hub without
        taking a slot in the nav itself. -->
-  <button id="support-btn" class="support-fab hidden" title="Contact Support" aria-label="Contact Support">💬</button>
+  <button id="support-btn" class="support-fab hidden" title="Contact Support" aria-label="Contact Support">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 0116 0v5a2 2 0 01-2 2h-2v-7h4M4 12v7h4v-7H4z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 19c-.6 1.3-1.9 2-4 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+  </button>
 
   <main id="view-container">
 
@@ -42,31 +41,48 @@
 
     <!-- The game selection hub itself -->
     <div id="game-select-view" class="view">
+      <section class="wallet-summary" aria-label="Wallet summary">
+        <button id="balance-btn" class="wallet-balance" title="Tap for transaction history" aria-label="Balance. Tap for transaction history">
+          <span class="balance-label">Available balance</span>
+          <span class="wallet-amount"><strong id="balance-real">0</strong> <small>ETB</small></span>
+          <span class="history-hint">View history</span>
+        </button>
+        <div class="wallet-quick-actions">
+          <button id="quick-deposit-btn" class="wallet-action wallet-action-primary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M12 5L6.5 10.5M12 5l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Add funds</span>
+          </button>
+          <button id="quick-withdraw-btn" class="wallet-action" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cash out</span>
+          </button>
+        </div>
+      </section>
+      <div class="game-list-heading">
+        <div><h1>Choose a game</h1><p>Quick access to every Safari game.</p></div>
+        <span class="games-available"><span aria-hidden="true"></span>3 available</span>
+      </div>
       <div class="game-card-list">
         <button class="game-card game-card-bingo" data-game="bingo">
-          <div class="game-card-glow"></div>
           <div class="game-card-art"><img src="/static/img/bingo.png" alt="" class="game-card-art-img"></div>
-          <span class="game-card-name">Bingo</span>
+          <span class="game-card-copy"><span class="game-card-name">Bingo</span><span class="game-card-description">Live community rounds</span></span>
+          <span class="game-card-action">Play <span aria-hidden="true">›</span></span>
         </button>
 
         <button class="game-card game-card-slots" data-game="slots">
-          <div class="game-card-glow"></div>
           <div class="game-card-art"><img src="/static/img/fruit-reels.png" alt="" class="game-card-art-img"></div>
-          <span class="game-card-name">Fruit Reels</span>
+          <span class="game-card-copy"><span class="game-card-name">Fruit Reels</span><span class="game-card-description">Spin and win instantly</span></span>
+          <span class="game-card-action">Play <span aria-hidden="true">›</span></span>
         </button>
 
         <button class="game-card game-card-keno" data-game="keno">
-          <div class="game-card-glow"></div>
-          <span class="game-card-badge">New</span>
           <div class="game-card-art"><img src="/static/img/keno.png" alt="" class="game-card-art-img"></div>
-          <span class="game-card-name">Keno</span>
+          <span class="game-card-copy"><span class="game-card-name">Keno <span class="game-card-badge">New</span></span><span class="game-card-description">Pick your lucky numbers</span></span>
+          <span class="game-card-action">Play <span aria-hidden="true">›</span></span>
         </button>
 
         <button class="game-card game-card-aviator" disabled aria-disabled="true">
-          <div class="game-card-glow"></div>
-          <span class="game-card-badge game-card-badge-soon">Coming Soon</span>
           <div class="game-card-art"><img src="/static/img/aviator.png" alt="" class="game-card-art-img"></div>
-          <span class="game-card-name">Aviator</span>
+          <span class="game-card-copy"><span class="game-card-name">Aviator</span><span class="game-card-description">In development</span></span>
+          <span class="game-card-action game-card-badge-soon">Soon</span>
         </button>
       </div>
     </div>
@@ -78,7 +94,7 @@
        the existing profile drawer. Nothing here navigates away from /app. -->
   <nav id="hub-tabbar" class="hub-tabbar hidden">
     <button id="hub-tab-games" class="hub-tab-btn active" aria-label="Games">
-      <span class="hub-tab-icon">🎮</span><span class="hub-tab-label">Games</span>
+      <span class="hub-tab-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 8h7a5.5 5.5 0 015.2 7.3l-.7 2a2.3 2.3 0 01-3.8.9l-1.7-1.7h-5l-1.7 1.7a2.3 2.3 0 01-3.8-.9l-.7-2A5.5 5.5 0 018.5 8z" stroke="currentColor" stroke-width="1.8"/><path d="M8 11v4M6 13h4M16.5 12h.01M18 14h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="hub-tab-label">Games</span>
     </button>
     <button id="hub-tab-deposit" class="hub-tab-btn" aria-label="Deposit">
       <span class="hub-tab-icon">
@@ -96,7 +112,7 @@
       </span><span class="hub-tab-label">Refer</span>
     </button>
     <button id="hub-tab-profile" class="hub-tab-btn" aria-label="Profile">
-      <span class="hub-tab-icon">👤</span><span class="hub-tab-label">Profile</span>
+      <span class="hub-tab-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 20c.5-4 2.7-6 6.5-6s6 2 6.5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span><span class="hub-tab-label">Profile</span>
     </button>
   </nav>
 

@@ -869,6 +869,18 @@ function wireEvents() {
 
   document.getElementById("support-btn")?.addEventListener("click", openSupport);
   document.getElementById("balance-btn")?.addEventListener("click", openHistoryModal);
+  document.getElementById("header-profile-btn")?.addEventListener("click", () => {
+    setHubTab("profile");
+    openProfileDrawer();
+  });
+  document.getElementById("quick-deposit-btn")?.addEventListener("click", () => {
+    setHubTab("deposit");
+    openDepositModal();
+  });
+  document.getElementById("quick-withdraw-btn")?.addEventListener("click", () => {
+    setHubTab("withdraw");
+    openWithdrawModal();
+  });
   document.getElementById("deposit-submit-btn")?.addEventListener("click", submitDeposit);
   document.getElementById("save-address-btn")?.addEventListener("click", saveWithdrawAddress);
   document.getElementById("withdraw-submit-btn")?.addEventListener("click", submitWithdrawal);
