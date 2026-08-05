@@ -169,12 +169,6 @@
 .keno-odds-picks span.hit::after {
   content: "★"; position: absolute; top: -6px; right: -4px; font-size: 0.62rem; color: var(--keno-gold); filter: drop-shadow(0 0 2px black);
 }
-/* Focus mode: the board is hidden once the round starts, so this becomes
-   the player's sole reference for "which of my numbers hit" - make it
-   bigger and give the card more presence. */
-.keno-odds-card.focus-mode { border-color: var(--keno-gold-deep); box-shadow: 0 0 22px oklch(72% 0.15 85 / 0.15); }
-.keno-odds-card.focus-mode .keno-odds-picks span { width: 34px; height: 34px; font-size: 0.82rem; }
-.keno-odds-card.focus-mode .keno-odds-picks span.hit::after { top: -7px; right: -5px; font-size: 0.75rem; }
 
 @keyframes keno-confirmed-hit-glow {
   from { box-shadow: 0 0 0 2px oklch(88% 0.2 135 / 0.3), 0 0 8px oklch(78% 0.2 145 / 0.65); }
@@ -367,4 +361,85 @@
 @media (min-width: 420px) {
   .keno-board { gap: 6px; padding: 10px; }
   .keno-cell { font-size: 0.78rem; }
+}
+
+/* --- Other players' picks panel (betting phase only) --- */
+.keno-other-players {
+  width: 100%;
+  background: linear-gradient(160deg, oklch(20% 0.06 260 / 0.45), oklch(17% 0.04 285 / 0.45));
+  border: 1px solid oklch(55% 0.12 280 / 0.35);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.75rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.keno-other-players-header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.keno-other-players-icon { font-size: 0.85rem; }
+.keno-other-players-title { flex: 1; }
+.keno-other-players-count {
+  background: oklch(45% 0.13 200 / 0.25);
+  color: var(--keno-cyan);
+  border: 1px solid oklch(55% 0.13 200 / 0.35);
+  border-radius: 999px;
+  padding: 0.08rem 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.keno-other-players-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 180px;
+  overflow-y: auto;
+}
+.keno-oplayer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.28rem 0.4rem;
+  background: oklch(15% 0.03 280 / 0.5);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  animation: keno-player-slide-in 0.25s var(--ease-out-expo);
+}
+@keyframes keno-player-slide-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.keno-oplayer-id {
+  font-size: 0.6rem;
+  color: var(--ink-muted);
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 4.5rem;
+  letter-spacing: 0.03em;
+}
+.keno-oplayer-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.22rem;
+  flex: 1;
+}
+.keno-oplayer-pick {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.62rem;
+  font-weight: 800;
+  background: linear-gradient(160deg, oklch(38% 0.10 295), oklch(28% 0.08 295));
+  color: var(--keno-cyan);
+  border: 1px solid oklch(55% 0.12 280 / 0.4);
 }

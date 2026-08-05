@@ -2301,6 +2301,7 @@ async def keno_state(
     info = service.round_info(settings_)
     round_ = await service.get_or_advance_round(info["round_id"], info["phase"])
     my_tickets = await service.tickets.list_for_round_and_player(info["round_id"], player_id)
+    all_round_tickets = await service.tickets.list_for_round(info["round_id"])
     wallet, keno_wallet = await service.get_balances(player_id)
     recent_rounds = await service.rounds.list_recent(limit=10)
 
@@ -2345,6 +2346,17 @@ async def keno_state(
         "real_balance": wallet.balance,
         "won_balance": wallet.won_balance,
         "bonus_balance": keno_wallet.bonus_balance,
+        # Aggregate other players' picks so the betting screen can show
+        # a live "who else is playing" panel. We group by player and emit
+        # only picks (no amounts, no PII beyond a short opaque token).
+        "other_players_picks": [
+            {
+                "pid": t.player_id[-6:],  # last-6 chars of player_id, opaque
+                "picks": t.picks,
+            }
+            for t in all_round_tickets
+            if t.player_id != player_id
+        ],
     }
 
 

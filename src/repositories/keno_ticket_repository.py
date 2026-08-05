@@ -63,6 +63,13 @@ class KenoTicketRepository(BaseRepository):
         )
         return [KenoTicket(**r) for r in rows]
 
+    async def list_for_round(self, round_id: int) -> List[KenoTicket]:
+        rows = await self._fetch(
+            "SELECT * FROM keno_tickets WHERE round_id = $1 ORDER BY created_at ASC",
+            round_id,
+        )
+        return [KenoTicket(**r) for r in rows]
+
     async def list_for_round_and_player(self, round_id: int, player_id: str) -> List[KenoTicket]:
         rows = await self._fetch(
             "SELECT * FROM keno_tickets WHERE round_id = $1 AND player_id = $2 ORDER BY created_at ASC",

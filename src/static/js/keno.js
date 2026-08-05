@@ -55,6 +55,7 @@ const state = {
   loaded: false,
   lastResultRoundShown: null,
   lastCurrentBall: null,
+  otherPlayersPicks: [],
 };
 
 function betAmount() { return state.betOptions[state.betIndex]; }
@@ -216,6 +217,8 @@ function renderPhaseVisibility() {
   document.getElementById("keno-board").classList.toggle("hidden", roundInPlay);
   document.querySelector(".keno-picks-row").classList.toggle("hidden", roundInPlay);
   document.querySelector(".keno-bet-row").classList.toggle("hidden", roundInPlay);
+  // Other players panel: only visible during betting
+  document.getElementById("keno-other-players").classList.toggle("hidden", roundInPlay);
 }
 
 function renderDrawnStrip() {
@@ -425,24 +428,54 @@ function confirmedTicketPicks() {
 function renderOddsCard() {
   const card = document.getElementById("keno-odds-card");
   const bettingOpen = state.phase === "betting";
-  // Draft picks may be previewed only while they can still be submitted.
-  // Once betting closes, the tracker is sourced exclusively from tickets
-  // returned by the server, never from an unsubmitted local selection.
-  const trackedPicks = bettingOpen ? state.selectedPicks : confirmedTicketPicks();
-  if (!trackedPicks.size) {
+  // The odds/selecting card is ONLY shown during the betting phase as a
+  // draft-pick preview. Once betting closes the board hides and this card
+  // hides too — the per-ticket rows (keno-my-tickets) are the sole
+  // reference during drawing and result phases.
+  if (!bettingOpen || !state.selectedPicks.size) {
     card.classList.add("hidden");
     document.getElementById("keno-odds-picks").replaceChildren();
     return;
   }
   card.classList.remove("hidden");
-  card.classList.toggle("focus-mode", !bettingOpen);
-  document.querySelector(".keno-odds-reserving-label").textContent = bettingOpen ? "Selecting:" : "Your numbers:";
+  card.classList.remove("focus-mode");
+  document.querySelector(".keno-odds-reserving-label").textContent = "Selecting:";
 
-  const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
-  const picksSorted = Array.from(trackedPicks).sort((a, b) => a - b);
+  const picksSorted = Array.from(state.selectedPicks).sort((a, b) => a - b);
   document.getElementById("keno-odds-picks").innerHTML = picksSorted
-    .map((n) => `<span class="${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
+    .map((n) => `<span>${n}</span>`)
     .join("");
+}
+
+// ---------------------------------------------------------------------
+// Other players' picks panel (betting phase only)
+// ---------------------------------------------------------------------
+function renderOtherPlayers() {
+  const container = document.getElementById("keno-other-players");
+  const list = document.getElementById("keno-other-players-list");
+  const countEl = document.getElementById("keno-other-players-count");
+
+  if (state.phase !== "betting" || !state.otherPlayersPicks.length) {
+    container.classList.add("hidden");
+    list.innerHTML = "";
+    return;
+  }
+
+  container.classList.remove("hidden");
+  countEl.textContent = state.otherPlayersPicks.length;
+
+  list.innerHTML = state.otherPlayersPicks.map((entry) => {
+    const picksHtml = entry.picks
+      .slice()
+      .sort((a, b) => a - b)
+      .map((n) => `<span class="keno-oplayer-pick">${n}</span>`)
+      .join("");
+    return `
+      <div class="keno-oplayer-row">
+        <span class="keno-oplayer-id">···${entry.pid}</span>
+        <div class="keno-oplayer-picks">${picksHtml}</div>
+      </div>`;
+  }).join("");
 }
 
 function renderPaytableTabs() {
@@ -640,6 +673,7 @@ async function refreshState() {
   state.ballsRevealed = res.balls_revealed;
   state.drawnNumbers = res.drawn_numbers;
   state.myTickets = res.my_tickets;
+  state.otherPlayersPicks = res.other_players_picks || [];
   state.recentRounds = res.recent_rounds || [];
   state.realBalance = res.real_balance;
   state.wonBalance = res.won_balance;
@@ -678,6 +712,7 @@ async function refreshState() {
   renderMyTickets();
   renderControls();
   renderOddsCard();
+  renderOtherPlayers();
   maybeAnnounceResult();
   if (state.activeTab === "results") renderResultsTab();
 }
