@@ -26,6 +26,19 @@ const TAB_TITLES = {
   referrals: "Referrals", broadcast: "Broadcast", payments: "Payment Methods",
   admins: "Admins", settings: "System Settings",
 };
+const TAB_CONTEXT = {
+  dashboard: "Live operations and platform health",
+  deposits: "Review incoming money and payment evidence",
+  withdrawals: "Process payouts and audit completed requests",
+  economy: "Wallet liabilities, revenue, and player ledgers",
+  games: "Monitor and audit Bingo, Slots, and Keno",
+  users: "Search players and manage account access",
+  referrals: "Invitation performance and bonus distribution",
+  broadcast: "Compose and monitor Telegram announcements",
+  payments: "Deposit and withdrawal provider configuration",
+  admins: "Administrative roles and access control",
+  settings: "Game availability, economy, timing, and paytables",
+};
 
 /* ===========================================================================
    Small utilities
@@ -125,6 +138,8 @@ async function login(totpCode) {
   const badge = document.getElementById("role-badge");
   badge.textContent = state.isSuperAdmin ? "👑 Super Admin" : "Admin";
   badge.classList.toggle("is-super", state.isSuperAdmin);
+  const sidebarRole = document.getElementById("sidebar-role");
+  if (sidebarRole) sidebarRole.textContent = state.isSuperAdmin ? "Super administrator" : "Administrator";
 
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
 
@@ -182,10 +197,13 @@ function getActiveTab() {
 }
 
 function setActiveTab(tab) {
+  document.querySelectorAll(".admin-nav-item[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".bottom-nav-item[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".sheet-tile[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
   document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
   document.getElementById("topbar-title").textContent = TAB_TITLES[tab] || "Admin";
+  const context = document.getElementById("topbar-context");
+  if (context) context.textContent = TAB_CONTEXT[tab] || "Safric administration";
   window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
 
@@ -203,6 +221,9 @@ function goToTab(tab) {
 }
 
 function wireNav() {
+  document.querySelectorAll(".admin-nav-item[data-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => goToTab(btn.dataset.tab));
+  });
   document.querySelectorAll(".bottom-nav-item[data-tab]").forEach((btn) => {
     btn.addEventListener("click", () => goToTab(btn.dataset.tab));
   });
@@ -233,7 +254,7 @@ function closeMoreSheet() {
     // its own tab is what's currently on screen
   }
   const active = getActiveTab();
-  const inPrimary = ["dashboard", "deposits", "withdrawals", "economy"].includes(active);
+  const inPrimary = ["dashboard", "deposits", "withdrawals", "games"].includes(active);
   document.getElementById("more-nav-btn").classList.toggle("active", !inPrimary);
 }
 
@@ -473,21 +494,30 @@ async function loadOverviewStats() {
 
     const box = document.getElementById("overview-stats");
     const stats = [
-      ["Room state", s.room_state.toUpperCase()],
-      ["Players active", s.players_in_round],
-      ["Current pool", money(s.prize_pool)],
-      ["Pending deposits", s.pending_deposits],
-      ["Pending withdrawals", s.pending_withdrawals],
-      ["Registered users", s.registered_users],
-      ["Games (last 200)", s.games_played_recent],
-      ["Total payouts", money(s.total_paid_out_recent)],
+      { label: "Pending deposits", value: s.pending_deposits, tab: "deposits", action: "Review requests" },
+      { label: "Pending withdrawals", value: s.pending_withdrawals, tab: "withdrawals", action: "Process payouts" },
+      { label: "Room state", value: s.room_state.toUpperCase() },
+      { label: "Players active", value: s.players_in_round },
+      { label: "Current pool", value: money(s.prize_pool) },
+      { label: "Registered users", value: s.registered_users },
+      { label: "Games (last 200)", value: s.games_played_recent },
+      { label: "Total payouts", value: money(s.total_paid_out_recent) },
     ];
-    box.innerHTML = stats.map(([label, value]) => `
+    box.innerHTML = stats.map(({ label, value, tab, action }) => tab ? `
+      <button class="stat-card overview-action" data-overview-tab="${tab}">
+        <div class="stat-label">${label}</div>
+        <div class="stat-value">${value}</div>
+        <span>${action} →</span>
+      </button>
+    ` : `
       <div class="stat-card">
         <div class="stat-label">${label}</div>
         <div class="stat-value">${value}</div>
       </div>
     `).join("");
+    box.querySelectorAll("[data-overview-tab]").forEach((button) => {
+      button.addEventListener("click", () => goToTab(button.dataset.overviewTab));
+    });
 
     renderDashboardRecentGames(s.recent_games_list || []);
     await loadSlotsDashboardCard();
@@ -1982,6 +2012,7 @@ async function main() {
   wireAuditFilterButtons();
   wireUserManageModal();
   document.getElementById("logout-btn")?.addEventListener("click", logout);
+  document.getElementById("sidebar-logout-btn")?.addEventListener("click", logout);
 
   if (state.inTelegram) {
     const loginScreen = document.getElementById("login-screen");

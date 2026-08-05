@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Safric Bingo – Admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="stylesheet" href="/static/css/admin.css?v={{ APP_VERSION }}">
@@ -21,21 +21,48 @@
 
   <!-- ── Admin Shell ────────────────────────────────────────────────── -->
   <div id="admin-shell" class="admin-shell hidden">
+    <a class="skip-link" href="#admin-main">Skip to main content</a>
+    <aside class="admin-sidebar" aria-label="Admin navigation">
+      <div class="admin-brand"><span class="brand-mark">SB</span><span>Safric Admin</span></div>
+      <nav class="sidebar-nav">
+        <span class="nav-group-label">Workspace</span>
+        <button class="admin-nav-item active" data-tab="dashboard"><span class="nav-icon">⌂</span><span>Overview</span></button>
+        <span class="nav-group-label">Operations</span>
+        <button class="admin-nav-item" data-tab="deposits"><span class="nav-icon">↓</span><span>Deposits</span></button>
+        <button class="admin-nav-item" data-tab="withdrawals"><span class="nav-icon">↑</span><span>Withdrawals</span></button>
+        <button class="admin-nav-item" data-tab="games"><span class="nav-icon">◆</span><span>Games</span></button>
+        <button class="admin-nav-item" data-tab="users"><span class="nav-icon">◎</span><span>Players</span></button>
+        <span class="nav-group-label">Insights</span>
+        <button class="admin-nav-item" data-tab="economy"><span class="nav-icon">▥</span><span>Economy</span></button>
+        <button class="admin-nav-item" data-tab="referrals"><span class="nav-icon">◇</span><span>Referrals</span></button>
+        <span class="nav-group-label">Platform</span>
+        <button class="admin-nav-item" data-tab="broadcast"><span class="nav-icon">◁</span><span>Broadcast</span></button>
+        <button class="admin-nav-item" data-tab="payments"><span class="nav-icon">▰</span><span>Payment methods</span></button>
+        <button class="admin-nav-item super-only" data-tab="settings"><span class="nav-icon">⚙</span><span>Configuration</span></button>
+        <button class="admin-nav-item super-only" data-tab="admins"><span class="nav-icon">♢</span><span>Admin access</span></button>
+      </nav>
+      <div class="sidebar-account">
+        <span class="admin-avatar">A</span>
+        <div><strong>Administrator</strong><span id="sidebar-role">Secure session</span></div>
+        <button id="sidebar-logout-btn" class="sidebar-logout" aria-label="Log out" title="Log out">↪</button>
+      </div>
+    </aside>
 
-    <header class="app-topbar">
-      <span class="brand-mark">🚀</span>
-      <h1 id="topbar-title" class="topbar-title">Dashboard</h1>
-      <button id="topbar-refresh" class="icon-btn" title="Refresh" aria-label="Refresh this screen">↻</button>
-      <span id="role-badge" class="role-badge"></span>
-    </header>
+    <div class="admin-workspace">
+      <header class="app-topbar">
+        <div class="mobile-brand"><span class="brand-mark">SB</span></div>
+        <div class="topbar-heading"><h1 id="topbar-title" class="topbar-title">Dashboard</h1><span id="topbar-context">Live operations and platform health</span></div>
+        <button id="topbar-refresh" class="icon-btn" title="Refresh" aria-label="Refresh this screen">↻</button>
+        <span id="role-badge" class="role-badge"></span>
+      </header>
 
-    <main class="admin-main">
+    <main id="admin-main" class="admin-main">
 
       <!-- Dashboard -->
       <section id="tab-dashboard" class="tab-panel active" data-title="Dashboard">
         <header class="view-header">
           <div class="view-header-row">
-            <div><h2>System Analytics</h2><p class="muted">Live overview of bingo bot performance and financials.</p></div>
+            <div><h2>Operations overview</h2><p class="muted">What needs attention across money, games, players, and platform health.</p></div>
           </div>
         </header>
         <div id="live-game-banner"></div>
@@ -143,14 +170,6 @@
       <!-- Games -->
       <section id="tab-games" class="tab-panel" data-title="Games History">
         <header class="view-header">
-          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent bingo rounds and winners.</p></div></div>
-          <div class="chip-row">
-            <button class="filter-chip active" data-game-filter="all">📜 All history</button>
-            <button class="filter-chip" data-game-filter="waiting">⏳ Waiting</button>
-            <button class="filter-chip" data-game-filter="running">🟢 Running</button>
-            <button class="filter-chip" data-game-filter="ended">✅ Ended</button>
-            <button class="filter-chip" data-game-filter="terminated">⛔ Terminated</button>
-          </div>
           <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent rounds/spins and winners.</p></div></div>
         </header>
 
@@ -596,10 +615,10 @@
 
     <!-- Bottom Tab Bar -->
     <nav class="bottom-nav">
-      <button class="bottom-nav-item active" data-tab="dashboard"><span class="bn-icon">📊</span>Home</button>
-      <button class="bottom-nav-item" data-tab="deposits"><span class="bn-icon">💳</span>Deposits</button>
-      <button class="bottom-nav-item" data-tab="withdrawals"><span class="bn-icon">🏧</span>Withdraw</button>
-      <button class="bottom-nav-item" data-tab="economy"><span class="bn-icon">💰</span>Economy</button>
+      <button class="bottom-nav-item active" data-tab="dashboard"><span class="bn-icon">⌂</span>Today</button>
+      <button class="bottom-nav-item" data-tab="deposits"><span class="bn-icon">↓</span>Deposits</button>
+      <button class="bottom-nav-item" data-tab="withdrawals"><span class="bn-icon">↑</span>Withdraw</button>
+      <button class="bottom-nav-item" data-tab="games"><span class="bn-icon">◆</span>Games</button>
       <button class="bottom-nav-item" id="more-nav-btn"><span class="bn-icon">⋯</span>More</button>
     </nav>
 
@@ -609,7 +628,7 @@
       <div class="sheet-grabber"></div>
       <div class="sheet-title">Operations</div>
       <div class="sheet-grid">
-        <button class="sheet-tile" data-tab="games"><span class="st-icon">🎲</span>Games</button>
+        <button class="sheet-tile" data-tab="economy"><span class="st-icon">▥</span>Economy</button>
         <button class="sheet-tile" data-tab="users"><span class="st-icon">👥</span>Users</button>
         <button class="sheet-tile" data-tab="referrals"><span class="st-icon">🤝</span>Referrals</button>
         <button class="sheet-tile" data-tab="payments"><span class="st-icon">⚙️</span>Payments</button>
@@ -621,6 +640,7 @@
         <button class="sheet-tile" data-tab="settings"><span class="st-icon">🔧</span>Settings</button>
       </div>
       <button id="logout-btn" class="sheet-logout">Log out</button>
+    </div>
     </div>
 
   </div>
