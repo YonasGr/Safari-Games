@@ -20,13 +20,17 @@
     </button>
     <div class="topbar-brand">
       <span class="game-header-brand">
-        <span class="brand-logo" aria-hidden="true">🎱</span>
+        <span class="bingo-brand-mark" aria-hidden="true">B</span>
         <span class="brand-text">Bingo</span>
       </span>
       <span class="track-header-brand">
         <img src="/static/img/safari-games-logo.png" alt="Safari Games" class="track-header-logo">
         <span class="track-header-context">የቢንጎ ክፍሎች</span>
       </span>
+    </div>
+    <div class="room-header-context" aria-live="polite">
+      <span class="room-header-dot" aria-hidden="true"></span>
+      <span><strong id="current-room-name">Bingo</strong><small id="current-room-subtitle">Game room</small></span>
     </div>
     <div class="topbar-balances">
       <div id="balance-display" class="balance-pill" title="Balance, shared across every Safari Games game">
@@ -40,14 +44,14 @@
     </div>
     <div class="topbar-actions">
       <button id="rooms-btn" class="profile-icon-btn hidden" title="ክፍል ቀይር" aria-label="ክፍሎች">
-        <span class="profile-icon-emoji">🏠</span>
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20h-6v-6h-4v6H4v-9.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
       </button>
 
       <!-- Auto Bingo Toggle switch vertically below the profile button -->
       <div class="header-auto-toggle-box" title="Auto-claim BINGO the instant your card completes">
-        <span class="auto-toggle-text">Auto</span>
+        <span class="auto-toggle-text">Auto BINGO</span>
         <label class="switch header-switch">
-          <input type="checkbox" id="auto-bingo-toggle">
+          <input type="checkbox" id="auto-bingo-toggle" aria-label="Toggle Auto BINGO">
           <span class="slider round"></span>
         </label>
       </div>

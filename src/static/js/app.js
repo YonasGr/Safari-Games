@@ -135,6 +135,18 @@ function showView(id) {
   document.getElementById("app-shell")?.classList.toggle("track-select-active", id === "track-select-view");
 }
 
+function updateRoomHeader(trackId) {
+  const shell = document.getElementById("app-shell");
+  const meta = TRACK_META[trackId];
+  shell?.classList.toggle("bingo-room-active", Boolean(meta));
+  if (shell) shell.dataset.track = meta ? trackId : "";
+
+  const name = document.getElementById("current-room-name");
+  const subtitle = document.getElementById("current-room-subtitle");
+  if (name) name.textContent = meta?.title || "Bingo";
+  if (subtitle) subtitle.textContent = meta?.subtitle || "Game room";
+}
+
 function toast(msg, kind = "info") {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -527,6 +539,7 @@ async function selectTrack(trackId) {
   if (!TRACK_META[trackId]) return;
   state.track = trackId;
   state.room = null;
+  updateRoomHeader(trackId);
   document.getElementById("rooms-btn")?.classList.remove("hidden");
   showView("loading-view");
   try {
@@ -540,6 +553,7 @@ async function selectTrack(trackId) {
 async function switchToTrackSelect() {
   state.track = null;
   state.room = null;
+  updateRoomHeader(null);
   state.ws?.close();
   state.ws = null;
   showView("track-select-view");

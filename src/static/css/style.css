@@ -166,9 +166,21 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   align-items: center;
   gap: 0.35rem;
 }
+.bingo-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--festival-gold);
+  color: oklch(25% 0.06 85);
+  font-size: 0.85rem;
+  font-weight: 900;
+}
 .track-header-brand,
 .track-balance-label,
 .track-currency { display: none; }
+.room-header-context { display: none; }
 
 .brand-logo {
   font-size: 1.25rem;
@@ -323,6 +335,7 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
 }
 .profile-icon-btn:active { transform: scale(0.92); background: oklch(100% 0 0 / 0.22); }
 .profile-icon-emoji { font-size: 1.1rem; line-height: 1; }
+.profile-icon-btn svg { width: 18px; height: 18px; color: inherit; }
 
 /* Responsive top bar */
 @media (max-width: 480px) {
@@ -2075,4 +2088,129 @@ input:checked + .slider:before {
   .track-header-logo { width: 66px; height: 38px; }
   .track-header-context { display: none; }
   .track-select-active .balance-pill { min-width: 56px; padding-inline: 0.35rem; font-size: 0.64rem; }
+}
+
+/* In-room header: stable room identity plus only the controls used during
+   cartela selection, spectating, live play, and results. */
+.bingo-room-active:not(.track-select-active) #top-bar {
+  display: grid;
+  grid-template-columns: 42px auto minmax(130px, 1fr) auto auto;
+  grid-template-areas: "back brand room balances actions";
+  align-items: center;
+  gap: 0.65rem;
+  padding: max(0.45rem, env(safe-area-inset-top)) 0.8rem 0.5rem;
+  background: oklch(17% 0.022 165);
+  border-bottom: 1px solid oklch(30% 0.025 165);
+  box-shadow: none;
+}
+.bingo-room-active:not(.track-select-active) .game-back-btn {
+  grid-area: back;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  background: oklch(25% 0.022 165);
+  color: var(--ink);
+}
+.bingo-room-active:not(.track-select-active) .topbar-brand {
+  grid-area: brand;
+  margin: 0;
+}
+.bingo-room-active:not(.track-select-active) .room-header-context {
+  grid-area: room;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding-left: 0.75rem;
+  border-left: 1px solid oklch(100% 0 0 / 0.14);
+}
+.room-header-dot {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--success-green);
+  box-shadow: 0 0 0 3px oklch(60% 0.18 160 / 0.14);
+}
+.room-header-context strong,
+.room-header-context small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-header-context strong { color: var(--ink); font-size: 0.76rem; }
+.room-header-context small { margin-top: 0.05rem; color: var(--ink-muted); font-size: 0.55rem; }
+.bingo-room-active:not(.track-select-active) .topbar-balances {
+  grid-area: balances;
+  justify-self: end;
+  width: auto;
+  margin: 0;
+  gap: 0.3rem;
+}
+.bingo-room-active:not(.track-select-active) .balance-pill {
+  flex: 0 0 auto;
+  min-width: 62px;
+  max-width: none;
+  align-items: flex-end;
+  padding: 0.28rem 0.42rem;
+  border: 0;
+  background: oklch(24% 0.02 165);
+  font-size: 0.67rem;
+}
+.bingo-room-active:not(.track-select-active) .balance-label { font-size: 0.5rem; }
+.bingo-room-active:not(.track-select-active) .topbar-actions {
+  grid-area: actions;
+  flex-direction: row;
+  gap: 0.35rem;
+}
+.bingo-room-active:not(.track-select-active) .profile-icon-btn {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: oklch(25% 0.022 165);
+  color: oklch(84% 0.02 165);
+}
+.bingo-room-active:not(.track-select-active) .header-auto-toggle-box {
+  min-height: 36px;
+  padding: 0.2rem 0.45rem;
+  border: 0;
+  background: oklch(25% 0.022 165);
+}
+.bingo-room-active:not(.track-select-active) .auto-toggle-text { color: oklch(78% 0.02 165); font-size: 0.54rem; }
+
+.bingo-room-active[data-track="real_50"] .bingo-brand-mark {
+  background: oklch(72% 0.15 85);
+  color: oklch(25% 0.06 85);
+}
+.bingo-room-active[data-track="real_50"] .room-header-dot {
+  background: var(--festival-gold);
+  box-shadow: 0 0 0 3px oklch(72% 0.15 85 / 0.14);
+}
+.bingo-room-active[data-track="bonus"] .bingo-brand-mark {
+  background: oklch(65% 0.13 85);
+  color: oklch(23% 0.05 85);
+}
+.bingo-room-active[data-track="bonus"] .room-header-dot {
+  background: oklch(72% 0.13 85);
+  box-shadow: 0 0 0 3px oklch(72% 0.13 85 / 0.14);
+}
+.bingo-room-active[data-track="bonus"] #balance-display { opacity: 0.58; }
+.bingo-room-active[data-track="real_10"] #balance-bonus-pill,
+.bingo-room-active[data-track="real_50"] #balance-bonus-pill { opacity: 0.58; }
+
+@media (max-width: 680px) {
+  .bingo-room-active:not(.track-select-active) #top-bar {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "back brand actions"
+      "room balances balances";
+    gap: 0.45rem 0.55rem;
+    padding-inline: 0.65rem;
+  }
+  .bingo-room-active:not(.track-select-active) .room-header-context { padding-left: 0; border-left: 0; }
+  .bingo-room-active:not(.track-select-active) .topbar-balances { justify-self: end; }
+}
+
+@media (max-width: 380px) {
+  .bingo-room-active:not(.track-select-active) .brand-text { font-size: 0.92rem; }
+  .bingo-room-active:not(.track-select-active) .bingo-brand-mark { width: 25px; height: 25px; font-size: 0.75rem; }
+  .bingo-room-active:not(.track-select-active) .auto-toggle-text { display: none; }
+  .bingo-room-active:not(.track-select-active) .header-auto-toggle-box { padding-inline: 0.3rem; }
+  .bingo-room-active:not(.track-select-active) .balance-pill { min-width: 56px; padding-inline: 0.32rem; font-size: 0.62rem; }
 }
