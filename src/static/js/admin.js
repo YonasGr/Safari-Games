@@ -278,6 +278,23 @@ function wireTopbarRefresh() {
   });
 }
 
+function wireCommandCenter() {
+  document.querySelectorAll("[data-jump-tab]").forEach((button) => {
+    button.addEventListener("click", () => goToTab(button.dataset.jumpTab));
+  });
+
+  const settingsButtons = [...document.querySelectorAll("[data-settings-view]")];
+  const settingsPanels = [...document.querySelectorAll("[data-settings-panel]")];
+  settingsButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const view = button.dataset.settingsView;
+      settingsButtons.forEach((item) => item.classList.toggle("active", item === button));
+      settingsPanels.forEach((panel) => panel.classList.toggle("active", panel.dataset.settingsPanel === view));
+      document.querySelector("#tab-settings .page-heading")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  });
+}
+
 /* ===========================================================================
    Super Admin panel
    =========================================================================== */
@@ -2011,6 +2028,7 @@ async function main() {
   wireTopbarRefresh();
   wireAuditFilterButtons();
   wireUserManageModal();
+  wireCommandCenter();
   document.getElementById("logout-btn")?.addEventListener("click", logout);
   document.getElementById("sidebar-logout-btn")?.addEventListener("click", logout);
 

@@ -1,699 +1,141 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Safric Bingo – Admin</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="/static/css/admin.css?v={{ APP_VERSION }}">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Safric Bingo — Admin</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="/static/css/admin.css?v={{ APP_VERSION }}">
 </head>
 <body>
 <div id="admin-app">
-
-  <!-- ── Login Screen (populated by admin.js — auth flow is unchanged) ─── -->
   <div id="login-screen" class="panel">
-    <div class="panel-card">
-      <div class="panel-logo">🚀</div>
-      <h2>Admin Login</h2>
-      <p class="muted">This panel is available only from Telegram and requires an authenticator-app code.</p>
-    </div>
+    <div class="panel-card"><div class="panel-logo">🚀</div><h2>Admin Login</h2><p class="muted">This panel is available only from Telegram and requires an authenticator-app code.</p></div>
   </div>
 
-  <!-- ── Admin Shell ────────────────────────────────────────────────── -->
   <div id="admin-shell" class="admin-shell hidden">
     <a class="skip-link" href="#admin-main">Skip to main content</a>
-    <aside class="admin-sidebar" aria-label="Admin navigation">
-      <div class="admin-brand"><span class="brand-mark">SB</span><span>Safric Admin</span></div>
-      <nav class="sidebar-nav">
-        <span class="nav-group-label">Workspace</span>
-        <button class="admin-nav-item active" data-tab="dashboard"><span class="nav-icon">⌂</span><span>Overview</span></button>
-        <span class="nav-group-label">Operations</span>
-        <button class="admin-nav-item" data-tab="deposits"><span class="nav-icon">↓</span><span>Deposits</span></button>
-        <button class="admin-nav-item" data-tab="withdrawals"><span class="nav-icon">↑</span><span>Withdrawals</span></button>
-        <button class="admin-nav-item" data-tab="games"><span class="nav-icon">◆</span><span>Games</span></button>
-        <button class="admin-nav-item" data-tab="users"><span class="nav-icon">◎</span><span>Players</span></button>
-        <span class="nav-group-label">Insights</span>
-        <button class="admin-nav-item" data-tab="economy"><span class="nav-icon">▥</span><span>Economy</span></button>
-        <button class="admin-nav-item" data-tab="referrals"><span class="nav-icon">◇</span><span>Referrals</span></button>
-        <span class="nav-group-label">Platform</span>
-        <button class="admin-nav-item" data-tab="broadcast"><span class="nav-icon">◁</span><span>Broadcast</span></button>
-        <button class="admin-nav-item" data-tab="payments"><span class="nav-icon">▰</span><span>Payment methods</span></button>
-        <button class="admin-nav-item super-only" data-tab="settings"><span class="nav-icon">⚙</span><span>Configuration</span></button>
-        <button class="admin-nav-item super-only" data-tab="admins"><span class="nav-icon">♢</span><span>Admin access</span></button>
+    <aside class="command-sidebar">
+      <div class="command-brand"><span class="brand-tile">SB</span><div><strong>Safric Admin</strong><span>Operations center</span></div></div>
+      <nav class="command-nav" aria-label="Admin sections">
+        <div class="nav-cluster"><span class="nav-heading">Workspace</span><button class="admin-nav-item active" data-tab="dashboard"><i>⌂</i>Overview</button></div>
+        <div class="nav-cluster"><span class="nav-heading">Operations</span><button class="admin-nav-item" data-tab="deposits"><i>↓</i>Deposits</button><button class="admin-nav-item" data-tab="withdrawals"><i>↑</i>Withdrawals</button><button class="admin-nav-item" data-tab="games"><i>◆</i>Games</button><button class="admin-nav-item" data-tab="users"><i>◎</i>Players</button></div>
+        <div class="nav-cluster"><span class="nav-heading">Insights</span><button class="admin-nav-item" data-tab="economy"><i>▥</i>Economy</button><button class="admin-nav-item" data-tab="referrals"><i>◇</i>Referrals</button></div>
+        <div class="nav-cluster"><span class="nav-heading">Platform</span><button class="admin-nav-item" data-tab="broadcast"><i>◁</i>Broadcast</button><button class="admin-nav-item" data-tab="payments"><i>▰</i>Payment methods</button><button class="admin-nav-item super-only" data-tab="settings"><i>⚙</i>Configuration</button><button class="admin-nav-item super-only" data-tab="admins"><i>♢</i>Admin access</button></div>
       </nav>
-      <div class="sidebar-account">
-        <span class="admin-avatar">A</span>
-        <div><strong>Administrator</strong><span id="sidebar-role">Secure session</span></div>
-        <button id="sidebar-logout-btn" class="sidebar-logout" aria-label="Log out" title="Log out">↪</button>
-      </div>
+      <div class="command-account"><span class="admin-avatar">A</span><div><strong>Administrator</strong><span id="sidebar-role">Secure session</span></div><button id="sidebar-logout-btn" aria-label="Log out" title="Log out">↪</button></div>
     </aside>
 
-    <div class="admin-workspace">
-      <header class="app-topbar">
-        <div class="mobile-brand"><span class="brand-mark">SB</span></div>
-        <div class="topbar-heading"><h1 id="topbar-title" class="topbar-title">Dashboard</h1><span id="topbar-context">Live operations and platform health</span></div>
-        <button id="topbar-refresh" class="icon-btn" title="Refresh" aria-label="Refresh this screen">↻</button>
+    <div class="command-workspace">
+      <header class="command-topbar">
+        <span class="mobile-brand brand-tile">SB</span>
+        <div class="topbar-copy"><h1 id="topbar-title">Dashboard</h1><span id="topbar-context">Live operations and platform health</span></div>
+        <button id="topbar-refresh" class="icon-btn" aria-label="Refresh this screen" title="Refresh">↻</button>
         <span id="role-badge" class="role-badge"></span>
       </header>
 
-    <main id="admin-main" class="admin-main">
-
-      <!-- Dashboard -->
-      <section id="tab-dashboard" class="tab-panel active" data-title="Dashboard">
-        <header class="view-header">
-          <div class="view-header-row">
-            <div><h2>Operations overview</h2><p class="muted">What needs attention across money, games, players, and platform health.</p></div>
+      <main id="admin-main" class="command-main">
+        <section id="tab-dashboard" class="tab-panel active">
+          <header class="page-heading"><div><h2>Operations overview</h2><p>What needs attention across money, games, players, and platform health.</p></div><span class="live-indicator"><i></i>Live data</span></header>
+          <div class="dashboard-layout">
+            <div class="dashboard-primary"><div id="live-game-banner"></div><div id="overview-stats" class="stat-grid overview-grid"></div></div>
+            <aside class="product-health"><div class="panel-heading"><div><h3>Game portfolio</h3><p>Today’s product activity</p></div></div><section class="product-health-row"><div class="product-monogram bingo">B</div><div><strong>Safari Bingo</strong><span>Live multiplayer rooms</span></div><span class="status-label online">Live</span></section><section class="product-health-row"><div class="product-monogram slots">S</div><div><strong>Fruit Slots</strong><span>Private beta performance</span></div><span class="status-label beta">Beta</span></section><section class="product-health-row"><div class="product-monogram keno">K</div><div><strong>Keno Master</strong><span>Round-based tickets</span></div><span class="status-label beta">Beta</span></section></aside>
           </div>
-        </header>
-        <div id="live-game-banner"></div>
-        <div id="overview-stats" class="stat-grid"></div>
-        <div class="section-card">
-          <div class="section-title">🎰 Fruit Slots <span class="slots-beta-tag">BETA</span></div>
-          <div id="slots-dashboard-card"></div>
-        </div>
-        <div class="section-card">
-          <div class="section-title">🎱 Keno Master <span class="slots-beta-tag">BETA</span></div>
-          <div id="keno-dashboard-card"></div>
-        </div>
-        <div id="recent-games-dashboard"></div>
-      </section>
+          <div class="dashboard-products"><article class="work-panel"><div class="panel-heading"><div><h3>Fruit Slots</h3><p>Wagering, payouts, and access</p></div><span class="status-label beta">Beta</span></div><div id="slots-dashboard-card"></div></article><article class="work-panel"><div class="panel-heading"><div><h3>Keno Master</h3><p>Tickets, payouts, and RTP</p></div><span class="status-label beta">Beta</span></div><div id="keno-dashboard-card"></div></article></div>
+          <article class="work-panel recent-activity"><div class="panel-heading"><div><h3>Recent rounds</h3><p>Latest Safari Bingo activity</p></div><button class="text-btn" data-jump-tab="games">Open history →</button></div><div id="recent-games-dashboard"></div></article>
+        </section>
 
-      <!-- Deposits -->
-      <section id="tab-deposits" class="tab-panel" data-title="Deposits">
-        <header class="view-header">
-          <div class="view-header-row">
-            <div>
-              <h2>Deposit Requests</h2>
-              <p class="muted">Review pending deposits or audit historical approvals.</p>
-            </div>
-          </div>
-          <div class="chip-row">
-            <button class="filter-chip active" data-deposit-filter="pending">⏳ Pending</button>
-            <button class="filter-chip" data-deposit-filter="approved">✅ Approved</button>
-            <button class="filter-chip" data-deposit-filter="rejected">❌ Rejected</button>
-            <button class="filter-chip" data-deposit-filter="all">📜 All history</button>
-          </div>
-        </header>
-        <div id="deposits-list" class="record-list"></div>
-      </section>
+        <section id="tab-deposits" class="tab-panel">
+          <header class="page-heading"><div><h2>Deposit review</h2><p>Verify incoming payments and keep a complete decision trail.</p></div></header>
+          <div class="queue-toolbar"><div class="filter-tabs"><button class="active" data-deposit-filter="pending">Pending</button><button data-deposit-filter="approved">Approved</button><button data-deposit-filter="rejected">Rejected</button><button data-deposit-filter="all">All history</button></div><span class="queue-guidance">Verify evidence before crediting a wallet</span></div>
+          <div id="deposits-list" class="record-list operation-list"></div>
+        </section>
 
-      <!-- Withdrawals -->
-      <section id="tab-withdrawals" class="tab-panel" data-title="Withdrawals">
-        <header class="view-header">
-          <div class="view-header-row">
-            <div>
-              <h2>Withdrawal Requests</h2>
-              <p class="muted">Pay out pending withdrawals or review past payouts.</p>
-            </div>
-          </div>
-          <div class="chip-row">
-            <button class="filter-chip active" data-withdrawal-filter="pending">⏳ Pending</button>
-            <button class="filter-chip" data-withdrawal-filter="approved">✅ Paid</button>
-            <button class="filter-chip" data-withdrawal-filter="rejected">❌ Rejected</button>
-            <button class="filter-chip" data-withdrawal-filter="all">📜 All history</button>
-          </div>
-        </header>
-        <div id="withdrawals-list" class="record-list"></div>
-      </section>
+        <section id="tab-withdrawals" class="tab-panel">
+          <header class="page-heading"><div><h2>Withdrawal review</h2><p>Confirm payout details, pay players, and audit previous decisions.</p></div></header>
+          <div class="queue-toolbar"><div class="filter-tabs"><button class="active" data-withdrawal-filter="pending">Pending</button><button data-withdrawal-filter="approved">Paid</button><button data-withdrawal-filter="rejected">Rejected</button><button data-withdrawal-filter="all">All history</button></div><span class="queue-guidance warning">Payout actions move real money</span></div>
+          <div id="withdrawals-list" class="record-list operation-list"></div>
+        </section>
 
-      <!-- Economy -->
-      <section id="tab-economy" class="tab-panel" data-title="Economy">
-        <header class="view-header">
-          <div class="view-header-row">
-            <div><h2>Economy</h2><p class="muted">Wallet totals, revenue trends, and player ledgers.</p></div>
-          </div>
-        </header>
+        <section id="tab-economy" class="tab-panel">
+          <header class="page-heading"><div><h2>Economy</h2><p>Understand wallet liabilities, money movement, and game performance.</p></div></header>
+          <div id="economy-wallets" class="stat-grid wallet-grid"></div>
+          <div class="economy-layout"><article class="work-panel chart-panel"><div class="panel-heading"><div><h3>30-day money movement</h3><p>Deposits, stakes, and payouts</p></div></div><div id="economy-chart" class="economy-chart"></div></article><article class="work-panel ledger-search"><div class="panel-heading"><div><h3>Player ledger</h3><p>Investigate a player’s complete transaction trail</p></div></div><div class="search-row"><input id="economy-user-search" class="admin-search" placeholder="Name or Telegram ID"><button id="economy-user-load-btn" class="primary-btn">Search</button></div><div id="economy-user-history"></div></article></div>
+          <article class="work-panel"><div class="panel-heading"><div><h3>Safari Bingo lifetime totals</h3><p>Financial performance across completed activity</p></div></div><div id="economy-summary" class="stat-grid report-grid"></div></article>
+          <div class="dashboard-products"><article class="work-panel"><div class="panel-heading"><div><h3>Fruit Slots economy</h3><p>Lifetime and today</p></div><span class="status-label beta">Beta</span></div><div id="economy-slots-stats" class="stat-grid report-grid compact"></div></article><article class="work-panel"><div class="panel-heading"><div><h3>Keno Master economy</h3><p>Lifetime and today</p></div><span class="status-label beta">Beta</span></div><div id="economy-keno-stats" class="stat-grid report-grid compact"></div></article></div>
+          <article class="work-panel"><div class="panel-heading"><div><h3>Player leaders</h3><p>Highest financial activity</p></div><div class="segmented"><button class="active" data-leader-tab="depositors">Top depositors</button><button data-leader-tab="winners">Top winners</button></div></div><div id="economy-top-depositors" class="record-list"></div><div id="economy-top-winners" class="record-list hidden"></div></article>
+        </section>
 
-        <div class="section-title">💰 Live wallet balances</div>
-        <div id="economy-wallets" class="stat-grid cols-3"></div>
+        <section id="tab-games" class="tab-panel">
+          <header class="page-heading"><div><h2>Game operations</h2><p>Audit rounds, spins, tickets, winners, and operational interventions.</p></div></header>
+          <div class="product-switcher"><button class="active" data-game-type-tab="bingo"><span class="product-monogram bingo">B</span><span><strong>Safari Bingo</strong><small>Rounds and rooms</small></span></button><button data-game-type-tab="slots"><span class="product-monogram slots">S</span><span><strong>Fruit Slots</strong><small>Spin history</small></span></button><button data-game-type-tab="keno"><span class="product-monogram keno">K</span><span><strong>Keno Master</strong><small>Ticket history</small></span></button></div>
+          <article id="games-bingo-panel" class="work-panel game-history-panel"><div class="panel-heading"><div><h3>Safari Bingo rounds</h3><p>Running, waiting, completed, and terminated rooms</p></div><div class="filter-tabs compact"><button class="active" data-game-filter="all">All</button><button data-game-filter="waiting">Waiting</button><button data-game-filter="running">Running</button><button data-game-filter="ended">Ended</button><button data-game-filter="terminated">Terminated</button></div></div><div id="games-list" class="record-list"></div></article>
+          <article id="games-slots-panel" class="work-panel game-history-panel hidden"><div class="panel-heading"><div><h3>Fruit Slots spins</h3><p>Bet, outcome, funding source, and balances</p></div><div class="filter-tabs compact"><button class="active" data-slots-filter="all">All spins</button><button data-slots-filter="wins">Wins only</button></div></div><div id="slot-spins-list" class="record-list"></div></article>
+          <article id="games-keno-panel" class="work-panel game-history-panel hidden"><div class="panel-heading"><div><h3>Keno Master tickets</h3><p>Picks, hits, payouts, and settlement state</p></div><div class="filter-tabs compact"><button class="active" data-keno-filter="all">All tickets</button><button data-keno-filter="wins">Wins only</button></div></div><div id="keno-tickets-list" class="record-list"></div></article>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">📊 Last 30 days — revenue trend</div>
-          <div id="economy-chart" class="economy-chart"></div>
-        </div>
+        <section id="tab-users" class="tab-panel">
+          <header class="page-heading"><div><h2>Player directory</h2><p>Find an account, inspect wallets, and manage access safely.</p></div><label class="page-search"><span class="sr-only">Search players</span><input id="users-search" class="admin-search" placeholder="Search name or Telegram ID"></label></header>
+          <div id="users-list" class="record-list directory-list"></div>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">📈 Lifetime totals (Safari Bingo)</div>
-          <div id="economy-summary" class="stat-grid"></div>
-        </div>
+        <section id="tab-referrals" class="tab-panel">
+          <header class="page-heading"><div><h2>Referral programme</h2><p>Track inviters, joined players, caps, and bonus distributions.</p></div></header><div id="referrals-summary" class="stat-grid referral-grid"></div><article class="work-panel"><div class="panel-heading"><div><h3>Referral relationships</h3><p>Inviters and their awarded players</p></div></div><div id="referrals-list" class="record-list"></div></article>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">🎰 Fruit Slots economy <span class="slots-beta-tag">BETA</span></div>
-          <div id="economy-slots-stats" class="stat-grid"></div>
-        </div>
+        <section id="tab-broadcast" class="tab-panel">
+          <header class="page-heading"><div><h2>Broadcast center</h2><p>Compose a Telegram announcement, preview its content, and monitor delivery.</p></div></header>
+          <form id="broadcast-form" class="broadcast-workspace"><div class="broadcast-compose work-panel"><div class="panel-heading"><div><h3>Message</h3><p>Plain text is the most reliable delivery format</p></div></div><div class="field"><label for="broadcast-text">Announcement text</label><textarea id="broadcast-text" rows="7" maxlength="4096" placeholder="Write the announcement players should receive…"></textarea><p class="field-help">Maximum 4,096 characters. An image-only announcement is also supported.</p></div><div class="field"><label for="broadcast-photo">Image <span>Optional</span></label><div class="broadcast-image-picker"><input id="broadcast-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"><label class="broadcast-image-select" for="broadcast-photo">Choose image</label><span id="broadcast-photo-name" class="field-help">JPEG, PNG, or WebP · up to 5 MB</span></div></div><div id="broadcast-image-preview" class="broadcast-image-preview hidden"><img id="broadcast-photo-preview" alt="Selected broadcast image preview"><button id="broadcast-photo-remove" type="button">Remove image</button></div></div>
+          <aside class="broadcast-options work-panel"><div class="panel-heading"><div><h3>Action buttons</h3><p>Optional · up to three</p></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-1-text">Button 1 label</label><input id="broadcast-button-1-text" maxlength="64" placeholder="Open Safric Bingo"></div><div class="field"><label for="broadcast-button-1-url">Button 1 URL</label><input id="broadcast-button-1-url" type="url" placeholder="https://…"></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-2-text">Button 2 label</label><input id="broadcast-button-2-text" maxlength="64" placeholder="Optional"></div><div class="field"><label for="broadcast-button-2-url">Button 2 URL</label><input id="broadcast-button-2-url" type="url" placeholder="https://…"></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-3-text">Button 3 label</label><input id="broadcast-button-3-text" maxlength="64" placeholder="Optional"></div><div class="field"><label for="broadcast-button-3-url">Button 3 URL</label><input id="broadcast-button-3-url" type="url" placeholder="https://…"></div></div><div class="broadcast-submit"><p>Delivery is automatically rate-limited for Telegram.</p><button id="broadcast-submit" type="submit" class="primary-btn">Send broadcast</button><p id="broadcast-result" class="field-help" aria-live="polite"></p></div></aside></form>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">🎱 Keno Master economy <span class="slots-beta-tag">BETA</span></div>
-          <div id="economy-keno-stats" class="stat-grid"></div>
-        </div>
+        <section id="tab-payments" class="tab-panel">
+          <header class="page-heading"><div><h2>Payment methods</h2><p>Manage the accounts players see for deposits and withdrawals.</p></div></header>
+          <div class="split-workspace"><article class="work-panel"><div class="panel-heading"><div><h3>Configured methods</h3><p>Availability and supported operations</p></div></div><div id="payment-methods-list" class="record-list"></div></article><aside class="work-panel editor-panel"><div class="panel-heading"><div><h3>Add or update a method</h3><p>Changes affect the player payment flow</p></div></div><form id="payment-method-form" class="admin-form"><input type="hidden" id="pm-id"><div class="form-grid"><div class="field"><label for="pm-key">Provider key</label><input id="pm-key" required placeholder="telebirr"></div><div class="field"><label for="pm-name">Display name</label><input id="pm-name" required placeholder="Telebirr"></div><div class="field"><label for="pm-account">Account number or handle</label><input id="pm-account" required placeholder="09XXXXXXXX"></div><div class="field"><label for="pm-holder">Account holder</label><input id="pm-holder" placeholder="Account holder name"></div></div><div class="field"><label for="pm-instructions">Player instructions</label><textarea id="pm-instructions" rows="3" placeholder="Optional payment guidance…"></textarea></div><div class="toggle-stack"><div class="toggle-row"><div><strong>Active</strong><span>Visible to players</span></div><label class="toggle-switch"><input type="checkbox" id="pm-active" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="toggle-row"><div><strong>Accept deposits</strong><span>Players can submit money in</span></div><label class="toggle-switch"><input type="checkbox" id="pm-deposit" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="toggle-row"><div><strong>Allow withdrawals</strong><span>Players can receive payouts</span></div><label class="toggle-switch"><input type="checkbox" id="pm-withdrawal" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div></div><button class="primary-btn" type="submit">Save payment method</button></form></aside></div>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">🏆 Leaderboards</div>
-          <div class="leader-toggle">
-            <button class="active" data-leader-tab="depositors">Top Depositors</button>
-            <button data-leader-tab="winners">Top Winners</button>
-          </div>
-          <div id="economy-top-depositors" class="record-list"></div>
-          <div id="economy-top-winners" class="record-list hidden"></div>
-        </div>
+        <section id="tab-admins" class="tab-panel">
+          <header class="page-heading"><div><h2>Admin access</h2><p>Review privileged accounts and grant access deliberately.</p></div></header><div class="split-workspace"><div><div id="super-admin-panel"></div><article class="work-panel"><div class="panel-heading"><div><h3>Current administrators</h3><p>Accounts with panel access</p></div></div><div id="admins-list" class="record-list"></div></article></div><aside class="work-panel editor-panel"><div class="panel-heading"><div><h3>Add an administrator</h3><p>The Telegram account will receive operational access</p></div></div><form id="add-admin-form" class="admin-form"><div class="field"><label for="new-admin-id">Telegram numeric ID</label><input id="new-admin-id" required inputmode="numeric" placeholder="e.g. 12345678"><p class="field-help">Confirm the ID with the person before granting access.</p></div><button class="primary-btn" type="submit">Add administrator</button></form></aside></div>
+        </section>
 
-        <div class="section-card">
-          <div class="section-title">🔍 Player ledger lookup</div>
-          <div class="search-row">
-            <input id="economy-user-search" class="admin-search" type="text" placeholder="Name or Telegram ID…" />
-            <button id="economy-user-load-btn" class="primary-btn">Search</button>
-          </div>
-          <div id="economy-user-history"></div>
-        </div>
-      </section>
+        <section id="tab-settings" class="tab-panel">
+          <header class="page-heading"><div><h2>Game configuration</h2><p>Configure each product independently with clear save boundaries.</p></div></header>
+          <div class="settings-workspace"><nav class="settings-nav" aria-label="Configuration products"><button class="active" data-settings-view="bingo"><span class="product-monogram bingo">B</span><span><strong>Safari Bingo</strong><small>Rooms, economy, limits</small></span></button><button data-settings-view="slots"><span class="product-monogram slots">S</span><span><strong>Fruit Slots</strong><small>Access, bets, paytable</small></span></button><button data-settings-view="keno"><span class="product-monogram keno">K</span><span><strong>Keno Master</strong><small>Rounds, bets, paytable</small></span></button></nav>
+          <div class="settings-content">
+            <form id="settings-form" class="admin-form settings-view active" data-settings-panel="bingo">
+              <article class="settings-section"><div class="settings-heading"><div><h3>Room automation</h3><p>Bot participation is controlled independently for each room.</p></div></div><div class="room-settings-grid">
+                <section class="room-setting"><div class="toggle-row"><div><strong>Real Money · 10 ETB</strong><span>Uses withdrawable balances</span></div><label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-10"><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="inline-setting"><label for="s-max-bots-real-10">Maximum bots</label><input type="number" id="s-max-bots-real-10" min="1" max="50" placeholder="10"><button type="button" id="save-max-bots-real-10-btn" class="secondary-btn">Save</button></div></section>
+                <section class="room-setting"><div class="toggle-row"><div><strong>High Stakes · 50 ETB</strong><span>Uses withdrawable balances</span></div><label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-50"><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="inline-setting"><label for="s-max-bots-real-50">Maximum bots</label><input type="number" id="s-max-bots-real-50" min="1" max="50" placeholder="10"><button type="button" id="save-max-bots-real-50-btn" class="secondary-btn">Save</button></div></section>
+                <section class="room-setting"><div class="toggle-row"><div><strong>Bonus Room</strong><span>Uses bonus credit only</span></div><label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-bonus"><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="inline-setting"><label for="s-max-bots-bonus">Maximum bots</label><input type="number" id="s-max-bots-bonus" min="1" max="50" placeholder="10"><button type="button" id="save-max-bots-bonus-btn" class="secondary-btn">Save</button></div></section>
+              </div><div class="master-control toggle-row"><div><strong>Player deposits</strong><span>Master switch for new deposit requests</span></div><label class="toggle-switch"><input type="checkbox" id="s-deposits-enabled" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Game economy</h3><p>Stakes, bonuses, payout ratio, and participation rules.</p></div></div><div class="form-grid settings-fields"><div class="field"><label for="s-stake">Real Money stake</label><input type="number" id="s-stake" placeholder="10"></div><div class="field"><label for="s-stake-real-50">High Stakes stake</label><input type="number" id="s-stake-real-50" placeholder="50"></div><div class="field"><label for="s-stake-bonus">Bonus Room stake</label><input type="number" id="s-stake-bonus" placeholder="10"></div><div class="field"><label for="s-bonus">Registration bonus</label><input type="number" id="s-bonus" placeholder="50"></div><div class="field"><label for="s-referral-bonus">Referral bonus</label><input type="number" id="s-referral-bonus" placeholder="20"></div><div class="field"><label for="s-referral-cap">Referral cap</label><input type="number" id="s-referral-cap" min="0" placeholder="3"></div><div class="field"><label for="s-payout">Payout ratio</label><input type="number" step="0.01" id="s-payout" placeholder="0.9"></div><div class="field"><label for="s-cards-per-player">Cartelas per player</label><input type="number" id="s-cards-per-player" min="1" max="10" placeholder="2"></div><div class="field"><label for="s-min-players">Minimum players</label><input type="number" id="s-min-players" min="2" placeholder="2"></div><div class="field"><label for="s-countdown">Lobby countdown (s)</label><input type="number" id="s-countdown" placeholder="30"></div><div class="field"><label for="s-draw-interval">Draw interval (s)</label><input type="number" id="s-draw-interval" placeholder="4"></div><div class="field"><label for="s-cartela-min">Cartela minimum</label><input type="number" id="s-cartela-min" min="1" placeholder="1"></div><div class="field"><label for="s-cartela-max">Cartela maximum</label><input type="number" id="s-cartela-max" min="10" max="1000" placeholder="250"></div><div class="field"><label for="s-timeout">Inactivity timeout (min)</label><input type="number" id="s-timeout" min="0" max="120" placeholder="0"></div></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Money limits and support</h3><p>Player-facing transaction boundaries.</p></div></div><div class="form-grid settings-fields"><div class="field"><label for="s-min-dep">Minimum deposit</label><input type="number" id="s-min-dep" placeholder="50"></div><div class="field"><label for="s-max-dep">Maximum deposit</label><input type="number" id="s-max-dep" placeholder="5000"></div><div class="field"><label for="s-min-wd">Minimum withdrawal</label><input type="number" id="s-min-wd" placeholder="100"></div><div class="field"><label for="s-max-wd">Maximum withdrawal</label><input type="number" id="s-max-wd" placeholder="10000"></div><div class="field span-2"><label for="s-support-contact">Support Telegram username</label><input id="s-support-contact" placeholder="@safric_support_1"></div></div></article><div class="settings-savebar"><span>Applies only to Safari Bingo</span><button class="primary-btn" type="submit">Save Safari Bingo settings</button></div>
+            </form>
 
-      <!-- Games -->
-      <section id="tab-games" class="tab-panel" data-title="Games History">
-        <header class="view-header">
-          <div class="view-header-row"><div><h2>Games History</h2><p class="muted">Audit trail of recent rounds/spins and winners.</p></div></div>
-        </header>
+            <form id="slots-settings-form" class="admin-form settings-view" data-settings-panel="slots">
+              <article class="settings-section"><div class="settings-heading"><div><h3>Fruit Slots availability <span id="slots-settings-beta-tag" class="status-label beta">Beta</span></h3><p>Control launch access independently from other games.</p></div></div><div class="toggle-stack"><div class="toggle-row"><div><strong>Game enabled</strong><span>Master availability switch</span></div><label class="toggle-switch"><input type="checkbox" id="ss-enabled" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="toggle-row"><div><strong>Admin-only testing</strong><span>Only configured admins can open Fruit Slots</span></div><label class="toggle-switch"><input type="checkbox" id="ss-admin-only" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Bet configuration</h3><p>Coin sizes and default active lines.</p></div></div><div class="form-grid settings-fields"><div class="field span-2"><label for="ss-coin-bet-options">Coin bet options (comma-separated ETB)</label><input id="ss-coin-bet-options" placeholder="5, 10, 20, 50, 100"></div><div class="field"><label for="ss-default-coin-bet">Default coin bet</label><input type="number" id="ss-default-coin-bet" min="1"></div><div class="field"><label for="ss-default-lines">Default active lines</label><input type="number" id="ss-default-lines" min="1" max="5"></div></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>First-deposit bonus</h3><p>Fruit Slots maintains its own bonus wallet.</p></div></div><div class="toggle-row"><div><strong>Welcome bonus enabled</strong><span>Credit only the player’s first approved deposit</span></div><label class="toggle-switch"><input type="checkbox" id="ss-deposit-bonus-enabled" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="field narrow-field"><label for="ss-deposit-bonus-percent">Bonus percentage</label><input type="number" id="ss-deposit-bonus-percent" min="0" max="100" placeholder="25"></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Symbol odds and paytable</h3><p>Weights control frequency; payouts determine the multiplier.</p></div><span class="rtp-readout">Estimated RTP <strong id="ss-estimated-rtp">—</strong></span></div><div class="slots-paytable-editor"><div class="slots-paytable-editor-header"><span>Symbol</span><span>Weight</span><span>Payout(s) ×</span></div><div id="slots-paytable-editor-rows"></div></div></article><div class="settings-savebar"><span>Applies only to Fruit Slots</span><button class="primary-btn" type="submit">Save Fruit Slots settings</button></div>
+            </form>
 
-        <div class="leader-toggle" style="margin-bottom:0.9rem;">
-          <button class="active" data-game-type-tab="bingo">🎲 Safari Bingo</button>
-          <button data-game-type-tab="slots">🎰 Fruit Slots</button>
-          <button data-game-type-tab="keno">🎱 Keno Master</button>
-        </div>
+            <form id="keno-settings-form" class="admin-form settings-view" data-settings-panel="keno">
+              <article class="settings-section"><div class="settings-heading"><div><h3>Keno Master availability <span id="keno-settings-beta-tag" class="status-label beta">Beta</span></h3><p>Control launch access independently from other games.</p></div></div><div class="toggle-stack"><div class="toggle-row"><div><strong>Game enabled</strong><span>Master availability switch</span></div><label class="toggle-switch"><input type="checkbox" id="ks-enabled" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="toggle-row"><div><strong>Admin-only testing</strong><span>Only configured admins can open Keno</span></div><label class="toggle-switch"><input type="checkbox" id="ks-admin-only" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Bets and round timing</h3><p>All players share the same Keno round clock.</p></div></div><div class="form-grid settings-fields"><div class="field span-2"><label for="ks-bet-options">Bet options (comma-separated ETB)</label><input id="ks-bet-options" placeholder="5, 10, 20, 50, 100"></div><div class="field"><label for="ks-default-bet">Default bet</label><input type="number" id="ks-default-bet" min="1"></div><div class="field"><label for="ks-bet-window">Betting window (s)</label><input type="number" id="ks-bet-window" min="10" placeholder="30"></div><div class="field"><label for="ks-draw-interval">Draw interval (s)</label><input type="number" id="ks-draw-interval" min="1" placeholder="2"></div><div class="field"><label for="ks-result-pause">Result pause (s)</label><input type="number" id="ks-result-pause" min="2" placeholder="6"></div></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>First-deposit bonus</h3><p>Keno maintains its own bonus wallet.</p></div></div><div class="toggle-row"><div><strong>Welcome bonus enabled</strong><span>Credit only the player’s first approved deposit</span></div><label class="toggle-switch"><input type="checkbox" id="ks-deposit-bonus-enabled" checked><span class="toggle-track"><span class="toggle-thumb"></span></span></label></div><div class="field narrow-field"><label for="ks-deposit-bonus-percent">Bonus percentage</label><input type="number" id="ks-deposit-bonus-percent" min="0" max="100" placeholder="25"></div></article>
+              <article class="settings-section"><div class="settings-heading"><div><h3>Keno paytable</h3><p>Multiplier by pick count and number of hits.</p></div><span class="rtp-readout" id="keno-estimated-rtp-help">Estimated RTP —</span></div><div class="keno-paytable-editor-tabs" id="keno-settings-paytable-tabs"></div><div class="slots-paytable-editor"><div class="slots-paytable-editor-header"><span>Hits</span><span>Multiplier ×</span><span></span></div><div id="keno-paytable-editor-rows"></div></div></article><div class="settings-savebar"><span>Applies only to Keno Master</span><button class="primary-btn" type="submit">Save Keno Master settings</button></div>
+            </form>
+          </div></div>
+        </section>
+      </main>
 
-        <div id="games-bingo-panel">
-          <div class="chip-row" style="margin-bottom:0.75rem;">
-            <button class="filter-chip active" data-game-filter="all">📜 All history</button>
-            <button class="filter-chip" data-game-filter="waiting">⏳ Waiting</button>
-            <button class="filter-chip" data-game-filter="running">🟢 Running</button>
-            <button class="filter-chip" data-game-filter="ended">✅ Ended</button>
-            <button class="filter-chip" data-game-filter="terminated">⛔ Terminated</button>
-          </div>
-          <div id="games-list" class="record-list"></div>
-        </div>
-
-        <div id="games-slots-panel" class="hidden">
-          <div class="chip-row" style="margin-bottom:0.75rem;">
-            <button class="filter-chip active" data-slots-filter="all">📜 All spins</button>
-            <button class="filter-chip" data-slots-filter="wins">🏆 Wins only</button>
-          </div>
-          <div id="slot-spins-list" class="record-list"></div>
-        </div>
-
-        <div id="games-keno-panel" class="hidden">
-          <div class="chip-row" style="margin-bottom:0.75rem;">
-            <button class="filter-chip active" data-keno-filter="all">📜 All tickets</button>
-            <button class="filter-chip" data-keno-filter="wins">🏆 Wins only</button>
-          </div>
-          <div id="keno-tickets-list" class="record-list"></div>
-        </div>
-      </section>
-
-      <!-- Users Directory -->
-      <section id="tab-users" class="tab-panel" data-title="User Directory">
-        <header class="view-header">
-          <div class="view-header-row">
-            <div>
-              <h2>User Directory</h2>
-              <p class="muted">Search players and manage accounts & wallets.</p>
-            </div>
-          </div>
-          <input id="users-search" class="admin-search" type="text" placeholder="Search by name or Telegram ID…" style="margin-top:0.75rem;" />
-        </header>
-        <div id="users-list" class="record-list"></div>
-      </section>
-
-      <!-- Referrals -->
-      <section id="tab-referrals" class="tab-panel" data-title="Referrals">
-        <header class="view-header">
-          <div class="view-header-row"><div><h2>Referral Programme</h2><p class="muted">Track inviters, invites, and bonus distributions.</p></div></div>
-        </header>
-        <div id="referrals-summary" class="stat-grid"></div>
-        <div id="referrals-list" class="record-list"></div>
-      </section>
-
-      <!-- Broadcast -->
-      <section id="tab-broadcast" class="tab-panel" data-title="Broadcast">
-        <header class="view-header">
-          <div><h2>Broadcast to Bot Users</h2><p class="muted">Send an update, image, or action link to every Telegram user. Delivery is rate-limited automatically.</p></div>
-        </header>
-        <div class="form-card broadcast-card">
-          <form id="broadcast-form" class="admin-form">
-            <div class="field">
-              <label for="broadcast-text">Message</label>
-              <textarea id="broadcast-text" rows="5" maxlength="4096" placeholder="Write the announcement your players should receive…"></textarea>
-              <p class="field-help">Plain text delivers most reliably. An image-only announcement is also supported.</p>
-            </div>
-            <div class="field">
-              <label for="broadcast-photo">Image (optional)</label>
-              <div class="broadcast-image-picker">
-                <input id="broadcast-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" />
-                <label class="broadcast-image-select" for="broadcast-photo">Choose image</label>
-                <span id="broadcast-photo-name" class="field-help">JPEG, PNG, or WebP · up to 5 MB</span>
-              </div>
-              <div id="broadcast-image-preview" class="broadcast-image-preview hidden">
-                <img id="broadcast-photo-preview" alt="Selected broadcast image preview" />
-                <button id="broadcast-photo-remove" type="button" class="broadcast-photo-remove">Remove image</button>
-              </div>
-            </div>
-            <div class="field">
-              <label>Action buttons <span class="muted">optional, up to 3</span></label>
-              <div class="form-grid">
-                <div class="field"><label for="broadcast-button-1-text">Button 1 label</label><input id="broadcast-button-1-text" maxlength="64" placeholder="Open Safric Bingo" /></div>
-                <div class="field"><label for="broadcast-button-1-url">Button 1 URL</label><input id="broadcast-button-1-url" type="url" placeholder="https://…" /></div>
-                <div class="field"><label for="broadcast-button-2-text">Button 2 label</label><input id="broadcast-button-2-text" maxlength="64" placeholder="Optional" /></div>
-                <div class="field"><label for="broadcast-button-2-url">Button 2 URL</label><input id="broadcast-button-2-url" type="url" placeholder="https://…" /></div>
-                <div class="field"><label for="broadcast-button-3-text">Button 3 label</label><input id="broadcast-button-3-text" maxlength="64" placeholder="Optional" /></div>
-                <div class="field"><label for="broadcast-button-3-url">Button 3 URL</label><input id="broadcast-button-3-url" type="url" placeholder="https://…" /></div>
-              </div>
-            </div>
-            <button id="broadcast-submit" type="submit" class="primary-btn">Send broadcast</button>
-            <p id="broadcast-result" class="field-help" aria-live="polite"></p>
-          </form>
-        </div>
-      </section>
-
-      <!-- Payment Methods -->
-      <section id="tab-payments" class="tab-panel" data-title="Payment Methods">
-        <header class="view-header">
-          <div class="view-header-row"><div><h2>Payment Methods</h2><p class="muted">Configure Telebirr, CBE, and other provider details.</p></div></div>
-        </header>
-        <div id="payment-methods-list" class="record-list"></div>
-        <div class="form-card">
-          <h3>Add / update a method</h3>
-          <form id="payment-method-form" class="admin-form">
-            <input type="hidden" id="pm-id" />
-            <div class="form-grid">
-              <div class="field">
-                <label for="pm-key">Key (e.g. telebirr, cbe)</label>
-                <input id="pm-key" required placeholder="telebirr" />
-              </div>
-              <div class="field">
-                <label for="pm-name">Display name</label>
-                <input id="pm-name" required placeholder="Telebirr" />
-              </div>
-              <div class="field">
-                <label for="pm-account">Account number / handle</label>
-                <input id="pm-account" required placeholder="09XXXXXXXX" />
-              </div>
-              <div class="field">
-                <label for="pm-holder">Account holder name</label>
-                <input id="pm-holder" placeholder="Account holder name" />
-              </div>
-            </div>
-            <div class="field">
-              <label for="pm-instructions">Instructions (optional)</label>
-              <textarea id="pm-instructions" rows="2" placeholder="Any special notes for the user…"></textarea>
-            </div>
-            <div class="toggle-group">
-              <div class="toggle-row">
-                <span class="toggle-label">Active</span>
-                <label class="toggle-switch"><input type="checkbox" id="pm-active" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-              <div class="toggle-row">
-                <span class="toggle-label">Supports deposit</span>
-                <label class="toggle-switch"><input type="checkbox" id="pm-deposit" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-              <div class="toggle-row">
-                <span class="toggle-label">Supports withdrawal</span>
-                <label class="toggle-switch"><input type="checkbox" id="pm-withdrawal" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-            </div>
-            <button type="submit" class="primary-btn">Save payment method</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- Admins -->
-      <section id="tab-admins" class="tab-panel" data-title="Admins">
-        <header class="view-header">
-          <div class="view-header-row"><div><h2>Platform Admins</h2><p class="muted">Grant or revoke administrative access.</p></div></div>
-        </header>
-        <div id="super-admin-panel"></div>
-        <div id="admins-list" class="record-list"></div>
-        <div class="form-card">
-          <h3>Add new admin</h3>
-          <form id="add-admin-form" class="admin-form">
-            <div class="field">
-              <label for="new-admin-id">Telegram numeric ID</label>
-              <input id="new-admin-id" required placeholder="e.g. 12345678" />
-            </div>
-            <button type="submit" class="primary-btn">Add admin</button>
-          </form>
-        </div>
-      </section>
-
-      <!-- Settings -->
-      <section id="tab-settings" class="tab-panel" data-title="System Settings">
-        <header class="view-header">
-          <div class="view-header-row"><div><h2>System Settings</h2><p class="muted">Tune stakes, payouts, limits, and automation.</p></div></div>
-        </header>
-        <form id="settings-form" class="admin-form">
-
-          <div class="settings-group">
-            <div class="settings-group-title">🇪🇹 Safari Bingo settings</div>
-            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">Everything below configures Bingo only. Fruit Slots has its own settings group further down.</p>
-          </div>
-
-          <div class="settings-group">
-            <div class="settings-group-title">🤖 Automated systems (per room)</div>
-            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">
-              Each of the 3 rooms has its own bot toggle and its own max-bots count - turning bots
-              on for one room does NOT affect the others.
-            </p>
-
-            <div class="toggle-row" style="margin-bottom:0.6rem;">
-              <div class="trow-text">
-                <div class="toggle-label">💵 Real Money Room (10 birr) bots</div>
-                <p class="muted small">Bots joining this room stake and win/lose REAL, withdrawable money.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-10" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-            <div class="field">
-              <label for="s-max-bots-real-10">Max bots per round - Real Money (10 birr)</label>
-              <div class="inline-save-row">
-                <input type="number" id="s-max-bots-real-10" placeholder="10" min="1" max="50" />
-                <button type="button" id="save-max-bots-real-10-btn" class="btn btn-ghost">Save</button>
-              </div>
-            </div>
-
-            <div class="settings-divider"></div>
-
-            <div class="toggle-row" style="margin-bottom:0.6rem;">
-              <div class="trow-text">
-                <div class="toggle-label">🔥 High Stakes Room (50 birr) bots</div>
-                <p class="muted small">Bots joining this room stake and win/lose REAL, withdrawable money.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-real-50" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-            <div class="field">
-              <label for="s-max-bots-real-50">Max bots per round - High Stakes (50 birr)</label>
-              <div class="inline-save-row">
-                <input type="number" id="s-max-bots-real-50" placeholder="10" min="1" max="50" />
-                <button type="button" id="save-max-bots-real-50-btn" class="btn btn-ghost">Save</button>
-              </div>
-            </div>
-
-            <div class="settings-divider"></div>
-
-            <div class="toggle-row" style="margin-bottom:0.6rem;">
-              <div class="trow-text">
-                <div class="toggle-label">🎁 Bonus Room bots</div>
-                <p class="muted small">Bots joining this room stake and win/lose bonus credit ONLY - never real money.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="s-bot-enabled-bonus" /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-            <div class="field">
-              <label for="s-max-bots-bonus">Max bots per round - Bonus Room</label>
-              <div class="inline-save-row">
-                <input type="number" id="s-max-bots-bonus" placeholder="10" min="1" max="50" />
-                <button type="button" id="save-max-bots-bonus-btn" class="btn btn-ghost">Save</button>
-              </div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row">
-                <div class="trow-text">
-                  <div class="toggle-label">Player deposits</div>
-                  <p class="muted small">Master switch to accept or pause new deposit requests.</p>
-                </div>
-                <label class="toggle-switch"><input type="checkbox" id="s-deposits-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-            </div>
-          </div>
-
-          <div class="settings-group">
-            <div class="settings-group-title">🎮 Game economy</div>
-            <div class="form-grid">
-              <div class="field"><label for="s-stake">💵 Real Money Room (10 birr) stake</label><input type="number" id="s-stake" placeholder="10" /></div>
-              <div class="field"><label for="s-stake-real-50">🔥 High Stakes Room stake</label><input type="number" id="s-stake-real-50" placeholder="50" /></div>
-              <div class="field"><label for="s-stake-bonus">🎁 Bonus Room stake (bonus credit)</label><input type="number" id="s-stake-bonus" placeholder="10" /></div>
-              <div class="field"><label for="s-bonus">Registration bonus (ETB)</label><input type="number" id="s-bonus" placeholder="50" /></div>
-              <div class="field"><label for="s-referral-bonus">Referral bonus per invite (ETB)</label><input type="number" id="s-referral-bonus" placeholder="20" /></div>
-              <div class="field"><label for="s-referral-cap">Max referrals per user</label><input type="number" id="s-referral-cap" placeholder="3" min="0" /></div>
-              <div class="field"><label for="s-payout">Payout ratio (0–1)</label><input type="number" step="0.01" id="s-payout" placeholder="0.9" /></div>
-              <div class="field"><label for="s-cards-per-player">Max cartelas per player</label><input type="number" id="s-cards-per-player" placeholder="2" min="1" max="10" /></div>
-              <div class="field"><label for="s-min-players">Min players to start</label><input type="number" id="s-min-players" placeholder="2" min="2" /></div>
-              <div class="field"><label for="s-countdown">Lobby countdown (s)</label><input type="number" id="s-countdown" placeholder="30" /></div>
-              <div class="field"><label for="s-draw-interval">Draw interval (s)</label><input type="number" id="s-draw-interval" placeholder="4" /></div>
-              <div class="field"><label for="s-cartela-min">Cartela range (min)</label><input type="number" id="s-cartela-min" placeholder="1" min="1" /></div>
-              <div class="field"><label for="s-cartela-max">Cartela range (max)</label><input type="number" id="s-cartela-max" placeholder="250" min="10" max="1000" /></div>
-              <div class="field"><label for="s-timeout">Inactivity timeout (min, 0=off)</label><input type="number" id="s-timeout" placeholder="0" min="0" max="120" /></div>
-            </div>
-          </div>
-
-          <div class="settings-group">
-            <div class="settings-group-title">💳 Deposits & withdrawals</div>
-            <div class="form-grid">
-              <div class="field"><label for="s-min-dep">Min deposit (ETB)</label><input type="number" id="s-min-dep" placeholder="50" /></div>
-              <div class="field"><label for="s-max-dep">Max deposit (ETB)</label><input type="number" id="s-max-dep" placeholder="5000" /></div>
-              <div class="field"><label for="s-min-wd">Min withdrawal (ETB)</label><input type="number" id="s-min-wd" placeholder="100" /></div>
-              <div class="field"><label for="s-max-wd">Max withdrawal (ETB)</label><input type="number" id="s-max-wd" placeholder="10000" /></div>
-            </div>
-            <div class="field" style="margin-top:0.85rem;">
-              <label for="s-support-contact">Support contact (Telegram username)</label>
-              <input type="text" id="s-support-contact" placeholder="@safric_support_1" />
-            </div>
-          </div>
-
-          <button type="submit" class="primary-btn">Save Safari Bingo settings</button>
-        </form>
-
-        <!-- Fruit Slots has its OWN settings row/table (slots_settings) and its
-             own save endpoint (/api/admin/slots/settings) - deliberately a
-             separate <form> from Bingo's above, per-game not shared. -->
-        <form id="slots-settings-form" class="admin-form" style="margin-top:1.75rem;">
-          <div class="settings-group">
-            <div class="settings-group-title">🎰 Fruit Slots settings <span id="slots-settings-beta-tag" class="slots-beta-tag">BETA</span></div>
-            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">A separate 3×3 slot game. Uses the same real balance as Bingo; its bonus balance is its own, never Bingo's.</p>
-
-            <div class="toggle-row" style="margin-bottom:0.9rem;">
-              <div class="trow-text">
-                <div class="toggle-label">Game enabled</div>
-                <p class="muted small">Master switch. Off = nobody, including admins, can play.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="ss-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-            <div class="toggle-row" style="margin-bottom:1.1rem;">
-              <div class="trow-text">
-                <div class="toggle-label">Admin-only (private testing)</div>
-                <p class="muted small">While on, only accounts in the Admins tab may open /slots. Turn off to launch publicly.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="ss-admin-only" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-
-            <div class="form-grid">
-              <div class="field">
-                <label for="ss-coin-bet-options">Coin bet options (comma-separated ETB)</label>
-                <input type="text" id="ss-coin-bet-options" placeholder="5, 10, 20, 50, 100" />
-                <p class="field-help">Players pick one of these as their coin size; total bet = coin bet × active lines.</p>
-              </div>
-              <div class="field"><label for="ss-default-coin-bet">Default coin bet (ETB)</label><input type="number" id="ss-default-coin-bet" min="1" /></div>
-              <div class="field"><label for="ss-default-lines">Default active lines (1–5)</label><input type="number" id="ss-default-lines" min="1" max="5" /></div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row" style="margin-bottom:0.6rem;">
-                <div class="trow-text">
-                  <div class="toggle-label">First-deposit welcome bonus</div>
-                  <p class="muted small">Credited to Fruit Reels' own bonus balance the first time - and only the first time - a player's deposit is approved (via bot or admin panel).</p>
-                </div>
-                <label class="toggle-switch"><input type="checkbox" id="ss-deposit-bonus-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-              <div class="field">
-                <label for="ss-deposit-bonus-percent">Bonus percent of first deposit (0–100)</label>
-                <input type="number" id="ss-deposit-bonus-percent" min="0" max="100" placeholder="25" />
-                <p class="field-help">Typical range 20–30%. E.g. 25% on a 100 ETB first deposit credits 25 ETB in Fruit Reels bonus balance.</p>
-              </div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row" style="margin-bottom:0.5rem;">
-                <div class="trow-text">
-                  <div class="toggle-label">Paytable &amp; symbol odds</div>
-                  <p class="muted small">Wheel is the wild (substitutes any symbol; 3 wheels = jackpot). Shell pays even on a partial 1-or-2 match from the left; every other symbol needs 3-in-a-row. Weight = how often a symbol appears (higher = more common). Estimated RTP updates live as you edit.</p>
-                </div>
-              </div>
-              <div class="slots-paytable-editor">
-                <div class="slots-paytable-editor-header">
-                  <span>Symbol</span><span>Weight</span><span>Payout(s) ×</span>
-                </div>
-                <div id="slots-paytable-editor-rows"></div>
-              </div>
-              <p class="field-help" style="margin-top:0.6rem;">Estimated RTP (return to player): <strong id="ss-estimated-rtp">—</strong></p>
-            </div>
-          </div>
-
-          <button type="submit" class="primary-btn">Save Fruit Reels settings</button>
-
-        </form>
-
-        <!-- Keno Master has its OWN settings row/table (keno_settings) and its
-             own save endpoint (/api/admin/keno/settings) - deliberately a
-             separate <form>, per-game not shared with Bingo or Fruit Slots. -->
-        <form id="keno-settings-form" class="admin-form" style="margin-top:1.75rem;">
-          <div class="settings-group">
-            <div class="settings-group-title">🎱 Keno Master settings <span id="keno-settings-beta-tag" class="slots-beta-tag">BETA</span></div>
-            <p class="muted small" style="margin-top:-0.5rem;margin-bottom:0.9rem;">80-ball Keno, round-based (everyone in the same round). Uses the same real balance as Bingo &amp; Fruit Slots; its bonus balance is its own, never shared.</p>
-
-            <div class="toggle-row" style="margin-bottom:0.9rem;">
-              <div class="trow-text">
-                <div class="toggle-label">Game enabled</div>
-                <p class="muted small">Master switch. Off = nobody, including admins, can play.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="ks-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-            <div class="toggle-row" style="margin-bottom:1.1rem;">
-              <div class="trow-text">
-                <div class="toggle-label">Admin-only (private testing)</div>
-                <p class="muted small">While on, only accounts in the Admins tab may open /keno. Turn off to launch publicly.</p>
-              </div>
-              <label class="toggle-switch"><input type="checkbox" id="ks-admin-only" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-            </div>
-
-            <div class="form-grid">
-              <div class="field">
-                <label for="ks-bet-options">Bet options (comma-separated ETB)</label>
-                <input type="text" id="ks-bet-options" placeholder="5, 10, 20, 50, 100" />
-                <p class="field-help">Players pick one of these as their bet per ticket.</p>
-              </div>
-              <div class="field"><label for="ks-default-bet">Default bet (ETB)</label><input type="number" id="ks-default-bet" min="1" /></div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row" style="margin-bottom:0.6rem;">
-                <div class="trow-text">
-                  <div class="toggle-label">Round timing</div>
-                  <p class="muted small">All players share the same round clock. 20 numbers are always drawn per round; drawing time = 20 × draw interval.</p>
-                </div>
-              </div>
-              <div class="form-grid">
-                <div class="field"><label for="ks-bet-window">Betting window (s)</label><input type="number" id="ks-bet-window" min="10" placeholder="30" /></div>
-                <div class="field"><label for="ks-draw-interval">Draw interval per ball (s)</label><input type="number" id="ks-draw-interval" min="1" placeholder="2" /></div>
-                <div class="field"><label for="ks-result-pause">Result pause before next round (s)</label><input type="number" id="ks-result-pause" min="2" placeholder="6" /></div>
-              </div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row" style="margin-bottom:0.6rem;">
-                <div class="trow-text">
-                  <div class="toggle-label">First-deposit welcome bonus</div>
-                  <p class="muted small">Credited to Keno Master's own bonus balance the first time - and only the first time - a player's deposit is approved (via bot or admin panel). Never Bingo's or Fruit Reels' bonus.</p>
-                </div>
-                <label class="toggle-switch"><input type="checkbox" id="ks-deposit-bonus-enabled" checked /><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
-              </div>
-              <div class="field">
-                <label for="ks-deposit-bonus-percent">Bonus percent of first deposit (0–100)</label>
-                <input type="number" id="ks-deposit-bonus-percent" min="0" max="100" placeholder="25" />
-                <p class="field-help">Typical range 20–30%. E.g. 25% on a 100 ETB first deposit credits 25 ETB in Keno Master bonus balance.</p>
-              </div>
-            </div>
-
-            <div class="settings-divider">
-              <div class="toggle-row" style="margin-bottom:0.5rem;">
-                <div class="trow-text">
-                  <div class="toggle-label">Paytable</div>
-                  <p class="muted small">Multiplier × ticket bet, by picks count and numbers hit. Estimated RTP (exact, not simulated) is shown per picks-count and updates live as you edit.</p>
-                </div>
-              </div>
-              <div class="keno-paytable-editor-tabs" id="keno-settings-paytable-tabs"></div>
-              <div class="slots-paytable-editor">
-                <div class="slots-paytable-editor-header">
-                  <span>Hits</span><span>Multiplier ×</span><span></span>
-                </div>
-                <div id="keno-paytable-editor-rows"></div>
-              </div>
-              <p class="field-help" id="keno-estimated-rtp-help">Estimated RTP: —</p>
-            </div>
-          </div>
-
-          <button type="submit" class="primary-btn">Save Keno Master settings</button>
-
-        </form>
-
-      </section>
-
-    </main>
-
-    <!-- Bottom Tab Bar -->
-    <nav class="bottom-nav">
-      <button class="bottom-nav-item active" data-tab="dashboard"><span class="bn-icon">⌂</span>Today</button>
-      <button class="bottom-nav-item" data-tab="deposits"><span class="bn-icon">↓</span>Deposits</button>
-      <button class="bottom-nav-item" data-tab="withdrawals"><span class="bn-icon">↑</span>Withdraw</button>
-      <button class="bottom-nav-item" data-tab="games"><span class="bn-icon">◆</span>Games</button>
-      <button class="bottom-nav-item" id="more-nav-btn"><span class="bn-icon">⋯</span>More</button>
-    </nav>
-
-    <!-- More sheet -->
-    <div id="sheet-overlay" class="sheet-overlay"></div>
-    <div id="more-sheet" class="more-sheet">
-      <div class="sheet-grabber"></div>
-      <div class="sheet-title">Operations</div>
-      <div class="sheet-grid">
-        <button class="sheet-tile" data-tab="economy"><span class="st-icon">▥</span>Economy</button>
-        <button class="sheet-tile" data-tab="users"><span class="st-icon">👥</span>Users</button>
-        <button class="sheet-tile" data-tab="referrals"><span class="st-icon">🤝</span>Referrals</button>
-        <button class="sheet-tile" data-tab="payments"><span class="st-icon">⚙️</span>Payments</button>
-        <button class="sheet-tile" data-tab="broadcast"><span class="st-icon">📣</span>Broadcast</button>
-      </div>
-      <div class="sheet-title super-only">System</div>
-      <div class="sheet-grid super-only">
-        <button class="sheet-tile" data-tab="admins"><span class="st-icon">🛡️</span>Admins</button>
-        <button class="sheet-tile" data-tab="settings"><span class="st-icon">🔧</span>Settings</button>
-      </div>
-      <button id="logout-btn" class="sheet-logout">Log out</button>
-    </div>
-    </div>
-
-  </div>
-
-  <!-- User Management Modal -->
-  <div id="user-manage-modal" class="modal-overlay hidden" role="dialog" aria-labelledby="user-modal-title">
-    <div class="user-modal-card">
-      <div class="modal-header">
-        <h3 id="user-modal-title">👤 Manage Player</h3>
-        <button id="user-modal-close" class="modal-close-btn" aria-label="Close modal">&times;</button>
-      </div>
-
-      <div class="user-modal-nav">
-        <button class="user-modal-tab active" data-user-tab="overview">Overview</button>
-        <button class="user-modal-tab" data-user-tab="reset-balance">Balances</button>
-        <button class="user-modal-tab" data-user-tab="deposits">Deposits</button>
-        <button class="user-modal-tab" data-user-tab="withdrawals">Withdrawals</button>
-      </div>
-
-      <div class="user-modal-body">
-        <div id="um-tab-overview" class="um-tab-panel active">
-          <div id="um-player-details" class="um-details-grid"></div>
-          <div id="um-action-buttons" class="um-actions-row"></div>
-        </div>
-
-        <div id="um-tab-reset-balance" class="um-tab-panel">
-          <form id="um-reset-form" class="admin-form">
-            <input type="hidden" id="um-reset-player-id" />
-            <div class="form-grid">
-              <div class="field"><label for="um-balance">Real balance (ETB)</label><input type="number" id="um-balance" required placeholder="0" min="0" /></div>
-              <div class="field"><label for="um-won-balance">Won balance (ETB)</label><input type="number" id="um-won-balance" required placeholder="0" min="0" /></div>
-              <div class="field"><label for="um-bonus-balance">Bonus balance (ETB)</label><input type="number" id="um-bonus-balance" required placeholder="0" min="0" /></div>
-            </div>
-            <div class="field">
-              <label for="um-reset-note">Reason / note (optional)</label>
-              <input type="text" id="um-reset-note" placeholder="e.g. Manual correction" />
-            </div>
-            <button type="submit" class="primary-btn">Save balances</button>
-          </form>
-        </div>
-
-        <div id="um-tab-deposits" class="um-tab-panel">
-          <div id="um-deposits-list" class="record-list"></div>
-        </div>
-
-        <div id="um-tab-withdrawals" class="um-tab-panel">
-          <div id="um-withdrawals-list" class="record-list"></div>
-        </div>
-      </div>
+      <nav class="bottom-nav" aria-label="Primary mobile navigation"><button class="bottom-nav-item active" data-tab="dashboard"><span>⌂</span>Today</button><button class="bottom-nav-item" data-tab="deposits"><span>↓</span>Deposits</button><button class="bottom-nav-item" data-tab="withdrawals"><span>↑</span>Withdraw</button><button class="bottom-nav-item" data-tab="games"><span>◆</span>Games</button><button class="bottom-nav-item" id="more-nav-btn"><span>⋯</span>More</button></nav>
+      <div id="sheet-overlay" class="sheet-overlay"></div><aside id="more-sheet" class="more-sheet"><div class="sheet-grabber"></div><h2>More tools</h2><div class="sheet-grid"><button class="sheet-tile" data-tab="users"><span>◎</span>Players</button><button class="sheet-tile" data-tab="economy"><span>▥</span>Economy</button><button class="sheet-tile" data-tab="referrals"><span>◇</span>Referrals</button><button class="sheet-tile" data-tab="broadcast"><span>◁</span>Broadcast</button><button class="sheet-tile" data-tab="payments"><span>▰</span>Payments</button><button class="sheet-tile super-only" data-tab="settings"><span>⚙</span>Configuration</button><button class="sheet-tile super-only" data-tab="admins"><span>♢</span>Admin access</button></div><button id="logout-btn" class="sheet-logout">Log out</button></aside>
     </div>
   </div>
 
-  <div id="admin-toast" class="toast hidden"></div>
+  <div id="user-manage-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="user-modal-title"><div class="user-modal-card"><header class="modal-header"><div><span>Player management</span><h3 id="user-modal-title">Manage player</h3></div><button id="user-modal-close" class="modal-close-btn" aria-label="Close">×</button></header><nav class="user-modal-nav"><button class="user-modal-tab active" data-user-tab="overview">Overview</button><button class="user-modal-tab" data-user-tab="reset-balance">Balances</button><button class="user-modal-tab" data-user-tab="deposits">Deposits</button><button class="user-modal-tab" data-user-tab="withdrawals">Withdrawals</button></nav><div class="user-modal-body"><section id="um-tab-overview" class="um-tab-panel active"><div id="um-player-details" class="um-details-grid"></div><div id="um-action-buttons" class="um-actions-row"></div></section><section id="um-tab-reset-balance" class="um-tab-panel"><form id="um-reset-form" class="admin-form"><input type="hidden" id="um-reset-player-id"><div class="form-grid"><div class="field"><label for="um-balance">Real balance</label><input type="number" id="um-balance" required min="0"></div><div class="field"><label for="um-won-balance">Won balance</label><input type="number" id="um-won-balance" required min="0"></div><div class="field"><label for="um-bonus-balance">Bonus balance</label><input type="number" id="um-bonus-balance" required min="0"></div></div><div class="field"><label for="um-reset-note">Reason or audit note</label><input id="um-reset-note" placeholder="Manual correction"></div><button class="primary-btn" type="submit">Save balances</button></form></section><section id="um-tab-deposits" class="um-tab-panel"><div id="um-deposits-list" class="record-list"></div></section><section id="um-tab-withdrawals" class="um-tab-panel"><div id="um-withdrawals-list" class="record-list"></div></section></div></div></div>
+  <div id="admin-toast" class="toast hidden" role="status" aria-live="polite"></div>
 </div>
 <script src="/static/js/admin.js?v={{ APP_VERSION }}"></script>
 </body>
