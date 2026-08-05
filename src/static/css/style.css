@@ -161,6 +161,15 @@ h1, h2, h3 { text-wrap: balance; letter-spacing: -0.02em; }
   flex-shrink: 0;
 }
 
+.game-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.track-header-brand,
+.track-balance-label,
+.track-currency { display: none; }
+
 .brand-logo {
   font-size: 1.25rem;
   line-height: 1;
@@ -1973,4 +1982,97 @@ input:checked + .slider:before {
   .track-card-metrics { gap: 0.65rem; }
   .track-card-kind { display: none; }
   .track-card-action { padding-inline: 0.5rem; }
+}
+
+/* The room chooser has its own quiet lobby header. In-game views keep the
+   established Bingo controls above; showView() toggles this state. */
+.track-select-active #top-bar {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  grid-template-areas: "back brand balances";
+  align-items: center;
+  gap: 0.65rem;
+  padding: max(0.45rem, env(safe-area-inset-top)) 0.8rem 0.5rem;
+  background: oklch(17% 0.025 165);
+  border-bottom: 1px solid oklch(30% 0.025 165);
+  box-shadow: none;
+}
+.track-select-active .game-back-btn {
+  grid-area: back;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  background: oklch(25% 0.025 165);
+  color: var(--ink);
+}
+.track-select-active .topbar-brand {
+  grid-area: brand;
+  justify-self: start;
+  min-width: 0;
+}
+.track-select-active .game-header-brand { display: none; }
+.track-select-active .track-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+.track-header-logo {
+  display: block;
+  width: 76px;
+  height: 42px;
+  object-fit: contain;
+}
+.track-header-context {
+  padding-left: 0.55rem;
+  border-left: 1px solid oklch(100% 0 0 / 0.16);
+  color: oklch(82% 0.02 165);
+  font-size: 0.62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.track-select-active .topbar-balances {
+  grid-area: balances;
+  justify-self: end;
+  width: auto;
+  margin: 0;
+  gap: 0.3rem;
+}
+.track-select-active .balance-pill {
+  flex: 0 0 auto;
+  min-width: 64px;
+  max-width: none;
+  align-items: flex-end;
+  padding: 0.3rem 0.45rem;
+  border: 0;
+  background: oklch(25% 0.025 165);
+  color: var(--ink);
+  font-size: 0.7rem;
+}
+.track-select-active .balance-pill.bonus {
+  background: oklch(27% 0.04 85);
+  color: oklch(88% 0.06 85);
+}
+.track-select-active .balance-label {
+  color: oklch(72% 0.02 165);
+  font-size: 0.52rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.track-select-active .default-balance-label,
+.track-select-active .default-currency { display: none; }
+.track-select-active .track-balance-label,
+.track-select-active .track-currency { display: inline; }
+.track-select-active .topbar-actions { display: none; }
+
+@media (max-width: 420px) {
+  .track-select-active #top-bar {
+    grid-template-columns: 38px minmax(70px, 1fr) auto;
+    gap: 0.4rem;
+    padding-inline: 0.6rem;
+  }
+  .track-select-active .game-back-btn { width: 36px; height: 36px; }
+  .track-header-logo { width: 66px; height: 38px; }
+  .track-header-context { display: none; }
+  .track-select-active .balance-pill { min-width: 56px; padding-inline: 0.35rem; font-size: 0.64rem; }
 }

@@ -15,21 +15,27 @@
        Auto-Bingo toggle, "back to bingo lobby" and "back to game
        selection" navigation. No profile button here - see index.html. -->
   <header id="top-bar" class="hidden">
-    <button id="game-select-btn" class="game-back-btn" title="Back to game selection" aria-label="Back to game selection">
+    <button id="game-select-btn" class="game-back-btn" title="ወደ ጨዋታ ምርጫ ይመለሱ" aria-label="ወደ ጨዋታ ምርጫ ይመለሱ">
       <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
     </button>
     <div class="topbar-brand">
-      <span class="brand-logo" aria-hidden="true">🎱</span>
-      <span class="brand-text">Bingo</span>
+      <span class="game-header-brand">
+        <span class="brand-logo" aria-hidden="true">🎱</span>
+        <span class="brand-text">Bingo</span>
+      </span>
+      <span class="track-header-brand">
+        <img src="/static/img/safari-games-logo.png" alt="Safari Games" class="track-header-logo">
+        <span class="track-header-context">የቢንጎ ክፍሎች</span>
+      </span>
     </div>
     <div class="topbar-balances">
       <div id="balance-display" class="balance-pill" title="Balance, shared across every Safari Games game">
-        <span class="balance-label">Balance</span>
-        <span><strong id="balance-real">0</strong> ETB</span>
+        <span class="balance-label"><span class="default-balance-label">Balance</span><span class="track-balance-label">ቀሪ ሂሳብ</span></span>
+        <span><strong id="balance-real">0</strong> <span class="default-currency">ETB</span><span class="track-currency">ብር</span></span>
       </div>
       <button id="balance-bonus-pill" class="balance-pill bonus hidden" title="Playable, not withdrawable">
-        <span class="balance-label">Bonus</span>
-        <span><strong id="balance-bonus">0</strong> ETB</span>
+        <span class="balance-label"><span class="default-balance-label">Bonus</span><span class="track-balance-label">ቦነስ</span></span>
+        <span><strong id="balance-bonus">0</strong> <span class="default-currency">ETB</span><span class="track-currency">ብር</span></span>
       </button>
     </div>
     <div class="topbar-actions">
