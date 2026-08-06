@@ -49,10 +49,10 @@
         </button>
         <div class="wallet-quick-actions">
           <button id="quick-deposit-btn" class="wallet-action wallet-action-primary" type="button">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M12 5L6.5 10.5M12 5l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Add funds</span>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M12 5L6.5 10.5M12 5l5.5 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>ገንዘብ ያስገቡ</span>
           </button>
           <button id="quick-withdraw-btn" class="wallet-action" type="button">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Cash out</span>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14m0 0l-5.5-5.5M12 19l5.5-5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>ገንዘብ ያውጡ</span>
           </button>
         </div>
       </section>
@@ -96,15 +96,15 @@
     <button id="hub-tab-games" class="hub-tab-btn active" aria-label="Games">
       <span class="hub-tab-icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8.5 8h7a5.5 5.5 0 015.2 7.3l-.7 2a2.3 2.3 0 01-3.8.9l-1.7-1.7h-5l-1.7 1.7a2.3 2.3 0 01-3.8-.9l-.7-2A5.5 5.5 0 018.5 8z" stroke="currentColor" stroke-width="1.8"/><path d="M8 11v4M6 13h4M16.5 12h.01M18 14h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><span class="hub-tab-label">Games</span>
     </button>
-    <button id="hub-tab-deposit" class="hub-tab-btn" aria-label="Deposit">
+    <button id="hub-tab-deposit" class="hub-tab-btn" aria-label="ገንዘብ ማስገቢያ">
       <span class="hub-tab-icon">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 19V5M12 5L6 11M12 5L18 11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span><span class="hub-tab-label">Deposit</span>
+      </span><span class="hub-tab-label">ማስገቢያ</span>
     </button>
-    <button id="hub-tab-withdraw" class="hub-tab-btn" aria-label="Withdraw">
+    <button id="hub-tab-withdraw" class="hub-tab-btn" aria-label="ገንዘብ ማውጫ">
       <span class="hub-tab-icon">
         <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5V19M12 19L6 13M12 19L18 13" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span><span class="hub-tab-label">Withdraw</span>
+      </span><span class="hub-tab-label">ማውጫ</span>
     </button>
     <button id="hub-tab-refer" class="hub-tab-btn" aria-label="Refer and Earn">
       <span class="hub-tab-icon">
@@ -119,76 +119,76 @@
   <!-- Deposit modal -->
   <div id="deposit-modal" class="modal hidden" role="dialog" aria-labelledby="deposit-modal-title">
     <div class="modal-content payment-modal">
-      <button class="modal-close" data-close="deposit-modal" aria-label="Close">&times;</button>
-      <h3 id="deposit-modal-title">💳 Deposit Funds</h3>
-      <p class="muted small">Choose a method, send the money, then attach a screenshot so an admin can confirm it fast.</p>
+      <button class="modal-close" data-close="deposit-modal" aria-label="ዝጋ">&times;</button>
+      <h3 id="deposit-modal-title">💳 ገንዘብ ማስገቢያ</h3>
+      <p class="muted small">የመክፈያ ዘዴዎን ይምረጡ፣ ገንዘቡን ይላኩ፣ ከዚያም ክፍያዎ በፍጥነት እንዲረጋገጥ የግብይቱን ኤስኤምኤስ እና ስክሪንሾት ያያይዙ።</p>
 
       <div class="payment-step">
         <span class="payment-step-badge">1</span>
-        <span class="payment-step-label">Choose a payment method</span>
+        <span class="payment-step-label">ገንዘብ የሚልኩበትን የመክፈያ ዘዴ ይምረጡ</span>
       </div>
       <div id="deposit-methods" class="method-list"></div>
       <div id="deposit-account-info" class="account-info-box hidden"></div>
 
       <div class="payment-step">
         <span class="payment-step-badge">2</span>
-        <span class="payment-step-label">Enter the amount you sent</span>
+        <span class="payment-step-label">የላኩትን የገንዘብ መጠን ያስገቡ</span>
       </div>
-      <label for="deposit-amount" class="field-label">Amount (ETB)</label>
-      <input id="deposit-amount" type="number" inputmode="numeric" placeholder="e.g. 200" />
+      <label for="deposit-amount" class="field-label">የገንዘብ መጠን (ብር)</label>
+      <input id="deposit-amount" type="number" inputmode="numeric" placeholder="ለምሳሌ፦ 200" />
       <p class="muted small" id="deposit-limits"></p>
 
       <div class="payment-step">
         <span class="payment-step-badge">3</span>
-        <span class="payment-step-label">Confirm with SMS &amp; screenshot</span>
+        <span class="payment-step-label">በኤስኤምኤስ እና በስክሪንሾት ክፍያዎን ያረጋግጡ</span>
       </div>
-      <label for="deposit-sms-text" class="field-label">Payment SMS message <span class="required-mark">*required</span></label>
-      <textarea id="deposit-sms-text" rows="3" placeholder="Paste the entire transaction SMS you received from Telebirr / CBE Birr. A transaction link is optional." required></textarea>
+      <label for="deposit-sms-text" class="field-label">የክፍያ ኤስኤምኤስ መልዕክት <span class="required-mark">*ያስፈልጋል</span></label>
+      <textarea id="deposit-sms-text" rows="3" placeholder="ከቴሌብር ወይም ከሲቢኢ ብር የደረሰዎትን የግብይት ኤስኤምኤስ ሙሉውን እዚህ ይለጥፉ። የግብይት ማስፈንጠሪያ ካለው አብሮ መካተት ይችላል።" required></textarea>
 
-      <label for="deposit-screenshot" class="field-label">Payment screenshot <span class="required-mark">*required</span></label>
+      <label for="deposit-screenshot" class="field-label">የክፍያ ስክሪንሾት <span class="required-mark">*ያስፈልጋል</span></label>
       <div class="file-drop">
         <input id="deposit-screenshot" type="file" accept="image/*" required />
-        <span class="file-drop-hint">📎 Tap to attach screenshot</span>
+        <span class="file-drop-hint">📎 ስክሪንሾት ለማያያዝ እዚህ ይንኩ</span>
       </div>
-      <img id="deposit-screenshot-preview" class="screenshot-preview hidden" alt="Screenshot preview" />
-      <p class="warning-text small">⚠️ The transaction SMS and screenshot are required. If the SMS contains a transaction link, it is checked for duplicates; otherwise an admin will verify it manually.</p>
+      <img id="deposit-screenshot-preview" class="screenshot-preview hidden" alt="የተመረጠው የክፍያ ስክሪንሾት" />
+      <p class="warning-text small">⚠️ የግብይቱን ኤስኤምኤስ እና ስክሪንሾት ማያያዝ ግዴታ ነው። ኤስኤምኤሱ የግብይት ማስፈንጠሪያ ካለው ክፍያው ከዚህ በፊት ጥቅም ላይ እንዳልዋለ ይፈተሻል፤ ከሌለው ደግሞ አስተዳዳሪ በእጅ ያረጋግጠዋል።</p>
 
-      <button id="deposit-submit-btn" class="primary-btn">I've Sent the Money</button>
-      <p class="muted small center-text">An admin will verify your payment and credit your wallet shortly.</p>
+      <button id="deposit-submit-btn" class="primary-btn">ገንዘቡን ልኬያለሁ</button>
+      <p class="muted small center-text">አስተዳዳሪው ክፍያዎን ካረጋገጠ በኋላ ገንዘቡ በቅርቡ ወደ ዋሌትዎ ይገባል።</p>
     </div>
   </div>
 
   <!-- Withdraw modal -->
   <div id="withdraw-modal" class="modal hidden" role="dialog" aria-labelledby="withdraw-modal-title">
     <div class="modal-content payment-modal">
-      <button class="modal-close" data-close="withdraw-modal" aria-label="Close">&times;</button>
-      <h3 id="withdraw-modal-title">🏧 Withdraw Funds</h3>
+      <button class="modal-close" data-close="withdraw-modal" aria-label="ዝጋ">&times;</button>
+      <h3 id="withdraw-modal-title">🏧 ገንዘብ ማውጫ</h3>
       <p class="muted small" id="withdraw-limits"></p>
 
       <div class="payment-step">
         <span class="payment-step-badge">1</span>
-        <span class="payment-step-label">Choose where to receive your money</span>
+        <span class="payment-step-label">ገንዘቡ የሚገባበትን የመክፈያ ዘዴ ይምረጡ</span>
       </div>
       <div id="withdraw-methods" class="method-list"></div>
 
       <div id="withdraw-address-step">
-        <label for="withdraw-address" class="field-label"><span id="withdraw-method-name">Payment</span> number</label>
-        <input id="withdraw-address" type="text" inputmode="tel" placeholder="e.g. 09XXXXXXXX" />
-        <button id="save-address-btn" class="secondary-btn">Save Number</button>
+        <label for="withdraw-address" class="field-label"><span id="withdraw-method-name">የመክፈያ</span> ሂሳብ ቁጥር</label>
+        <input id="withdraw-address" type="text" inputmode="tel" placeholder="ለምሳሌ፦ 09XXXXXXXX" />
+        <button id="save-address-btn" class="secondary-btn">የሂሳብ ቁጥሩን ያስቀምጡ</button>
       </div>
 
       <div id="withdraw-form-step" class="hidden">
         <div class="payment-step">
           <span class="payment-step-badge">2</span>
-          <span class="payment-step-label">Confirm your details &amp; amount</span>
+          <span class="payment-step-label">የሂሳብ መረጃዎን እና የሚያወጡትን መጠን ያረጋግጡ</span>
         </div>
-        <label for="withdraw-legal-name" class="field-label">Full name on payment account</label>
-        <input id="withdraw-legal-name" type="text" placeholder="Exact name as registered" />
-        <label for="withdraw-amount" class="field-label">Amount (ETB)</label>
-        <input id="withdraw-amount" type="number" inputmode="numeric" placeholder="e.g. 300" />
-        <button id="withdraw-submit-btn" class="primary-btn">Request Withdrawal</button>
+        <label for="withdraw-legal-name" class="field-label">በመክፈያ ሂሳቡ ላይ የተመዘገበው ሙሉ ስም</label>
+        <input id="withdraw-legal-name" type="text" placeholder="በሂሳቡ ላይ እንደተመዘገበው በትክክል ያስገቡ" />
+        <label for="withdraw-amount" class="field-label">የሚያወጡት የገንዘብ መጠን (ብር)</label>
+        <input id="withdraw-amount" type="number" inputmode="numeric" placeholder="ለምሳሌ፦ 300" />
+        <button id="withdraw-submit-btn" class="primary-btn">ገንዘብ ለማውጣት ጥያቄ ይላኩ</button>
       </div>
-      <p class="muted small center-text">Withdrawals are reviewed and paid out manually by an admin.</p>
+      <p class="muted small center-text">የገንዘብ ማውጣት ጥያቄዎችን አስተዳዳሪ ይመረምራል፤ ከተረጋገጠ በኋላም ክፍያውን በእጅ ይፈጽማል።</p>
     </div>
   </div>
 

@@ -184,7 +184,7 @@ async function openDepositModal() {
   try {
     await loadPaymentMethods();
   } catch (e) {
-    toast("Couldn't load payment methods - try again.", "error");
+    toast("የመክፈያ ዘዴዎችን መጫን አልተቻለም። እባክዎ እንደገና ይሞክሩ።", "error");
     return;
   }
   const list = document.getElementById("deposit-methods");
@@ -194,7 +194,7 @@ async function openDepositModal() {
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
-    p.textContent = "No payment methods are configured yet - please contact support.";
+    p.textContent = "በአሁኑ ጊዜ ገንዘብ ማስገቢያ የመክፈያ ዘዴ አልተዘጋጀም። እባክዎ የድጋፍ ቡድኑን ያነጋግሩ።";
     list.appendChild(p);
   } else {
     const groups = {};
@@ -229,7 +229,7 @@ async function openDepositModal() {
   state.depositScreenshotDataUrl = null;
   try {
     const limits = await api(`/api/wallet/${state.playerId}/limits`);
-    document.getElementById("deposit-limits").textContent = `Min ${limits.min_deposit} ETB - Max ${limits.max_deposit} ETB`;
+    document.getElementById("deposit-limits").textContent = `ዝቅተኛው ${limits.min_deposit} ብር · ከፍተኛው ${limits.max_deposit} ብር`;
   } catch (e) { /* non-fatal */ }
   openModal("deposit-modal");
 }
@@ -260,16 +260,16 @@ function selectDepositMethod(key) {
 
     const row1 = document.createElement("div");
     row1.className = "account-info-row";
-    row1.appendChild(document.createTextNode(`Name: ${method.account_holder || "N/A"}`));
+    row1.appendChild(document.createTextNode(`የሂሳብ ባለቤት፦ ${method.account_holder || "አልተገለጸም"}`));
     body.appendChild(row1);
 
     const row2 = document.createElement("div");
     row2.className = "account-info-row";
-    row2.appendChild(document.createTextNode("Number: "));
+    row2.appendChild(document.createTextNode("የሂሳብ ቁጥር፦ "));
     const copySpan = document.createElement("span");
     copySpan.className = "copyable";
     copySpan.dataset.copy = method.account_info;
-    copySpan.title = "Tap to copy";
+    copySpan.title = "ለመቅዳት ይንኩ";
     copySpan.textContent = `${method.account_info} 📋`;
     row2.appendChild(copySpan);
     body.appendChild(row2);
@@ -297,7 +297,7 @@ function showDepositAccountSelector(name, accounts) {
   const title = document.createElement("p");
   title.className = "small muted";
   title.style.marginBottom = "8px";
-  title.textContent = `Choose which ${name} account to pay:`;
+  title.textContent = `ገንዘቡን የሚልኩበትን ${name} ሂሳብ ይምረጡ፦`;
   box.appendChild(title);
 
   const grid = document.createElement("div");
@@ -326,7 +326,7 @@ function wireDepositScreenshotInput() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 6 * 1024 * 1024) {
-      toast("Screenshot is too large (max 6MB).", "error");
+      toast("የመረጡት ስክሪንሾት ከ6 ሜጋባይት መብለጥ የለበትም።", "error");
       e.target.value = "";
       return;
     }
@@ -362,11 +362,11 @@ async function submitDeposit() {
   const amount = Number(document.getElementById("deposit-amount").value);
   const smsText = document.getElementById("deposit-sms-text")?.value?.trim();
 
-  if (!state.selectedDepositMethod) return toast("Choose a payment method first", "error");
-  if (!amount) return toast("Enter an amount", "error");
-  if (!smsText) return toast("Please paste the transaction SMS message - it's required.", "error");
+  if (!state.selectedDepositMethod) return toast("መጀመሪያ ገንዘብ የሚልኩበትን የመክፈያ ዘዴ ይምረጡ።", "error");
+  if (!amount) return toast("የላኩትን የገንዘብ መጠን ያስገቡ።", "error");
+  if (!smsText) return toast("የግብይቱን ኤስኤምኤስ መልዕክት ሙሉውን ይለጥፉ፤ ይህ መረጃ ያስፈልጋል።", "error");
   if (!state.depositScreenshotDataUrl) {
-    return toast("Please attach a screenshot of your transaction - it's required to submit a deposit.", "error");
+    return toast("የግብይቱን ስክሪንሾት ያያይዙ፤ ያለ ስክሪንሾት የገንዘብ ማስገቢያ ጥያቄውን መላክ አይቻልም።", "error");
   }
   const btn = document.getElementById("deposit-submit-btn");
   btn.disabled = true;
@@ -397,7 +397,7 @@ async function openWithdrawModal() {
   try {
     await loadPaymentMethods();
   } catch (e) {
-    toast("Couldn't load payment methods - try again.", "error");
+    toast("የመክፈያ ዘዴዎችን መጫን አልተቻለም። እባክዎ እንደገና ይሞክሩ።", "error");
     return;
   }
   try {
@@ -413,7 +413,7 @@ async function openWithdrawModal() {
   if (methods.length === 0) {
     const p = document.createElement("p");
     p.className = "muted small";
-    p.textContent = "No withdrawal methods are configured yet - please contact support.";
+    p.textContent = "በአሁኑ ጊዜ ገንዘብ ማውጫ የመክፈያ ዘዴ አልተዘጋጀም። እባክዎ የድጋፍ ቡድኑን ያነጋግሩ።";
     list.appendChild(p);
   } else {
     methods.forEach((m) => {
@@ -433,8 +433,8 @@ async function openWithdrawModal() {
       api(`/api/wallet/${state.playerId}`),
     ]);
     document.getElementById("withdraw-limits").textContent =
-      `Withdrawable (winnings only): ${wallet.won_balance} ETB · Min ${limits.min_withdrawal} ETB · Max ${limits.max_withdrawal} ETB. ` +
-      "Deposited funds are playable but not withdrawable.";
+      `ማውጣት የሚችሉት የአሸነፉትን ገንዘብ ብቻ ነው፦ ${wallet.won_balance} ብር። ዝቅተኛው ${limits.min_withdrawal} ብር · ከፍተኛው ${limits.max_withdrawal} ብር። ` +
+      "ያስገቡትን ገንዘብ ለጨዋታ መጠቀም ይችላሉ፤ በቀጥታ ማውጣት ግን አይችሉም።";
   } catch (e) { /* non-fatal */ }
   openModal("withdraw-modal");
 }
@@ -442,16 +442,16 @@ async function openWithdrawModal() {
 function selectWithdrawMethod(key) {
   state.selectedWithdrawMethod = key;
   const method = state.paymentMethods.find((m) => m.key === key);
-  document.getElementById("withdraw-method-name").textContent = method?.name || "payment";
+  document.getElementById("withdraw-method-name").textContent = method?.name || "የመክፈያ";
   const existing = state.withdrawAccounts[key];
   document.getElementById("withdraw-address").value = existing || "";
   document.getElementById("withdraw-form-step").classList.toggle("hidden", !existing);
 }
 
 async function saveWithdrawAddress() {
-  if (!state.selectedWithdrawMethod) return toast("Choose a method first", "error");
+  if (!state.selectedWithdrawMethod) return toast("መጀመሪያ ገንዘቡ የሚገባበትን የመክፈያ ዘዴ ይምረጡ።", "error");
   const address = document.getElementById("withdraw-address").value.trim();
-  if (!address) return toast("Enter your account number", "error");
+  if (!address) return toast("ገንዘቡ የሚገባበትን የሂሳብ ቁጥር ያስገቡ።", "error");
   try {
     await api(`/api/wallet/${state.playerId}/withdrawal-accounts`, {
       method: "POST",
@@ -459,7 +459,7 @@ async function saveWithdrawAddress() {
     });
     state.withdrawAccounts[state.selectedWithdrawMethod] = address;
     document.getElementById("withdraw-form-step").classList.remove("hidden");
-    toast("Address saved", "success");
+    toast("የሂሳብ ቁጥሩ ተቀምጧል።", "success");
   } catch (e) {
     toast(e.message, "error");
   }
@@ -468,9 +468,9 @@ async function saveWithdrawAddress() {
 async function submitWithdrawal() {
   const amount = Number(document.getElementById("withdraw-amount").value);
   const legalName = document.getElementById("withdraw-legal-name").value.trim();
-  if (!state.selectedWithdrawMethod) return toast("Choose a method first", "error");
-  if (!amount) return toast("Enter an amount", "error");
-  if (!legalName) return toast("Enter your full legal name", "error");
+  if (!state.selectedWithdrawMethod) return toast("መጀመሪያ ገንዘቡ የሚገባበትን የመክፈያ ዘዴ ይምረጡ።", "error");
+  if (!amount) return toast("ማውጣት የሚፈልጉትን የገንዘብ መጠን ያስገቡ።", "error");
+  if (!legalName) return toast("በመክፈያ ሂሳቡ ላይ የተመዘገበውን ሙሉ ስም ያስገቡ።", "error");
   try {
     const res = await api(`/api/wallet/${state.playerId}/withdraw`, {
       method: "POST",
