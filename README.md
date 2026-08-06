@@ -4,7 +4,7 @@ A real-time multiplayer Bingo game built as a **Telegram Mini App**, with
 75-ball and 90-ball variants, server-verified claims, and an auditable
 random number generator. All game state lives in **Postgres, via
 Supabase** - setup is: create a free Supabase project, run one schema
-file, get a Telegram bot token, set a few environment variables, run.
+file, get a Telegram bot token, set a few environment variables, run...
 
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-green.svg)
