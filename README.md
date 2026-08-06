@@ -18,7 +18,7 @@ file, get a Telegram bot token, set a few environment variables, run...
   setup walkthrough (schema, connection string, everything)
 - [DEPLOYMENT.md](DEPLOYMENT.md) - deploying to
   Render/Railway/Fly.io/Cloud Run/Azure
-- [API_REFERENCE.md](API_REFERENCE.md) - REST + WebSocket API reference
+- [API_REFERENCE.md](API_REFERENCE.md) - REST + WebSocket API reference.
 - [CONTRIBUTING.md](CONTRIBUTING.md) - contribution guidelines
 
 ## Contents
