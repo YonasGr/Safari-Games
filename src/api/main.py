@@ -65,6 +65,13 @@ from src.services import (
     WalletService,
 )
 from src.services.admin_service import AdminService, NotSuperAdminError
+from src.services.aviator_service import (
+    AlreadyBetError,
+    AviatorService,
+    AviatorUnavailableError,
+    InvalidRoundStateError,
+    NoActiveBetError,
+)
 from src.services.bot_service import BotService
 from src.services.broadcast_service import BroadcastPhoto, BroadcastService, BroadcastValidationError, validate_buttons
 from src.services.sms_parser import extract_verification_url
@@ -169,6 +176,23 @@ def get_keno_service() -> KenoService:
     return _keno_service
 
 
+_aviator_service: AviatorService | None = None
+
+
+def get_aviator_service() -> AviatorService:
+    global _aviator_service
+    if _aviator_service is None:
+        _aviator_service = AviatorService()
+    return _aviator_service
+
+
+# Set by aviator_round_task, read by every /api/aviator/* route - the
+# single shared round's current state. Same "one global session" model
+# as RoomService.get_or_create_waiting_session, just held in memory
+# instead of looked up per-request since there's only ever one round.
+_current_aviator_round = None
+
+
 def get_admin_service() -> AdminService:
     global _admin_service
     if _admin_service is None:
@@ -261,6 +285,11 @@ async def lifespan(app: FastAPI):
             await resume_active_room_if_needed()
         except Exception:  # noqa: BLE001
             logger.exception("Failed to resume the active room after restart")
+        # Aviator rounds are short-lived (single-digit seconds) and hold no
+        # mid-round state worth resuming after a restart - unlike Bingo's
+        # countdown/draw loop above, it's simplest and safest to just start
+        # a fresh WAITING round every time the process comes up.
+        asyncio.create_task(aviator_round_task())
     logger.info("Safric Bingo API starting up")
     yield
     if os.environ.get("MOCK_DB") != "1":
@@ -463,6 +492,130 @@ async def keno_app(request: Request):
     gating happens on every /api/keno/* call" model as /slots above (see
     keno_settings.admin_only_mode / KenoService.assert_can_play)."""
     return templates.TemplateResponse("keno.html", {"request": request, "APP_VERSION": APP_VERSION})
+
+
+@app.get("/aviator", response_class=HTMLResponse)
+async def aviator_app(request: Request):
+    """Serve the Aviator Mini App frontend. Same "page always loads,
+    gating happens on every /api/aviator/* call" model as /slots and
+    /keno above (see aviator_settings.admin_only_mode /
+    AviatorService.assert_can_play)."""
+    return templates.TemplateResponse("aviator.html", {"request": request, "APP_VERSION": APP_VERSION})
+
+
+@app.get("/api/aviator/state")
+async def aviator_state():
+    """Current round's public state (never includes crash_point or
+    server_seed until the round has actually crashed - see
+    AviatorService.to_public_dict) plus the live multiplier and recent
+    crash-point history for the UI strip."""
+    svc = get_aviator_service()
+    if _current_aviator_round is None:
+        raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
+    data = svc.to_public_dict(_current_aviator_round)
+    data["live_multiplier"] = svc.live_multiplier(_current_aviator_round)
+    data["elapsed_seconds"] = svc.elapsed_seconds(_current_aviator_round)
+    data["history"] = await svc.recent_history(limit=20)
+    return data
+
+
+@app.get("/api/aviator/round/{round_id}/verify")
+async def aviator_verify_round(round_id: str):
+    """Provably-fair verification endpoint: returns the seed + round_id
+    once (and only once) a round has crashed, so anyone can independently
+    recompute sha256(server_seed) against the commit shown during the
+    round, and recompute AviatorService.crash_point(...) to confirm it
+    matches what was displayed."""
+    svc = get_aviator_service()
+    round_ = await svc.rounds.get(round_id)
+    if not round_:
+        raise HTTPException(status_code=404, detail="Round not found")
+    if round_.status != "crashed":
+        raise HTTPException(status_code=409, detail="This round hasn't finished yet - seed is revealed after it crashes.")
+    return {
+        "round_id": round_.id,
+        "server_seed": round_.server_seed,
+        "server_seed_hash": round_.server_seed_hash,
+        "house_edge_percent": round_.house_edge_percent,
+        "crash_point": round_.crash_point,
+    }
+
+
+@app.get("/api/aviator/history")
+async def aviator_history(limit: int = 30):
+    svc = get_aviator_service()
+    return {"history": await svc.recent_history(limit=limit)}
+
+
+@app.post("/api/aviator/bet")
+async def aviator_place_bet(
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Body: {player_id, stake, auto_cashout_at?}."""
+    player_id = payload.get("player_id")
+    stake = payload.get("stake")
+    auto_cashout_at = payload.get("auto_cashout_at")
+    if not player_id or stake is None:
+        raise HTTPException(status_code=400, detail="player_id and stake are required")
+    await _require_player_identity(player_id, x_telegram_init_data)
+    await _reject_if_banned(player_id)
+
+    try:
+        stake = int(stake)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="stake must be an integer")
+
+    svc = get_aviator_service()
+    if _current_aviator_round is None:
+        raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
+
+    try:
+        bet = await svc.place_bet(player_id, _current_aviator_round, stake, auto_cashout_at=auto_cashout_at)
+    except AviatorUnavailableError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except InvalidRoundStateError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except AlreadyBetError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except InvalidAmountError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except InsufficientBalanceError:
+        raise HTTPException(status_code=402, detail="Insufficient balance - please deposit to play")
+
+    await manager.broadcast("aviator", {"type": "bet_placed", "player_id": player_id, "stake": stake})
+    return bet.model_dump(mode="json")
+
+
+@app.post("/api/aviator/cashout")
+async def aviator_cashout(
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    """Body: {player_id}. Cashes out at the multiplier live at the instant
+    this request is processed server-side - never trusts a client-sent
+    multiplier."""
+    player_id = payload.get("player_id")
+    if not player_id:
+        raise HTTPException(status_code=400, detail="player_id is required")
+    await _require_player_identity(player_id, x_telegram_init_data)
+
+    svc = get_aviator_service()
+    if _current_aviator_round is None:
+        raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
+
+    try:
+        bet = await svc.cashout(player_id, _current_aviator_round)
+    except InvalidRoundStateError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except NoActiveBetError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+    await manager.broadcast(
+        "aviator",
+        {"type": "cashed_out", "player_id": player_id, "multiplier": bet.cashed_out_at, "payout": bet.payout},
+    )
+    return bet.model_dump(mode="json")
 
 
 def _reshape_winners(winners: list) -> list:
@@ -2558,6 +2711,37 @@ async def admin_keno_stats(admin_id: str = Depends(require_admin_dep)):
 # WebSocket endpoint
 # ---------------------------------------------------------------------------
 
+@app.websocket("/ws/aviator")
+async def aviator_websocket(websocket: WebSocket):
+    """Live channel for Aviator multiplier ticks and phase changes. Same
+    auth shape as /ws/{room_id} below (Telegram init data base64-encoded
+    into the subprotocol header) but there's only ever one shared round,
+    so no room lookup is needed.
+
+    IMPORTANT: this route must stay registered BEFORE
+    `/ws/{room_id}` - Starlette matches routes in registration order, and
+    `/ws/{room_id}` would otherwise happily match "aviator" as a room_id
+    and hand the connection to the Bingo handler instead, where it'd
+    immediately fail with RoomNotFoundError."""
+    protocol = websocket.headers.get("sec-websocket-protocol", "")
+    encoded_init_data = next((item.strip()[3:] for item in protocol.split(",") if item.strip().startswith("tg.")), "")
+    try:
+        init_data = base64.urlsafe_b64decode(encoded_init_data + "=" * (-len(encoded_init_data) % 4)).decode()
+    except (UnicodeDecodeError, ValueError, base64.binascii.Error):
+        init_data = ""
+    if not extract_telegram_id(init_data):
+        await websocket.close(code=4003)
+        return
+    await manager.connect(websocket, "aviator")
+    try:
+        while True:
+            data = await websocket.receive_json()
+            if data.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        manager.disconnect(websocket, "aviator")
+
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     """Real-time channel for session events (number drawn, claims, players joining)."""
@@ -2830,6 +3014,75 @@ async def auto_draw_task(room_id: str):
             await asyncio.sleep(room.draw_interval)
     finally:
         _active_draw_loops.discard(room_id)
+
+
+# How often the round loop ticks while RUNNING - each tick broadcasts the
+# live multiplier and checks for auto-cashouts / the crash condition.
+# 100ms gives a visually smooth curve without hammering the DB (each
+# tick does at most one settle-write per auto-cashout that actually
+# fires, not one per tick).
+_AVIATOR_TICK_SECONDS = 0.1
+
+
+async def aviator_round_task():
+    """Drives the single shared Aviator round loop forever:
+    WAITING -> RUNNING -> CRASHED -> WAITING -> ...
+
+    Mirrors auto_draw_task's shape above - fetch current state, act,
+    broadcast, sleep, repeat - just for a game with a continuous
+    multiplier instead of discrete number draws. Unlike Bingo's draw
+    loop, this one is intentionally never resumed from a saved mid-round
+    state after a restart (see the lifespan startup comment): a round
+    lasts a few seconds, so simply starting fresh is both simpler and
+    safer than trying to resume a provably-fair commitment across a
+    process restart.
+    """
+    global _current_aviator_round
+    svc = get_aviator_service()
+
+    while True:
+        try:
+            settings_ = await svc.get_settings()
+            if not settings_.enabled:
+                await asyncio.sleep(5)
+                continue
+
+            # ---- WAITING: open betting, count down, then launch ----
+            round_ = await svc.start_round(settings_)
+            _current_aviator_round = round_
+            await manager.broadcast(
+                "aviator",
+                {
+                    "type": "round_waiting",
+                    **svc.to_public_dict(round_),
+                    "betting_window_seconds": settings_.betting_window_seconds,
+                },
+            )
+            await asyncio.sleep(settings_.betting_window_seconds)
+
+            # ---- RUNNING: climb until the pre-committed crash point ----
+            round_ = await svc.begin_running(round_.id)
+            _current_aviator_round = round_
+            await manager.broadcast("aviator", {"type": "round_started"})
+
+            while not svc.has_crashed(round_):
+                await svc.process_auto_cashouts(round_)
+                live = svc.live_multiplier(round_)
+                await manager.broadcast(
+                    "aviator",
+                    {"type": "tick", "multiplier": live, "elapsed_seconds": svc.elapsed_seconds(round_)},
+                )
+                await asyncio.sleep(_AVIATOR_TICK_SECONDS)
+
+            # ---- CRASHED: settle everyone left, reveal the seed, pause ----
+            round_ = await svc.crash_round(round_.id)
+            _current_aviator_round = round_
+            await manager.broadcast("aviator", {"type": "crashed", **svc.to_public_dict(round_)})
+            await asyncio.sleep(settings_.crashed_pause_seconds)
+
+        except Exception:  # noqa: BLE001 - a bad tick must never kill the loop for everyone
+            logger.exception("Aviator round loop error - recovering")
+            await asyncio.sleep(2)
 
 
 if __name__ == "__main__":

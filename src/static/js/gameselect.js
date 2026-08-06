@@ -99,7 +99,7 @@ async function loadPaymentMethods() {
 // ---------------------------------------------------------------------
 // Game selection cards
 // ---------------------------------------------------------------------
-const GAME_ROUTES = { bingo: "/bingo", slots: "/slots", keno: "/keno" };
+const GAME_ROUTES = { bingo: "/bingo", slots: "/slots", keno: "/keno", aviator: "/aviator" };
 
 function wireGameCards() {
   document.querySelectorAll(".game-card[data-game]").forEach((card) => {

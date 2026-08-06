@@ -635,3 +635,75 @@ class KenoTicket(BaseModel):
     real_balance_after: Optional[int] = None
     bonus_balance_after: Optional[int] = None
     created_at: datetime = Field(default_factory=utcnow)
+
+
+# ============================================================================
+# Aviator - a fourth game, sharing players/wallets (real balance) with
+# Bingo, Fruit Slots, and Keno but with its own settings and no bonus
+# ledger of its own (bets are real/bonus-mixed via the same WalletService
+# split every other game uses). See
+# supabase/migrations/20260806_add_aviator.sql for the full schema
+# rationale, in particular the provably-fair commit/reveal shape of
+# AviatorRound.
+# ============================================================================
+
+
+class AviatorSettings(BaseModel):
+    """Singleton document (id is always "global") for everything Aviator-
+    specific - kept entirely separate from Bingo/Slots/Keno settings so
+    each game is tuned independently in the admin panel."""
+
+    id: str = "global"
+    enabled: bool = True
+    admin_only_mode: bool = True
+    min_bet: int = 5
+    max_bet: int = 1000
+    # Long-run house edge baked into the crash-point formula - 4.0 means
+    # ~96% RTP. See AviatorService.crash_point for the exact math.
+    house_edge_percent: float = 4.0
+    betting_window_seconds: float = 6.0
+    # multiplier = e^(growth_rate * elapsed_seconds)
+    growth_rate: float = 0.15
+    max_multiplier_cap: float = 1000.0
+    crashed_pause_seconds: float = 3.0
+    updated_at: datetime = Field(default_factory=utcnow)
+
+
+class AviatorRound(BaseModel):
+    """One round of the shared global Aviator session - the provably-fair
+    audit trail. `server_seed_hash` is published to every client before
+    betting closes; `server_seed` is populated only once the round has
+    crashed, so a client can recompute sha256(server_seed) against the
+    commit and recompute `crash_point` from the same formula, proving the
+    result wasn't decided after seeing bets. See
+    AviatorService.crash_point / AviatorService.commit_hash."""
+
+    id: str = Field(default_factory=new_id)
+    round_number: Optional[int] = None  # DB identity column, set on read
+    server_seed_hash: str
+    server_seed: Optional[str] = None
+    house_edge_percent: float
+    growth_rate: float
+    crash_point: float
+    status: str = "waiting"  # "waiting" | "running" | "crashed"
+    started_at: Optional[datetime] = None
+    crashed_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class AviatorBet(BaseModel):
+    """One player's bet in one round - resolves either by the player
+    cashing out before the crash (status="won") or by the round crashing
+    first (status="lost")."""
+
+    id: str = Field(default_factory=new_id)
+    round_id: str
+    player_id: str
+    stake: int
+    funded_by: str  # "real" | "bonus" | "mixed:<real>:<bonus>"
+    auto_cashout_at: Optional[float] = None
+    cashed_out_at: Optional[float] = None  # multiplier at cashout
+    payout: int = 0
+    status: str = "pending"  # "pending" | "won" | "lost"
+    created_at: datetime = Field(default_factory=utcnow)
+    settled_at: Optional[datetime] = None

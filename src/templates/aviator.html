@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Aviator - Safari Games</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="/static/css/style.css?v={{ APP_VERSION }}">
+<link rel="stylesheet" href="/static/css/aviator.css?v={{ APP_VERSION }}">
+</head>
+<body>
+  <header id="top-bar">
+    <button id="back-btn" aria-label="Back to games">←</button>
+    <span class="brand">Aviator</span>
+    <button id="verify-btn" aria-label="Provably fair verification">Fair?</button>
+  </header>
+
+  <main id="game-view">
+    <div id="stage">
+      <canvas id="curve-canvas"></canvas>
+      <div id="multiplier-display">
+        <span id="multiplier-value">1.00x</span>
+        <span id="phase-label">Waiting for next round…</span>
+      </div>
+      <div id="crash-banner" class="hidden">
+        <span id="crash-value"></span>
+        <small>Flew away</small>
+      </div>
+    </div>
+
+    <div id="history-strip" aria-label="Recent crash points"></div>
+
+    <div id="bet-panel">
+      <div class="bet-row">
+        <label for="stake-input">Bet amount</label>
+        <div class="stepper">
+          <button class="step-btn" data-step="-10">−</button>
+          <input id="stake-input" type="number" inputmode="numeric" value="10" min="1">
+          <button class="step-btn" data-step="10">+</button>
+        </div>
+      </div>
+      <div class="bet-row">
+        <label for="autocashout-input">Auto cash-out (optional)</label>
+        <input id="autocashout-input" type="number" inputmode="decimal" step="0.1" min="1.01" placeholder="e.g. 2.00">
+      </div>
+      <button id="action-btn" class="primary-btn">Place Bet</button>
+      <p id="status-line" aria-live="polite"></p>
+    </div>
+  </main>
+
+  <div id="verify-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>Provably fair</h2>
+      <p>Before every round starts, we publish a commitment hash of the
+        server seed that decides where the round crashes. After the round
+        crashes, the real seed is revealed — recompute the hash yourself
+        and confirm it matches what was shown before betting closed.</p>
+      <div id="verify-fields"></div>
+      <button id="close-verify" class="primary-btn">Close</button>
+    </div>
+  </div>
+
+  <script src="/static/js/aviator.js?v={{ APP_VERSION }}"></script>
+</body>
+</html>
