@@ -172,6 +172,7 @@ const LOADERS = {
     const activeType = activeTypeBtn ? activeTypeBtn.dataset.gameTypeTab : "bingo";
     if (activeType === "slots") return loadSlotSpins();
     if (activeType === "keno") return loadKenoTickets();
+    if (activeType === "aviator") return loadAviatorBets();
     return loadGames();
   },
   users: () => loadUsers(),
@@ -179,8 +180,9 @@ const LOADERS = {
   payments: loadPaymentMethods,
   broadcast: () => Promise.resolve(),
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
-  settings: () => Promise.all([loadSettings(), loadSlotsSettings(), loadKenoSettings()]),
+  settings: () => Promise.all([loadSettings(), loadSlotsSettings(), loadKenoSettings(), loadAviatorSettings()]),
 };
+
 
 function startLiveTabPolling() {
   clearInterval(liveTabPollTimer);
@@ -481,8 +483,10 @@ function wireAuditFilterButtons() {
       document.getElementById("games-bingo-panel").classList.toggle("hidden", type !== "bingo");
       document.getElementById("games-slots-panel").classList.toggle("hidden", type !== "slots");
       document.getElementById("games-keno-panel").classList.toggle("hidden", type !== "keno");
+      document.getElementById("games-aviator-panel").classList.toggle("hidden", type !== "aviator");
       if (type === "slots") loadSlotSpins().catch((err) => toast(err.message, "error"));
       if (type === "keno") loadKenoTickets().catch((err) => toast(err.message, "error"));
+      if (type === "aviator") loadAviatorBets().catch((err) => toast(err.message, "error"));
     });
   });
   document.querySelectorAll("[data-slots-filter]").forEach((btn) => {
@@ -499,6 +503,14 @@ function wireAuditFilterButtons() {
       loadKenoTickets(btn.dataset.kenoFilter === "wins").catch((err) => toast(err.message, "error"));
     });
   });
+  document.querySelectorAll("[data-aviator-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-aviator-filter]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      loadAviatorBets(btn.dataset.aviatorFilter === "wins").catch((err) => toast(err.message, "error"));
+    });
+  });
+
 }
 
 /* ===========================================================================
@@ -539,12 +551,37 @@ async function loadOverviewStats() {
     renderDashboardRecentGames(s.recent_games_list || []);
     await loadSlotsDashboardCard();
     await loadKenoDashboardCard();
+    await loadAviatorDashboardCard();
   } catch (e) {
     toast("Failed to load overview stats", "error");
   }
 }
 
+async function loadAviatorDashboardCard() {
+  const el = document.getElementById("aviator-dashboard-card");
+  if (!el) return;
+  try {
+    const stats = await api("/api/admin/aviator/stats");
+    const today = stats.today;
+    el.innerHTML = `
+      <div class="stat-grid cols-3">
+        <div class="stat-card"><div class="stat-label">Bets today</div><div class="stat-value">${today.bet_count}</div></div>
+        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
+        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      </div>
+      <p class="muted small" style="margin-top:0.5rem;">
+        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
+        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
+        · House Edge: <strong>${stats.house_edge_percent}%</strong>
+      </p>
+    `;
+  } catch (e) {
+    el.innerHTML = emptyState("✈️", "Couldn't load Aviator stats.");
+  }
+}
+
 async function loadKenoDashboardCard() {
+
   const el = document.getElementById("keno-dashboard-card");
   if (!el) return;
   try {
@@ -792,9 +829,51 @@ async function loadKenoTickets(winsOnly = false) {
   }
 }
 
+async function loadAviatorBets(winsOnly = false) {
+  try {
+    const data = await api(`/api/admin/aviator/bets?limit=50&wins_only=${winsOnly}`);
+    const bets = data.bets || [];
+    const list = document.getElementById("aviator-bets-list");
+    if (!list) return;
+    if (!bets.length) {
+      list.innerHTML = emptyState("✈️", winsOnly ? "No winning Aviator bets recorded yet." : "No Aviator bets recorded yet.");
+      return;
+    }
+    list.innerHTML = bets.map((b) => {
+      const isWin = b.status === "won";
+      const isLoss = b.status === "lost";
+      const statusText = isWin ? "🏆 Won" : isLoss ? "Crashed" : "⏳ Pending";
+      const statusPill = isWin ? "approved" : isLoss ? "rejected" : "waiting";
+      const pidClean = b.player_id.replace("tg_", "");
+      const detailRows = [
+        ["Bet ID", b.id],
+        ["Round ID", b.round_id],
+        ["Player ID", escapeHtml(pidClean)],
+        ["Stake", money(b.stake)],
+        ["Funded by", escapeHtml(b.funded_by)],
+        ["Auto-cashout target", b.auto_cashout_at ? `${Number(b.auto_cashout_at).toFixed(2)}x` : "None"],
+        ["Cashed out at", b.cashed_out_at ? `${Number(b.cashed_out_at).toFixed(2)}x` : "—"],
+        ["Payout", money(b.payout)],
+        ["Created at", new Date(b.created_at).toLocaleString()],
+      ];
+      return recordCard({
+        id: b.id,
+        statusHtml: `<span class="pill ${statusPill}">${statusText}</span>`,
+        title: `Player: ${tgCopyChip(pidClean)} · bet ${money(b.stake)}`,
+        amountHtml: isWin ? `<span class="rc-amount pos">+${money(b.payout)}</span>` : "",
+        meta: [`Round #${b.round_id.substring(0, 8)}…`, new Date(b.created_at).toLocaleString()],
+        detailRows,
+      });
+    }).join("");
+  } catch (e) {
+    toast("Failed to load Aviator bets", "error");
+  }
+}
+
 /* ===========================================================================
    Users directory
    =========================================================================== */
+
 let _allUsers = [];       // last unfiltered page - only used to restore the view when search is cleared
 let _lastRenderedUsers = []; // whatever is ACTUALLY on screen right now (filtered or not)
 let _selectedUserForManage = null;
@@ -1535,6 +1614,50 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
   }
 });
 
+async function loadAviatorSettings() {
+  try {
+    const s = await api("/api/admin/aviator/settings");
+    document.getElementById("as-enabled").checked = s.enabled !== false;
+    document.getElementById("as-admin-only").checked = s.admin_only_mode !== false;
+    document.getElementById("as-min-bet").value = s.min_bet;
+    document.getElementById("as-max-bet").value = s.max_bet;
+    document.getElementById("as-house-edge").value = s.house_edge_percent;
+    document.getElementById("as-growth-rate").value = s.growth_rate;
+    document.getElementById("as-betting-window").value = s.betting_window_seconds;
+    document.getElementById("as-crashed-pause").value = s.crashed_pause_seconds;
+    document.getElementById("as-max-cap").value = s.max_multiplier_cap;
+    document.getElementById("aviator-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+  } catch (e) {
+    toast("Failed to load Aviator settings", "error");
+  }
+}
+
+document.getElementById("aviator-settings-form")?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const saved = await api("/api/admin/aviator/settings", {
+      method: "PUT",
+      body: JSON.stringify({
+        enabled: document.getElementById("as-enabled").checked,
+        admin_only_mode: document.getElementById("as-admin-only").checked,
+        min_bet: Number(document.getElementById("as-min-bet").value),
+        max_bet: Number(document.getElementById("as-max-bet").value),
+        house_edge_percent: Number(document.getElementById("as-house-edge").value),
+        growth_rate: Number(document.getElementById("as-growth-rate").value),
+        betting_window_seconds: Number(document.getElementById("as-betting-window").value),
+        crashed_pause_seconds: Number(document.getElementById("as-crashed-pause").value),
+        max_multiplier_cap: Number(document.getElementById("as-max-cap").value),
+      }),
+    });
+    toast("Aviator settings saved", "success");
+    document.getElementById("aviator-settings-beta-tag").textContent =
+      saved.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+  } catch (err) {
+    toast(err.message, "error");
+  }
+});
+
+
 const BOT_TRACKS = [
   { track: "real_10", toggleId: "s-bot-enabled-real-10", maxBotsId: "s-max-bots-real-10", saveBtnId: "save-max-bots-real-10-btn", label: "Real Money Room (10 birr)" },
   { track: "real_50", toggleId: "s-bot-enabled-real-50", maxBotsId: "s-max-bots-real-50", saveBtnId: "save-max-bots-real-50-btn", label: "High Stakes Room (50 birr)" },
@@ -1750,10 +1873,40 @@ async function loadEconomy() {
 
     await loadSlotsEconomy();
     await loadKenoEconomy();
+    await loadAviatorEconomy();
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
   }
 }
+
+async function loadAviatorEconomy() {
+  try {
+    const stats = await api("/api/admin/aviator/stats");
+    const life = stats.lifetime, today = stats.today;
+    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
+    document.getElementById("economy-aviator-stats").innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+      { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
+      { label: "Lifetime bets", value: `${life.bet_count}`, accent: "var(--text)" },
+      { label: "Win rate", value: life.bet_count ? `${((life.win_count / life.bet_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
+      { label: "House Edge", value: `${stats.house_edge_percent}%`, accent: "var(--gold)" },
+      { label: "Bets today", value: `${today.bet_count}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
+      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+    ].map((k) => `
+      <div class="stat-card" style="border-left-color:${k.accent};">
+        <div class="stat-label">${k.label}</div>
+        <div class="stat-value" style="color:${k.accent};font-size:1rem;">${k.value}</div>
+      </div>
+    `).join("");
+  } catch (e) {
+    document.getElementById("economy-aviator-stats").innerHTML = emptyState("✈️", "Couldn't load Aviator stats.");
+  }
+}
+
 
 async function loadSlotsEconomy() {
   try {

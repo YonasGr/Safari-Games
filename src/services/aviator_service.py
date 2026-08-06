@@ -89,9 +89,26 @@ class AviatorService:
         s = s or await self.get_settings()
         if not s.enabled:
             raise AviatorUnavailableError("Aviator is temporarily unavailable. Please check back soon.")
-        if s.admin_only_mode and not await self.admin_service.is_admin(telegram_id):
+        tid = str(telegram_id).removeprefix("tg_")
+        if s.admin_only_mode and not await self.admin_service.is_admin(tid):
             raise AviatorUnavailableError("Aviator is still in private testing and isn't open to everyone yet.")
         return s
+
+    async def admin_stats(self) -> dict:
+        lifetime = await self.bets.stats_summary()
+        today = await self.bets.stats_today()
+        s = await self.get_settings()
+        return {
+            "lifetime": lifetime,
+            "today": today,
+            "house_edge_percent": float(s.house_edge_percent),
+            "admin_only_mode": s.admin_only_mode,
+            "enabled": s.enabled,
+        }
+
+    async def list_recent_bets(self, limit: int = 50, wins_only: bool = False) -> List[AviatorBet]:
+        return await self.bets.list_recent(limit=limit, wins_only=wins_only)
+
 
     # ------------------------------------------------------------------
     # Provably-fair crash point

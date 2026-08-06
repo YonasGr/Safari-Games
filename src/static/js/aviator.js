@@ -353,9 +353,47 @@ verifyBtn.addEventListener("click", async () => {
     verifyFields.innerHTML = `<p>${e.message}</p>`;
   }
 });
-closeVerifyBtn.addEventListener("click", () => verifyModal.classList.add("hidden"));
+document.getElementById("aviator-gate-back-btn")?.addEventListener("click", () => {
+  window.location.href = "/app";
+});
+
+function showView(id) {
+  document.querySelectorAll(".aviator-view").forEach((v) => {
+    v.classList.add("hidden");
+    v.classList.remove("active");
+  });
+  const target = document.getElementById(id);
+  if (target) {
+    target.classList.remove("hidden");
+    target.classList.add("active");
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
-connectSocket();
+async function main() {
+  let res;
+  try {
+    res = await api(`/api/aviator/state?player_id=${PLAYER_ID}`);
+  } catch (e) {
+    document.getElementById("aviator-gate-message").textContent = e.message || "Couldn't load Aviator right now.";
+    showView("aviator-gate-view");
+    return;
+  }
+
+  if (!res.allowed) {
+    document.getElementById("aviator-gate-message").textContent = res.reason || "Aviator is currently in private admin testing.";
+    showView("aviator-gate-view");
+    return;
+  }
+
+  if (res.min_bet) stakeInput.min = res.min_bet;
+  if (res.max_bet) stakeInput.max = res.max_bet;
+
+  showView("game-view");
+  connectSocket();
+}
+
+main();
+

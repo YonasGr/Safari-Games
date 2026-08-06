@@ -504,19 +504,54 @@ async def aviator_app(request: Request):
 
 
 @app.get("/api/aviator/state")
-async def aviator_state():
+async def aviator_state(
+    player_id: str | None = None,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
     """Current round's public state (never includes crash_point or
     server_seed until the round has actually crashed - see
-    AviatorService.to_public_dict) plus the live multiplier and recent
-    crash-point history for the UI strip."""
+    AviatorService.to_public_dict) plus live multiplier, recent history,
+    and account play permission check."""
     svc = get_aviator_service()
     if _current_aviator_round is None:
         raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
+    
+    settings_ = await svc.get_settings()
+    allowed, reason = True, None
+    banned = False
+
+    if player_id:
+        try:
+            await _require_player_identity(player_id, x_telegram_init_data)
+            telegram_id = player_id.removeprefix("tg_")
+            await svc.assert_can_play(telegram_id, settings_)
+            player = await PlayerRepository().get_by_id(player_id)
+            if player and player.is_banned:
+                allowed, banned = False, True
+                reason = "Your account has been suspended. Contact support if you believe this is a mistake."
+        except AviatorUnavailableError as e:
+            allowed, reason = False, str(e)
+        except HTTPException as e:
+            allowed, reason = False, e.detail
+    else:
+        if not settings_.enabled:
+            allowed, reason = False, "Aviator is temporarily unavailable. Please check back soon."
+        elif settings_.admin_only_mode:
+            allowed, reason = False, "Aviator is currently in private testing and isn't open to everyone yet."
+
     data = svc.to_public_dict(_current_aviator_round)
     data["live_multiplier"] = svc.live_multiplier(_current_aviator_round)
     data["elapsed_seconds"] = svc.elapsed_seconds(_current_aviator_round)
     data["history"] = await svc.recent_history(limit=20)
+    data["allowed"] = allowed
+    data["banned"] = banned
+    data["reason"] = reason
+    data["enabled"] = settings_.enabled
+    data["admin_only_mode"] = settings_.admin_only_mode
+    data["min_bet"] = settings_.min_bet
+    data["max_bet"] = settings_.max_bet
     return data
+
 
 
 @app.get("/api/aviator/round/{round_id}/verify")
@@ -2705,6 +2740,96 @@ async def admin_keno_stats(admin_id: str = Depends(require_admin_dep)):
     stats = await service.admin_stats()
     stats["total_bonus_liability"] = await service.keno_wallets.total_bonus_balance()
     return stats
+
+
+_AVIATOR_SETTINGS_FIELDS = {
+    "enabled", "admin_only_mode", "min_bet", "max_bet",
+    "house_edge_percent", "betting_window_seconds", "growth_rate",
+    "max_multiplier_cap", "crashed_pause_seconds",
+}
+
+
+@app.get("/api/admin/aviator/bets")
+async def admin_list_aviator_bets(
+    limit: int = 50,
+    wins_only: bool = False,
+    admin_id: str = Depends(require_admin_dep),
+):
+    """Recent Aviator bets for the admin Game History tab."""
+    service = get_aviator_service()
+    bets = await service.list_recent_bets(limit=limit, wins_only=wins_only)
+    return {
+        "bets": [
+            {
+                "id": b.id,
+                "round_id": b.round_id,
+                "player_id": b.player_id,
+                "stake": b.stake,
+                "funded_by": b.funded_by,
+                "auto_cashout_at": float(b.auto_cashout_at) if b.auto_cashout_at else None,
+                "cashed_out_at": float(b.cashed_out_at) if b.cashed_out_at else None,
+                "payout": b.payout,
+                "status": b.status,
+                "created_at": b.created_at.isoformat() if hasattr(b.created_at, "isoformat") else str(b.created_at),
+            }
+            for b in bets
+        ],
+        "total_shown": len(bets),
+    }
+
+
+@app.get("/api/admin/aviator/stats")
+async def admin_aviator_stats(admin_id: str = Depends(require_admin_dep)):
+    """Aviator's own dashboard/economy numbers."""
+    service = get_aviator_service()
+    return await service.admin_stats()
+
+
+@app.get("/api/admin/aviator/settings")
+async def admin_get_aviator_settings(admin_id: str = Depends(require_admin_dep)):
+    """Aviator's settings for the admin Configuration tab."""
+    service = get_aviator_service()
+    s = await service.get_settings()
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat() if hasattr(s.updated_at, "isoformat") else str(s.updated_at)
+    data["house_edge_percent"] = float(s.house_edge_percent)
+    data["betting_window_seconds"] = float(s.betting_window_seconds)
+    data["growth_rate"] = float(s.growth_rate)
+    data["max_multiplier_cap"] = float(s.max_multiplier_cap)
+    data["crashed_pause_seconds"] = float(s.crashed_pause_seconds)
+    return data
+
+
+@app.put("/api/admin/aviator/settings")
+async def admin_update_aviator_settings(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    """Update Aviator settings (including admin_only_mode and enabled toggles)."""
+    fields = {k: v for k, v in payload.items() if k in _AVIATOR_SETTINGS_FIELDS}
+    if not fields:
+        raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+    
+    if "min_bet" in fields and (not isinstance(fields["min_bet"], int) or fields["min_bet"] <= 0):
+        raise HTTPException(status_code=400, detail="min_bet must be a positive integer")
+    if "max_bet" in fields and (not isinstance(fields["max_bet"], int) or fields["max_bet"] <= 0):
+        raise HTTPException(status_code=400, detail="max_bet must be a positive integer")
+    if "house_edge_percent" in fields and not (0 <= float(fields["house_edge_percent"]) <= 50):
+        raise HTTPException(status_code=400, detail="house_edge_percent must be between 0 and 50")
+    if "growth_rate" in fields and float(fields["growth_rate"]) <= 0:
+        raise HTTPException(status_code=400, detail="growth_rate must be positive")
+
+    service = get_aviator_service()
+    s = await service.update_settings(fields)
+    data = s.model_dump()
+    data["updated_at"] = s.updated_at.isoformat() if hasattr(s.updated_at, "isoformat") else str(s.updated_at)
+    data["house_edge_percent"] = float(s.house_edge_percent)
+    data["betting_window_seconds"] = float(s.betting_window_seconds)
+    data["growth_rate"] = float(s.growth_rate)
+    data["max_multiplier_cap"] = float(s.max_multiplier_cap)
+    data["crashed_pause_seconds"] = float(s.crashed_pause_seconds)
+    return data
+
 
 
 # ---------------------------------------------------------------------------

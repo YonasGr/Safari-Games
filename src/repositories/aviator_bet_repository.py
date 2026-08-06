@@ -84,3 +84,32 @@ class AviatorBetRepository(BaseRepository):
             "bet_count": 0, "total_wagered": 0, "total_paid_out": 0,
             "win_count": 0, "unique_players": 0,
         }
+
+    async def stats_today(self) -> dict:
+        """Today's totals for the admin Economy tab."""
+        row = await self._fetchrow(
+            """
+            SELECT
+                COUNT(*) AS bet_count,
+                COALESCE(SUM(stake), 0) AS total_wagered,
+                COALESCE(SUM(payout), 0) AS total_paid_out,
+                COUNT(*) FILTER (WHERE status = 'won') AS win_count,
+                COUNT(DISTINCT player_id) AS unique_players
+            FROM aviator_bets
+            WHERE created_at >= CURRENT_DATE
+            """
+        )
+        return dict(row) if row else {
+            "bet_count": 0, "total_wagered": 0, "total_paid_out": 0,
+            "win_count": 0, "unique_players": 0,
+        }
+
+    async def list_recent(self, limit: int = 50, wins_only: bool = False) -> List[AviatorBet]:
+        """Recent bets for the admin Game History tab."""
+        where = "WHERE status = 'won'" if wins_only else ""
+        rows = await self._fetch(
+            f"SELECT * FROM aviator_bets {where} ORDER BY created_at DESC LIMIT $1",
+            limit,
+        )
+        return [AviatorBet(**r) for r in rows]
+

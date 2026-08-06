@@ -15,7 +15,26 @@
     <button id="verify-btn" aria-label="Provably fair verification">Fair?</button>
   </header>
 
-  <main id="game-view">
+  <!-- Loading screen: shown until /api/aviator/state resolves. -->
+  <div id="aviator-loading-view" class="aviator-view active">
+    <div class="aviator-loading-inner" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:60vh;gap:1rem;text-align:center;">
+      <div style="font-size:3rem;">✈️</div>
+      <p style="color:var(--av-muted, #94a3b8);">Loading Aviator…</p>
+    </div>
+  </div>
+
+  <!-- Gate screen: shown when the account isn't allowed to play yet -->
+  <div id="aviator-gate-view" class="aviator-view hidden">
+    <div class="aviator-gate-inner" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:70vh;gap:1rem;text-align:center;padding:2rem;">
+      <div style="font-size:3.5rem;">✈️</div>
+      <div style="font-size:2rem;">🔒</div>
+      <p id="aviator-gate-message" style="color:var(--av-muted, #94a3b8);font-size:1.1rem;margin:0;">Aviator is currently in private admin testing.</p>
+      <p style="color:var(--av-muted, #94a3b8);font-size:0.85rem;margin:0;">Safari Games · Bingo, Fruit Reels, and Keno are ready to play right now.</p>
+      <button id="aviator-gate-back-btn" class="primary-btn" style="margin-top:1.5rem;padding:0.75rem 1.5rem;width:auto;">← Back to Game Selection</button>
+    </div>
+  </div>
+
+  <main id="game-view" class="aviator-view hidden">
     <div id="stage">
       <canvas id="curve-canvas"></canvas>
       <div id="multiplier-display">
@@ -47,6 +66,7 @@
       <p id="status-line" aria-live="polite"></p>
     </div>
   </main>
+
 
   <div id="verify-modal" class="modal hidden">
     <div class="modal-card">
