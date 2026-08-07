@@ -53,28 +53,65 @@ function updateUserBalance(amount) {
 // ---------------------------------------------------------------------------
 class SoundEngine {
   constructor() {
-    this.ctx = null;
     this.muted = localStorage.getItem("aviator_muted") === "true";
-    this.engineOsc = null;
-    this.engineGain = null;
+    this.lobbyAudio = new Audio("/static/audio/aviator/main-lobby.m4a");
+    this.lobbyAudio.loop = true;
+    this.flewAwayAudio = new Audio("/static/audio/aviator/flew-away.mp3");
+
+    this.isFlewAwayPlaying = false;
+    this.initialized = false;
+
+    this.applyMuteState();
     this.updateIcon();
+
+    this.flewAwayAudio.addEventListener("ended", () => {
+      this.isFlewAwayPlaying = false;
+      if (!this.muted) {
+        this.lobbyAudio.play().catch(() => {});
+      }
+    });
+
+    const initHandler = () => {
+      this.init();
+      document.removeEventListener("pointerdown", initHandler);
+      document.removeEventListener("click", initHandler);
+    };
+    document.addEventListener("pointerdown", initHandler, { once: true });
+    document.addEventListener("click", initHandler, { once: true });
   }
 
   init() {
-    if (!this.ctx && typeof AudioContext !== "undefined") {
-      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.initialized) return;
+    this.initialized = true;
+    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
+      this.lobbyAudio.play().catch(() => {});
     }
-    if (this.ctx && this.ctx.state === "suspended") {
-      this.ctx.resume();
+  }
+
+  startMainLobby() {
+    this.init();
+    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
+      this.lobbyAudio.play().catch(() => {});
     }
+  }
+
+  applyMuteState() {
+    this.lobbyAudio.muted = this.muted;
+    this.flewAwayAudio.muted = this.muted;
   }
 
   toggle() {
     this.muted = !this.muted;
     localStorage.setItem("aviator_muted", this.muted);
+    this.applyMuteState();
     this.updateIcon();
     if (this.muted) {
-      this.stopEngineHum();
+      this.lobbyAudio.pause();
+      this.flewAwayAudio.pause();
+    } else {
+      if (!this.isFlewAwayPlaying) {
+        this.lobbyAudio.play().catch(() => {});
+      }
     }
   }
 
@@ -87,83 +124,30 @@ class SoundEngine {
   }
 
   startEngineHum() {
-    if (this.muted) return;
-    this.init();
-    if (!this.ctx) return;
-    
-    if (this.engineOsc) return;
-
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(110, this.ctx.currentTime);
-
-      const filter = this.ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(450, this.ctx.currentTime);
-
-      gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.24, this.ctx.currentTime + 0.3);
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      osc.start();
-
-      this.engineOsc = osc;
-      this.engineGain = gain;
-    } catch (e) {}
+    this.startMainLobby();
   }
 
   updateEnginePitch(multiplier) {
-    if (this.muted || !this.engineOsc || !this.ctx) return;
-    try {
-      const freq = Math.min(110 * Math.pow(multiplier, 0.45), 950);
-      this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
-    } catch (e) {}
+    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
+      this.lobbyAudio.play().catch(() => {});
+    }
   }
 
   stopEngineHum() {
-    if (this.engineOsc) {
-      const osc = this.engineOsc;
-      const gain = this.engineGain;
-      this.engineOsc = null;
-      this.engineGain = null;
-
-      try {
-        if (gain && this.ctx && this.ctx.state !== "closed") {
-          gain.gain.setValueAtTime(gain.gain.value || 0.24, this.ctx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.08);
-        }
-        setTimeout(() => {
-          try {
-            osc.stop();
-            osc.disconnect();
-          } catch (e) {}
-        }, 90);
-      } catch (e) {
-        try {
-          osc.stop();
-          osc.disconnect();
-        } catch (err) {}
-      }
+    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
+      this.lobbyAudio.play().catch(() => {});
     }
   }
 
   playCashoutChime() {
     if (this.muted) return;
-    this.init();
-    if (!this.ctx) return;
-
     try {
-      const now = this.ctx.currentTime;
+      const chimeCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = chimeCtx.currentTime;
       const notes = [523.25, 659.25, 783.99, 1046.50];
       notes.forEach((freq, idx) => {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
+        const osc = chimeCtx.createOscillator();
+        const gain = chimeCtx.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(freq, now + idx * 0.06);
 
@@ -172,7 +156,7 @@ class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.40);
 
         osc.connect(gain);
-        gain.connect(this.ctx.destination);
+        gain.connect(chimeCtx.destination);
 
         osc.start(now + idx * 0.06);
         osc.stop(now + idx * 0.06 + 0.45);
@@ -182,44 +166,18 @@ class SoundEngine {
 
   playFlyAwayPew() {
     if (this.muted) return;
-    this.init();
-    if (!this.ctx) return;
-    this.stopEngineHum();
-
+    this.isFlewAwayPlaying = true;
     try {
-      const now = this.ctx.currentTime;
-
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(1500, now);
-      osc.frequency.exponentialRampToValueAtTime(250, now + 0.6);
-
-      gain.gain.setValueAtTime(0.70, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.70);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-
-      osc.start(now);
-      osc.stop(now + 0.75);
-
-      const subOsc = this.ctx.createOscillator();
-      const subGain = this.ctx.createGain();
-      subOsc.type = "sawtooth";
-      subOsc.frequency.setValueAtTime(180, now);
-      subOsc.frequency.exponentialRampToValueAtTime(35, now + 0.5);
-
-      subGain.gain.setValueAtTime(0.55, now);
-      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.60);
-
-      subOsc.connect(subGain);
-      subGain.connect(this.ctx.destination);
-
-      subOsc.start(now);
-      subOsc.stop(now + 0.65);
-    } catch (e) {}
+      this.lobbyAudio.pause();
+      this.flewAwayAudio.currentTime = 0;
+      this.flewAwayAudio.play().catch(() => {
+        this.isFlewAwayPlaying = false;
+        if (!this.muted) this.lobbyAudio.play().catch(() => {});
+      });
+    } catch (e) {
+      this.isFlewAwayPlaying = false;
+      if (!this.muted) this.lobbyAudio.play().catch(() => {});
+    }
   }
 }
 const sound = new SoundEngine();
