@@ -15,15 +15,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
       </button>
       <div class="brand">
-        <span class="brand-icon">✈️</span>
         <span class="brand-name">Aviator</span>
       </div>
     </div>
     
     <div class="topbar-right">
       <div id="header-balance-pill" class="balance-pill" title="Your Real Balance">
-        <span class="balance-label">Balance</span>
-        <span class="balance-value"><strong id="user-balance-val">0</strong> <small>ETB</small></span>
+        <span class="balance-amount" id="user-balance-val">0.00</span>
+        <span class="balance-currency">ETB</span>
       </div>
       <button id="sound-toggle-btn" class="header-action-btn" aria-label="Toggle Sound" title="Sound Effects">
         <span class="sound-icon">🔊</span>
@@ -90,79 +89,146 @@
         </div>
       </section>
 
-      <!-- 2. Single Betting Control Panel (Placed directly below canvas) -->
-      <section id="bet-panel-container">
-        <div id="bet-panel" class="bet-panel">
-          <div class="panel-header-row">
-            <span class="panel-title">BETTING CONTROL</span>
-            <div class="auto-toggles">
-              <label class="toggle-control" title="Auto Cash Out at target multiplier">
-                <input type="checkbox" id="auto-cashout-toggle">
-                <span class="toggle-slider"></span>
-                <span class="toggle-text">Auto Cash-Out</span>
-              </label>
-              <label class="toggle-control" title="Auto repeat bet next round">
-                <input type="checkbox" id="auto-bet-toggle">
-                <span class="toggle-slider"></span>
-                <span class="toggle-text">Auto Bet</span>
-              </label>
+      <!-- 2. Vertically Stacked Dual Betting Control Cards (Panel 1 & Panel 2) -->
+      <section id="dual-bet-container">
+        <!-- BET CARD 1 -->
+        <div id="bet-panel-1" class="bet-card">
+          <div class="card-mode-header">
+            <div class="mode-pill-toggle">
+              <button class="mode-pill active" data-panel="1" data-mode="bet">Bet</button>
+              <button class="mode-pill" data-panel="1" data-mode="auto">Auto</button>
             </div>
           </div>
 
-          <div class="bet-inputs-grid">
-            <div class="input-block">
-              <span class="input-label">Stake (ETB)</span>
-              <div class="stepper-input">
-                <button class="step-btn" id="stake-minus-btn" data-step="-10">−</button>
-                <input id="stake-input" type="number" inputmode="numeric" value="10" min="1" step="1">
-                <button class="step-btn" id="stake-plus-btn" data-step="10">+</button>
+          <div class="card-main-body">
+            <div class="card-left-col">
+              <div class="stepper-row">
+                <button class="step-btn" data-panel="1" data-step="-10">−</button>
+                <input id="stake-input-1" type="number" inputmode="numeric" value="10" min="1" step="1">
+                <button class="step-btn" data-panel="1" data-step="10">+</button>
+              </div>
+
+              <div class="presets-2x2-grid">
+                <button class="preset-btn" data-panel="1" data-val="10">10</button>
+                <button class="preset-btn" data-panel="1" data-val="50">50</button>
+                <button class="preset-btn" data-panel="1" data-val="100">100</button>
+                <button class="preset-btn" data-panel="1" data-val="500">500</button>
               </div>
             </div>
 
-            <div class="input-block auto-out-block">
-              <span class="input-label">Auto Cash-Out Target</span>
-              <div class="auto-out-input-wrapper">
-                <input id="autocashout-input" type="number" inputmode="decimal" step="0.1" min="1.01" placeholder="2.00">
-                <span class="mult-suffix">x</span>
-              </div>
+            <div class="card-right-col">
+              <button id="action-btn-1" class="aviator-bet-btn btn-green">
+                <span class="btn-primary-text">Bet</span>
+                <span id="action-amount-1" class="btn-sub-text">10.00 ETB</span>
+              </button>
             </div>
           </div>
 
-          <!-- Quick Presets -->
-          <div class="quick-presets">
-            <button class="preset-btn" data-val="10">+10</button>
-            <button class="preset-btn" data-val="50">+50</button>
-            <button class="preset-btn" data-val="100">+100</button>
-            <button class="preset-btn" data-val="500">+500</button>
-            <button class="preset-btn mult-preset" data-mult="2">2x</button>
+          <div class="card-auto-options">
+            <label class="auto-switch-label">
+              <span>Auto bet</span>
+              <input type="checkbox" id="auto-bet-toggle-1">
+              <span class="switch-slider"></span>
+            </label>
+
+            <label class="auto-switch-label">
+              <span>Auto Cash Out</span>
+              <input type="checkbox" id="auto-cashout-toggle-1">
+              <span class="switch-slider"></span>
+            </label>
+
+            <div class="auto-mult-input-wrapper">
+              <input id="autocashout-input-1" type="number" inputmode="decimal" step="0.1" min="1.01" value="2.00">
+              <span class="mult-x">✕</span>
+            </div>
           </div>
 
-          <button id="action-btn" class="action-btn bet-btn-state">PLACE BET</button>
-          <p id="status-line" class="status-line" aria-live="polite"></p>
+          <p id="status-line-1" class="status-line" aria-live="polite"></p>
+        </div>
+
+        <!-- BET CARD 2 -->
+        <div id="bet-panel-2" class="bet-card">
+          <div class="card-mode-header">
+            <div class="mode-pill-toggle">
+              <button class="mode-pill active" data-panel="2" data-mode="bet">Bet</button>
+              <button class="mode-pill" data-panel="2" data-mode="auto">Auto</button>
+            </div>
+            <button id="collapse-panel-2-btn" class="collapse-btn" title="Collapse Panel 2">⊟</button>
+          </div>
+
+          <div id="bet-panel-2-body" class="card-collapsible-body">
+            <div class="card-main-body">
+              <div class="card-left-col">
+                <div class="stepper-row">
+                  <button class="step-btn" data-panel="2" data-step="-10">−</button>
+                  <input id="stake-input-2" type="number" inputmode="numeric" value="10" min="1" step="1">
+                  <button class="step-btn" data-panel="2" data-step="10">+</button>
+                </div>
+
+                <div class="presets-2x2-grid">
+                  <button class="preset-btn" data-panel="2" data-val="10">10</button>
+                  <button class="preset-btn" data-panel="2" data-val="50">50</button>
+                  <button class="preset-btn" data-panel="2" data-val="100">100</button>
+                  <button class="preset-btn" data-panel="2" data-val="500">500</button>
+                </div>
+              </div>
+
+              <div class="card-right-col">
+                <button id="action-btn-2" class="aviator-bet-btn btn-green">
+                  <span class="btn-primary-text">Bet</span>
+                  <span id="action-amount-2" class="btn-sub-text">10.00 ETB</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="card-auto-options">
+              <label class="auto-switch-label">
+                <span>Auto bet</span>
+                <input type="checkbox" id="auto-bet-toggle-2">
+                <span class="switch-slider"></span>
+              </label>
+
+              <label class="auto-switch-label">
+                <span>Auto Cash Out</span>
+                <input type="checkbox" id="auto-cashout-toggle-2">
+                <span class="switch-slider"></span>
+              </label>
+
+              <div class="auto-mult-input-wrapper">
+                <input id="autocashout-input-2" type="number" inputmode="decimal" step="0.1" min="1.01" value="2.00">
+                <span class="mult-x">✕</span>
+              </div>
+            </div>
+
+            <p id="status-line-2" class="status-line" aria-live="polite"></p>
+          </div>
         </div>
       </section>
 
-      <!-- 3. Social Bets & Community Leaderboard (Moved to the bottom) -->
+      <!-- 3. Social Bets & Community Leaderboard (At the bottom) -->
       <section id="social-bets-wrapper">
         <aside id="social-bets-panel">
           <div class="bets-panel-header">
-            <button class="bets-tab-btn active" data-tab="all">
-              <span>All Bets</span>
-              <span id="all-bets-count" class="count-chip">0</span>
-            </button>
-            <button class="bets-tab-btn" data-tab="my">
-              <span>My Bets</span>
-            </button>
-            <button class="bets-tab-btn" data-tab="top">
-              <span>Top Wins</span>
-            </button>
+            <button class="bets-tab-btn active" data-tab="all">All Bets</button>
+            <button class="bets-tab-btn" data-tab="my">My Bets</button>
+            <button class="bets-tab-btn" data-tab="top">Top Wins</button>
+          </div>
+
+          <div class="bets-panel-summary-bar">
+            <div class="bets-summary-left">
+              <span class="avatar-stack">🔴🟢🟢</span>
+              <span id="all-bets-count-summary">0 Bets</span>
+            </div>
+            <div class="bets-summary-right">
+              <span class="total-win-val" id="total-win-summary">0.00 ETB</span>
+            </div>
           </div>
 
           <div class="bets-table-container">
             <table class="bets-table">
               <thead>
                 <tr>
-                  <th>Player</th>
+                  <th>User</th>
                   <th class="text-right">Bet (ETB)</th>
                   <th class="text-center">Mult</th>
                   <th class="text-right">Win</th>
