@@ -90,27 +90,32 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
-    this.stopEngineHum();
+    
+    // If an engine oscillator is already running, keep it instead of starting a second overlapping sound
+    if (this.engineOsc) return;
 
     try {
-      this.engineOsc = this.ctx.createOscillator();
-      this.engineGain = this.ctx.createGain();
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
 
-      this.engineOsc.type = "sawtooth";
-      this.engineOsc.frequency.setValueAtTime(110, this.ctx.currentTime); // A2 base tone
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(110, this.ctx.currentTime); // A2 base tone
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.setValueAtTime(450, this.ctx.currentTime);
 
-      this.engineGain.gain.setValueAtTime(0.02, this.ctx.currentTime);
-      this.engineGain.gain.exponentialRampToValueAtTime(0.28, this.ctx.currentTime + 0.5);
+      gain.gain.setValueAtTime(0.01, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.24, this.ctx.currentTime + 0.3);
 
-      this.engineOsc.connect(filter);
-      filter.connect(this.engineGain);
-      this.engineGain.connect(this.ctx.destination);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
 
-      this.engineOsc.start();
+      osc.start();
+
+      this.engineOsc = osc;
+      this.engineGain = gain;
     } catch (e) {}
   }
 
@@ -124,16 +129,27 @@ class SoundEngine {
 
   stopEngineHum() {
     if (this.engineOsc) {
+      const osc = this.engineOsc;
+      const gain = this.engineGain;
+      this.engineOsc = null;
+      this.engineGain = null;
+
       try {
-        if (this.engineGain && this.ctx) {
-          this.engineGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.05);
+        if (gain && this.ctx && this.ctx.state !== "closed") {
+          gain.gain.setValueAtTime(gain.gain.value || 0.24, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + 0.08);
         }
         setTimeout(() => {
-          try { this.engineOsc?.stop(); } catch (e) {}
-          this.engineOsc = null;
-        }, 80);
+          try {
+            osc.stop();
+            osc.disconnect();
+          } catch (e) {}
+        }, 90);
       } catch (e) {
-        this.engineOsc = null;
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch (err) {}
       }
     }
   }
@@ -856,6 +872,8 @@ async function refreshState() {
     if (phase === "running") {
       runStartTime = performance.now() - (liveElapsed * 1000);
       sound.startEngineHum();
+    } else {
+      sound.stopEngineHum();
     }
 
     multiplierEl.textContent = `${liveMultiplier.toFixed(2)}x`;
