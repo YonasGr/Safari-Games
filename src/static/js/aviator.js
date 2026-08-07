@@ -229,9 +229,24 @@ function tick(elapsedSeconds, multiplier) {
 // ---------------------------------------------------------------------------
 // WebSocket
 // ---------------------------------------------------------------------------
+// Standard base64 (btoa) emits "+", "/", "=" - all invalid characters in
+// an HTTP/WebSocket subprotocol token per RFC 6455. Browsers reject the
+// handshake outright if any appear, which silently strands the client on
+// its initial static state forever (no tick/round_waiting/crashed ever
+// arrives). Must be base64url with padding stripped - same encoding
+// app.js's connectWebSocket() already uses correctly for the Bingo room
+// socket; this file just didn't match it.
+function toBase64Url(str) {
+  return btoa(unescape(encodeURIComponent(str)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
 function connectSocket() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const ws = new WebSocket(`${proto}//${location.host}/ws/aviator`, tg?.initData ? [`tg.${btoa(tg.initData)}`] : undefined);
+  const protocols = tg?.initData ? [`tg.${toBase64Url(tg.initData)}`] : undefined;
+  const ws = new WebSocket(`${proto}//${location.host}/ws/aviator`, protocols);
 
   ws.onopen = () => refreshState();
   ws.onclose = () => setTimeout(connectSocket, 1500); // reconnect - a dropped socket must never strand the player mid-round
