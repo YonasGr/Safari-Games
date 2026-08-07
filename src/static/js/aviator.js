@@ -627,6 +627,7 @@ async function checkAutoCashout(slot, bet, targetMult) {
       if (slot === 1) myBet1 = null; else myBet2 = null;
       if (res.user_balance !== undefined) updateUserBalance(res.user_balance);
       sound.playCashoutChime();
+      showCashoutBanner(res.cashed_out_at, res.payout, true);
       setStatus(slot, `Auto cashed out at ${Number(res.cashed_out_at).toFixed(2)}x for ${res.payout} ETB!`);
       renderPhase();
     } catch (e) {}
@@ -766,6 +767,30 @@ function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m]));
 }
 
+let cashoutBannerTimer = null;
+function showCashoutBanner(mult, payout, isMe = true, playerName = "") {
+  const banner = document.getElementById("cashout-banner");
+  const textEl = document.getElementById("cashout-banner-text");
+  if (!banner || !textEl) return;
+
+  if (cashoutBannerTimer) clearTimeout(cashoutBannerTimer);
+
+  const multText = Number(mult).toFixed(2);
+  const payoutText = Number(payout).toFixed(2);
+
+  if (isMe) {
+    textEl.textContent = `You cashed out @ ${multText}x (+${payoutText} ETB)!`;
+  } else {
+    textEl.textContent = `${playerName || "Player"} cashed out @ ${multText}x (+${payoutText} ETB)`;
+  }
+
+  banner.classList.remove("hidden");
+
+  cashoutBannerTimer = setTimeout(() => {
+    banner.classList.add("hidden");
+  }, 2500);
+}
+
 // ---------------------------------------------------------------------------
 // WebSocket
 // ---------------------------------------------------------------------------
@@ -844,7 +869,9 @@ function connectSocket() {
 
       case "cashed_out":
         socialManager.updateCashout(msg);
-        if (msg.player_id === PLAYER_ID) {
+        const isMe = msg.player_id === PLAYER_ID;
+        showCashoutBanner(msg.multiplier, msg.payout, isMe, msg.player_name);
+        if (isMe) {
           const slot = msg.bet_slot || 1;
           if (slot === 1) myBet1 = null; else myBet2 = null;
           sound.playCashoutChime();
@@ -1006,6 +1033,7 @@ async function handleAction(slot) {
         if (slot === 1) myBet1 = null; else myBet2 = null;
         if (res.user_balance !== undefined) updateUserBalance(res.user_balance);
         sound.playCashoutChime();
+        showCashoutBanner(res.cashed_out_at, res.payout, true);
         setStatus(slot, `Cashed out at ${Number(res.cashed_out_at).toFixed(2)}x for ${Number(res.payout).toFixed(2)} ETB!`);
       }
     } else if (phase === "waiting") {
