@@ -56,43 +56,40 @@ class SoundEngine {
     this.muted = localStorage.getItem("aviator_muted") === "true";
     this.lobbyAudio = new Audio("/static/audio/aviator/main-lobby.m4a");
     this.lobbyAudio.loop = true;
-    this.flewAwayAudio = new Audio("/static/audio/aviator/flew-away.mp3");
+    this.lobbyAudio.autoplay = true;
+    this.lobbyAudio.playsInline = true;
 
-    this.isFlewAwayPlaying = false;
-    this.initialized = false;
+    this.flewAwayAudio = new Audio("/static/audio/aviator/flew-away.mp3");
+    this.flewAwayAudio.playsInline = true;
 
     this.applyMuteState();
     this.updateIcon();
+    this.bindAutoplayUnlock();
+    this.tryPlayLobby();
+  }
 
-    this.flewAwayAudio.addEventListener("ended", () => {
-      this.isFlewAwayPlaying = false;
-      if (!this.muted) {
-        this.lobbyAudio.play().catch(() => {});
-      }
-    });
-
-    const initHandler = () => {
-      this.init();
-      document.removeEventListener("pointerdown", initHandler);
-      document.removeEventListener("click", initHandler);
+  bindAutoplayUnlock() {
+    const unlock = () => {
+      this.tryPlayLobby();
     };
-    document.addEventListener("pointerdown", initHandler, { once: true });
-    document.addEventListener("click", initHandler, { once: true });
+    ["pointerdown", "touchstart", "touchend", "click", "keydown", "focus"].forEach((evt) => {
+      window.addEventListener(evt, unlock, { passive: true });
+      document.addEventListener(evt, unlock, { passive: true });
+    });
+  }
+
+  tryPlayLobby() {
+    if (!this.muted && this.lobbyAudio.paused) {
+      this.lobbyAudio.play().catch(() => {});
+    }
   }
 
   init() {
-    if (this.initialized) return;
-    this.initialized = true;
-    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
-      this.lobbyAudio.play().catch(() => {});
-    }
+    this.tryPlayLobby();
   }
 
   startMainLobby() {
-    this.init();
-    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
-      this.lobbyAudio.play().catch(() => {});
-    }
+    this.tryPlayLobby();
   }
 
   applyMuteState() {
@@ -109,9 +106,7 @@ class SoundEngine {
       this.lobbyAudio.pause();
       this.flewAwayAudio.pause();
     } else {
-      if (!this.isFlewAwayPlaying) {
-        this.lobbyAudio.play().catch(() => {});
-      }
+      this.tryPlayLobby();
     }
   }
 
@@ -124,19 +119,15 @@ class SoundEngine {
   }
 
   startEngineHum() {
-    this.startMainLobby();
+    this.tryPlayLobby();
   }
 
   updateEnginePitch(multiplier) {
-    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
-      this.lobbyAudio.play().catch(() => {});
-    }
+    this.tryPlayLobby();
   }
 
   stopEngineHum() {
-    if (!this.muted && !this.isFlewAwayPlaying && this.lobbyAudio.paused) {
-      this.lobbyAudio.play().catch(() => {});
-    }
+    this.tryPlayLobby();
   }
 
   playCashoutChime() {
@@ -166,18 +157,10 @@ class SoundEngine {
 
   playFlyAwayPew() {
     if (this.muted) return;
-    this.isFlewAwayPlaying = true;
     try {
-      this.lobbyAudio.pause();
       this.flewAwayAudio.currentTime = 0;
-      this.flewAwayAudio.play().catch(() => {
-        this.isFlewAwayPlaying = false;
-        if (!this.muted) this.lobbyAudio.play().catch(() => {});
-      });
-    } catch (e) {
-      this.isFlewAwayPlaying = false;
-      if (!this.muted) this.lobbyAudio.play().catch(() => {});
-    }
+      this.flewAwayAudio.play().catch(() => {});
+    } catch (e) {}
   }
 }
 const sound = new SoundEngine();
@@ -193,6 +176,7 @@ let screenShakeTimer = 0;
 
 let isFlyAwayAnim = false;
 let flyAwayProgress = 0;
+let flyAwayStartTime = 0;
 
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
@@ -360,12 +344,16 @@ function drawFrame(elapsedSeconds, multiplier, crashed) {
   const leading = points[points.length - 1];
 
   if (isFlyAwayAnim) {
-    flyAwayProgress += 0.04;
-    const escX = leading[0] + flyAwayProgress * (w * 0.8);
-    const escY = leading[1] - flyAwayProgress * (h * 0.7);
+    if (!flyAwayStartTime) flyAwayStartTime = performance.now();
+    const flyAwayElapsed = (performance.now() - flyAwayStartTime) / 1000;
+    const AUDIO_DURATION = 1.63;
+    flyAwayProgress = Math.min(1.0, flyAwayElapsed / AUDIO_DURATION);
+
+    const escX = leading[0] + flyAwayProgress * (w * 0.85 + 60);
+    const escY = leading[1] - flyAwayProgress * (h * 0.75 + 60);
     const escAngle = -Math.PI / 6;
 
-    if (escX < w + 60 && escY > -60) {
+    if (flyAwayProgress < 1.0 && escX < w + 60 && escY > -60) {
       drawPlane(escX, escY, points, escAngle, true);
       spawnExhaustParticles(escX, escY, escAngle, true);
     } else {
@@ -838,6 +826,7 @@ function connectSocket() {
       case "round_waiting":
         phase = "waiting";
         isFlyAwayAnim = false;
+        flyAwayStartTime = 0;
         currentRoundId = msg.id;
         liveMultiplier = 1.0;
         liveElapsed = 0;
@@ -861,6 +850,7 @@ function connectSocket() {
       case "round_started":
         phase = "running";
         isFlyAwayAnim = false;
+        flyAwayStartTime = 0;
         runStartTime = performance.now();
         sound.startEngineHum();
         renderPhase();
@@ -870,6 +860,7 @@ function connectSocket() {
         if (phase !== "running") {
           phase = "running";
           isFlyAwayAnim = false;
+          flyAwayStartTime = 0;
           sound.startEngineHum();
         }
         liveElapsed = msg.elapsed_seconds;
@@ -880,6 +871,7 @@ function connectSocket() {
         phase = "crashed";
         isFlyAwayAnim = true;
         flyAwayProgress = 0;
+        flyAwayStartTime = performance.now();
         crashValueEl.textContent = `${Number(msg.crash_point).toFixed(2)}x`;
         sound.playFlyAwayPew();
         socialManager.markDummyCrashed();
@@ -923,6 +915,7 @@ setInterval(() => {
         phase = "crashed";
         isFlyAwayAnim = true;
         flyAwayProgress = 0;
+        flyAwayStartTime = performance.now();
         crashValueEl.textContent = `${Number(st.crash_point || st.live_multiplier).toFixed(2)}x`;
         sound.playFlyAwayPew();
         renderPhase();
