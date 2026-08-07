@@ -407,6 +407,16 @@ async function main() {
   if (res.max_bet) stakeInput.max = res.max_bet;
 
   showView("game-view");
+  // The canvas was sized at 0x0 back at script load (its container was
+  // still `display:none` behind the loading/gate screen at that point -
+  // getBoundingClientRect() on a hidden element returns zero). Now that
+  // #game-view is actually visible, re-measure and re-size it - without
+  // this, every draw call below paints into a zero-area canvas forever
+  // and nothing ever appears, even though the multiplier text and phase
+  // label (plain textContent, unrelated to canvas size) update fine.
+  // requestAnimationFrame so this runs after the browser has committed
+  // the display:none -> visible layout change.
+  requestAnimationFrame(resizeCanvas);
   connectSocket();
 }
 
