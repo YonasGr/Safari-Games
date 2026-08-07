@@ -1039,8 +1039,14 @@ function bindExtraUI() {
   document.querySelectorAll(".mode-pill").forEach((pill) => {
     pill.addEventListener("click", () => {
       const panel = pill.dataset.panel;
+      const mode = pill.dataset.mode;
       document.querySelectorAll(`.mode-pill[data-panel="${panel}"]`).forEach(p => p.classList.remove("active"));
       pill.classList.add("active");
+
+      const autoOptions = document.getElementById(`auto-options-${panel}`);
+      if (autoOptions) {
+        autoOptions.classList.toggle("hidden", mode !== "auto");
+      }
     });
   });
 
