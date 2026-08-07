@@ -640,13 +640,22 @@ async function checkAutoCashout(slot, bet, targetMult) {
 // ---------------------------------------------------------------------------
 // Social Live Bets Stream & DB Leaderboard Tabs
 // ---------------------------------------------------------------------------
-const DUMMY_PLAYER_NAMES = [
-  "Abebe M.", "Tigist K.", "Dawit B.", "Bethlehem S.", "Solomon T.",
-  "Helen Y.", "Kassahun W.", "Yonas G.", "Saba D.", "Fikru N.",
-  "Genet L.", "Ermias K.", "Mulugeta A.", "Tsion T.", "Henok M.",
-  "Liya A.", "Natan F.", "Rahel G.", "Biniyam W.", "Selam T.",
-  "Tadesse H.", "Meskerem B.", "Tewodros A.", "Hana M.", "Kidist Y."
+const FIRST_NAMES = [
+  "Abebe", "Tigist", "Dawit", "Bethlehem", "Solomon", "Helen", "Kassahun", "Yonas",
+  "Saba", "Fikru", "Genet", "Ermias", "Mulugeta", "Tsion", "Henok", "Liya", "Natan",
+  "Rahel", "Biniyam", "Selam", "Tadesse", "Meskerem", "Tewodros", "Hana", "Kidist",
+  "Berhanu", "Fitsum", "Almaz", "Yared", "Hiwot", "Amanuel", "Eden", "Kaleb", "Marta",
+  "Tariku", "Winta", "Samuel", "Ruth", "Girma", "Beti", "Eyob", "Zenebe", "Yohannes",
+  "Sifan", "Tamirat", "Kalkidan", "Nebiyu", "Samrawit", "Aster", "Melaku", "Workneh"
 ];
+
+const LAST_INITIALS = ["A.", "B.", "D.", "E.", "F.", "G.", "H.", "K.", "L.", "M.", "N.", "P.", "R.", "S.", "T.", "W.", "Y.", "Z."];
+
+function getRandomPlayerName() {
+  const f = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+  const l = LAST_INITIALS[Math.floor(Math.random() * LAST_INITIALS.length)];
+  return `${f} ${l}`;
+}
 
 class SocialBetsManager {
   constructor() {
@@ -655,23 +664,29 @@ class SocialBetsManager {
     this.myBets = [];
     this.topWins = [];
     this.currentTab = "all";
-    this.simulatedPlayerCount = Math.floor(Math.random() * 800) + 1100;
+    this.simulatedPlayerCount = Math.floor(Math.random() * 1200) + 1100;
     this.bindEvents();
     this.generateDummyBets();
   }
 
   generateDummyBets() {
     this.dummyBets = [];
-    this.simulatedPlayerCount = Math.floor(Math.random() * 850) + 1150;
-    const stakes = [10, 20, 50, 100, 200, 500];
-    const count = Math.floor(Math.random() * 25) + 35;
+    this.simulatedPlayerCount = Math.floor(Math.random() * 1400) + 1050;
+    const stakes = [10, 20, 25, 50, 100, 150, 200, 250, 300, 500, 1000];
+    const count = Math.floor(Math.random() * 35) + 35;
+    const usedNames = new Set();
 
     for (let i = 0; i < count; i++) {
-      const name = DUMMY_PLAYER_NAMES[i % DUMMY_PLAYER_NAMES.length];
+      let name = getRandomPlayerName();
+      while (usedNames.has(name) && usedNames.size < FIRST_NAMES.length * LAST_INITIALS.length) {
+        name = getRandomPlayerName();
+      }
+      usedNames.add(name);
+
       const stake = stakes[Math.floor(Math.random() * stakes.length)];
-      const targetMult = parseFloat((1.12 + Math.random() * 14.5).toFixed(2));
+      const targetMult = parseFloat((1.08 + Math.random() * 26.5).toFixed(2));
       this.dummyBets.push({
-        id: `dummy_${i}_${Date.now()}`,
+        id: `dummy_${i}_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         player_name: name,
         stake: stake,
         target_mult: targetMult,

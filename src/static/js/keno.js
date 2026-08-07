@@ -479,24 +479,40 @@ function escapeHtml(str) {
 // ---------------------------------------------------------------------
 // Other players' picks panel (betting phase only)
 // ---------------------------------------------------------------------
-const KENO_DUMMY_NAMES = [
-  "Abebe M.", "Tigist K.", "Dawit B.", "Bethlehem S.", "Solomon T.",
-  "Helen Y.", "Kassahun W.", "Yonas G.", "Saba D.", "Fikru N.",
-  "Genet L.", "Ermias K.", "Mulugeta A.", "Tsion T.", "Henok M.",
-  "Liya A.", "Natan F.", "Rahel G.", "Biniyam W.", "Selam T."
+const KENO_FIRST_NAMES = [
+  "Abebe", "Tigist", "Dawit", "Bethlehem", "Solomon", "Helen", "Kassahun", "Yonas",
+  "Saba", "Fikru", "Genet", "Ermias", "Mulugeta", "Tsion", "Henok", "Liya", "Natan",
+  "Rahel", "Biniyam", "Selam", "Tadesse", "Meskerem", "Tewodros", "Hana", "Kidist",
+  "Berhanu", "Fitsum", "Almaz", "Yared", "Hiwot", "Amanuel", "Eden", "Kaleb", "Marta",
+  "Tariku", "Winta", "Samuel", "Ruth", "Girma", "Beti", "Eyob", "Zenebe", "Yohannes"
 ];
+
+const KENO_LAST_INITIALS = ["A.", "B.", "D.", "E.", "F.", "G.", "H.", "K.", "L.", "M.", "N.", "P.", "R.", "S.", "T.", "W.", "Y.", "Z."];
+
+function getKenoRandomPlayerName() {
+  const f = KENO_FIRST_NAMES[Math.floor(Math.random() * KENO_FIRST_NAMES.length)];
+  const l = KENO_LAST_INITIALS[Math.floor(Math.random() * KENO_LAST_INITIALS.length)];
+  return `${f} ${l}`;
+}
 
 let kenoDummyPlayers = [];
 let kenoDummyHeadcount = Math.floor(Math.random() * 1980) + 20;
+let kenoLastDummyRoundId = null;
 
 function generateKenoDummyPlayers() {
   kenoDummyHeadcount = Math.floor(Math.random() * 1980) + 20; // Ranging between 2000 and 20!
   kenoDummyPlayers = [];
-  const count = Math.floor(Math.random() * 12) + 18;
+  const count = Math.floor(Math.random() * 15) + 18;
+  const usedNames = new Set();
 
   for (let i = 0; i < count; i++) {
-    const name = KENO_DUMMY_NAMES[i % KENO_DUMMY_NAMES.length];
-    const picksCount = Math.floor(Math.random() * 6) + 3;
+    let name = getKenoRandomPlayerName();
+    while (usedNames.has(name) && usedNames.size < KENO_FIRST_NAMES.length * KENO_LAST_INITIALS.length) {
+      name = getKenoRandomPlayerName();
+    }
+    usedNames.add(name);
+
+    const picksCount = Math.floor(Math.random() * 7) + 2; // 2 to 8 picks
     const pool = Array.from({ length: 80 }, (_, k) => k + 1);
     const picks = [];
     for (let p = 0; p < picksCount; p++) {
@@ -521,7 +537,8 @@ function renderOtherPlayers() {
     return;
   }
 
-  if (!kenoDummyPlayers.length || state.remainingMs > state.betWindowSeconds * 1000 - 1500) {
+  if (!kenoDummyPlayers.length || kenoLastDummyRoundId !== state.roundId) {
+    kenoLastDummyRoundId = state.roundId;
     generateKenoDummyPlayers();
   }
 
