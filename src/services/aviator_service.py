@@ -218,8 +218,10 @@ class AviatorService:
     # ------------------------------------------------------------------
 
     async def place_bet(
-        self, player_id: str, round_: AviatorRound, stake: int, auto_cashout_at: Optional[float] = None,
+        self, player_id: str, round_: AviatorRound, stake: int, auto_cashout_at: Optional[float] = None, bet_slot: int = 1,
     ) -> AviatorBet:
+        if bet_slot not in (1, 2):
+            raise InvalidAmountError("Invalid bet slot specified.")
         s = await self.assert_can_play(player_id)
         if round_.status != "waiting":
             raise InvalidRoundStateError("Betting is closed for this round - wait for the next one.")
@@ -227,23 +229,32 @@ class AviatorService:
             raise InvalidAmountError(f"Bet must be between {s.min_bet} and {s.max_bet}.")
         if auto_cashout_at is not None and auto_cashout_at < 1.01:
             raise InvalidAmountError("Auto cash-out target must be at least 1.01x.")
-        existing = await self.bets.get_pending_for_player(round_.id, player_id)
+        existing = await self.bets.get_pending_for_player(round_.id, player_id, bet_slot=bet_slot)
         if existing:
-            raise AlreadyBetError("You already have a bet placed for this round.")
+            raise AlreadyBetError(f"You already have a bet placed for Slot {bet_slot} in this round.")
 
         wallet, funded_by = await self.wallet_service.debit_for_stake(player_id, stake, round_.id)
         bet = AviatorBet(
-            round_id=round_.id, player_id=player_id, stake=stake,
+            round_id=round_.id, player_id=player_id, stake=stake, bet_slot=bet_slot,
             funded_by=funded_by, auto_cashout_at=auto_cashout_at,
         )
         return await self.bets.create(bet)
 
-    async def cashout(self, player_id: str, round_: AviatorRound) -> AviatorBet:
+    async def cashout(
+        self, player_id: str, round_: AviatorRound, bet_slot: int = 1, bet_id: Optional[str] = None,
+    ) -> AviatorBet:
         if round_.status != "running":
             raise InvalidRoundStateError("There's no live round to cash out of right now.")
-        bet = await self.bets.get_pending_for_player(round_.id, player_id)
-        if not bet:
-            raise NoActiveBetError("You have no active bet in this round.")
+        
+        if bet_id:
+            bet = await self.bets.get(bet_id)
+            if not bet or bet.player_id != player_id or bet.round_id != round_.id or bet.status != "pending":
+                raise NoActiveBetError("Specified bet is not active or invalid.")
+        else:
+            bet = await self.bets.get_pending_for_player(round_.id, player_id, bet_slot=bet_slot)
+            if not bet:
+                raise NoActiveBetError("You have no active bet in this round.")
+        
         if self.has_crashed(round_):
             raise InvalidRoundStateError("Too late - the plane already crashed.")
 
@@ -274,8 +285,11 @@ class AviatorService:
                 settled.append(await self._settle_win(bet, bet.auto_cashout_at))
         return settled
 
-    async def get_active_bet(self, round_: AviatorRound, player_id: str) -> Optional[AviatorBet]:
-        return await self.bets.get_pending_for_player(round_.id, player_id)
+    async def get_active_bet(self, round_: AviatorRound, player_id: str, bet_slot: int = 1) -> Optional[AviatorBet]:
+        return await self.bets.get_pending_for_player(round_.id, player_id, bet_slot=bet_slot)
+
+    async def get_active_bets(self, round_: AviatorRound, player_id: str) -> List[AviatorBet]:
+        return await self.bets.list_pending_for_player(round_.id, player_id)
 
     async def recent_history(self, limit: int = 20) -> List[float]:
         """Crash points of the last N finished rounds, newest first - for

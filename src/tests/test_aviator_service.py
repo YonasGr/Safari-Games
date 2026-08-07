@@ -59,3 +59,24 @@ async def test_aviator_disabled_blocks_even_admins():
     service = make_service(admin_ids=["111"], admin_only_mode=False, enabled=False)
     with pytest.raises(AviatorUnavailableError):
         await service.assert_can_play("111")
+
+
+@pytest.mark.asyncio
+async def test_aviator_dual_bet_slots():
+    bet_repo = AsyncMock()
+    wallet_service = AsyncMock()
+    wallet_service.debit_for_stake.return_value = ({}, "real")
+    
+    settings_repo = DummySettingsRepo(admin_only_mode=False, enabled=True)
+    service = AviatorService(settings_repo=settings_repo, bet_repo=bet_repo, wallet_service=wallet_service)
+    
+    round_mock = MagicMock(id="round1", status="waiting")
+    
+    bet_repo.get_pending_for_player.return_value = None
+    bet_repo.create.side_effect = lambda b: b
+    
+    bet1 = await service.place_bet("tg_123", round_mock, 50, bet_slot=1)
+    assert bet1.bet_slot == 1
+    
+    bet2 = await service.place_bet("tg_123", round_mock, 100, bet_slot=2)
+    assert bet2.bet_slot == 2

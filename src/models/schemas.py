@@ -700,6 +700,7 @@ class AviatorBet(BaseModel):
     round_id: str
     player_id: str
     stake: int
+    bet_slot: int = 1  # 1 or 2 (dual betting support)
     funded_by: str  # "real" | "bonus" | "mixed:<real>:<bonus>"
     auto_cashout_at: Optional[float] = None
     cashed_out_at: Optional[float] = None  # multiplier at cashout

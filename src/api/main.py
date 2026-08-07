@@ -511,7 +511,7 @@ async def aviator_state(
     """Current round's public state (never includes crash_point or
     server_seed until the round has actually crashed - see
     AviatorService.to_public_dict) plus live multiplier, recent history,
-    and account play permission check."""
+    account play permission check, and current round bets."""
     svc = get_aviator_service()
     if _current_aviator_round is None:
         raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
@@ -550,6 +550,22 @@ async def aviator_state(
     data["admin_only_mode"] = settings_.admin_only_mode
     data["min_bet"] = settings_.min_bet
     data["max_bet"] = settings_.max_bet
+
+    # Active bets in current round (for live social feed & client sync)
+    round_bets = await svc.bets.list_for_round(_current_aviator_round.id)
+    bets_data = []
+    player_repo = PlayerRepository()
+    for b in round_bets:
+        p = await player_repo.get_by_id(b.player_id)
+        name = p.display_name if p else (f"Player {b.player_id[-4:]}" if len(b.player_id) >= 4 else "Player")
+        bd = b.model_dump(mode="json")
+        bd["player_name"] = name
+        bets_data.append(bd)
+    data["round_bets"] = bets_data
+
+    if player_id:
+        data["my_active_bets"] = [b.model_dump(mode="json") for b in round_bets if b.player_id == player_id and b.status == "pending"]
+
     return data
 
 
@@ -587,10 +603,11 @@ async def aviator_place_bet(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {player_id, stake, auto_cashout_at?}."""
+    """Body: {player_id, stake, auto_cashout_at?, bet_slot?}."""
     player_id = payload.get("player_id")
     stake = payload.get("stake")
     auto_cashout_at = payload.get("auto_cashout_at")
+    bet_slot = int(payload.get("bet_slot", 1))
     if not player_id or stake is None:
         raise HTTPException(status_code=400, detail="player_id and stake are required")
     await _require_player_identity(player_id, x_telegram_init_data)
@@ -606,7 +623,7 @@ async def aviator_place_bet(
         raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
 
     try:
-        bet = await svc.place_bet(player_id, _current_aviator_round, stake, auto_cashout_at=auto_cashout_at)
+        bet = await svc.place_bet(player_id, _current_aviator_round, stake, auto_cashout_at=auto_cashout_at, bet_slot=bet_slot)
     except AviatorUnavailableError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except InvalidRoundStateError as e:
@@ -618,7 +635,21 @@ async def aviator_place_bet(
     except InsufficientBalanceError:
         raise HTTPException(status_code=402, detail="Insufficient balance - please deposit to play")
 
-    await manager.broadcast("aviator", {"type": "bet_placed", "player_id": player_id, "stake": stake})
+    player = await PlayerRepository().get_by_id(player_id)
+    player_name = player.display_name if player else (f"Player {player_id[-4:]}" if len(player_id) >= 4 else "Player")
+
+    await manager.broadcast(
+        "aviator",
+        {
+            "type": "bet_placed",
+            "bet_id": bet.id,
+            "player_id": player_id,
+            "player_name": player_name,
+            "stake": stake,
+            "bet_slot": bet.bet_slot,
+            "auto_cashout_at": bet.auto_cashout_at,
+        },
+    )
     return bet.model_dump(mode="json")
 
 
@@ -627,10 +658,11 @@ async def aviator_cashout(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {player_id}. Cashes out at the multiplier live at the instant
-    this request is processed server-side - never trusts a client-sent
-    multiplier."""
+    """Body: {player_id, bet_slot?, bet_id?}. Cashes out at the multiplier live
+    at the instant this request is processed server-side."""
     player_id = payload.get("player_id")
+    bet_slot = int(payload.get("bet_slot", 1))
+    bet_id = payload.get("bet_id")
     if not player_id:
         raise HTTPException(status_code=400, detail="player_id is required")
     await _require_player_identity(player_id, x_telegram_init_data)
@@ -640,15 +672,26 @@ async def aviator_cashout(
         raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
 
     try:
-        bet = await svc.cashout(player_id, _current_aviator_round)
+        bet = await svc.cashout(player_id, _current_aviator_round, bet_slot=bet_slot, bet_id=bet_id)
     except InvalidRoundStateError as e:
         raise HTTPException(status_code=409, detail=str(e))
     except NoActiveBetError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
+    player = await PlayerRepository().get_by_id(player_id)
+    player_name = player.display_name if player else (f"Player {player_id[-4:]}" if len(player_id) >= 4 else "Player")
+
     await manager.broadcast(
         "aviator",
-        {"type": "cashed_out", "player_id": player_id, "multiplier": bet.cashed_out_at, "payout": bet.payout},
+        {
+            "type": "cashed_out",
+            "bet_id": bet.id,
+            "player_id": player_id,
+            "player_name": player_name,
+            "multiplier": bet.cashed_out_at,
+            "payout": bet.payout,
+            "bet_slot": bet.bet_slot,
+        },
     )
     return bet.model_dump(mode="json")
 
