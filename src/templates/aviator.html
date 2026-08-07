@@ -31,20 +31,20 @@
     </div>
   </header>
 
-  <!-- Loading screen: shown until /api/aviator/state resolves -->
+  <!-- Loading screen -->
   <div id="aviator-loading-view" class="aviator-view active">
     <div class="aviator-loading-inner">
       <div class="loading-plane-glow">✈️</div>
       <div class="loading-spinner"></div>
-      <p>Launching Aviator Engine…</p>
+      <p>Connecting to Aviator Engine…</p>
     </div>
   </div>
 
-  <!-- Gate screen: shown when the account isn't allowed to play yet -->
+  <!-- Gate screen -->
   <div id="aviator-gate-view" class="aviator-view hidden">
     <div class="aviator-gate-inner">
       <div class="gate-icon-badge">🔒</div>
-      <p id="aviator-gate-message">Aviator is currently in private admin testing.</p>
+      <p id="aviator-gate-message">Aviator is currently in private testing.</p>
       <p class="gate-subtext">Safari Games · Bingo, Fruit Reels, and Keno are ready to play right now.</p>
       <button id="aviator-gate-back-btn" class="primary-btn gate-back-btn">← Back to Game Selection</button>
     </div>
@@ -58,14 +58,13 @@
     </div>
 
     <div class="aviator-main-layout">
-      <!-- Flight Stage & Canvas Area -->
+      <!-- 1. Flight Stage & Canvas Area -->
       <section id="stage-wrapper">
         <div id="stage">
           <canvas id="curve-canvas"></canvas>
 
-          <!-- Atmosphere altitude grid indicators -->
           <div id="canvas-overlay-hud">
-            <span id="speed-indicator">1.0x Growth</span>
+            <span id="speed-indicator">FLIGHT ENGINE LIVE</span>
           </div>
 
           <!-- Central Multiplier Counter -->
@@ -87,9 +86,60 @@
         </div>
       </section>
 
-      <!-- Control Area & Social Bets Drawer -->
-      <section id="controls-and-bets">
-        <!-- Live Bets & Community Leaderboard Sidebar/Panel -->
+      <!-- 2. Single Betting Control Panel (Placed directly below canvas) -->
+      <section id="bet-panel-container">
+        <div id="bet-panel" class="bet-panel">
+          <div class="panel-header-row">
+            <span class="panel-title">BETTING CONTROL</span>
+            <div class="auto-toggles">
+              <label class="toggle-control" title="Auto Cash Out at target multiplier">
+                <input type="checkbox" id="auto-cashout-toggle">
+                <span class="toggle-slider"></span>
+                <span class="toggle-text">Auto Cash-Out</span>
+              </label>
+              <label class="toggle-control" title="Auto repeat bet next round">
+                <input type="checkbox" id="auto-bet-toggle">
+                <span class="toggle-slider"></span>
+                <span class="toggle-text">Auto Bet</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="bet-inputs-grid">
+            <div class="input-block">
+              <span class="input-label">Stake (ETB)</span>
+              <div class="stepper-input">
+                <button class="step-btn" id="stake-minus-btn" data-step="-10">−</button>
+                <input id="stake-input" type="number" inputmode="numeric" value="10" min="1" step="1">
+                <button class="step-btn" id="stake-plus-btn" data-step="10">+</button>
+              </div>
+            </div>
+
+            <div class="input-block auto-out-block">
+              <span class="input-label">Auto Cash-Out Target</span>
+              <div class="auto-out-input-wrapper">
+                <input id="autocashout-input" type="number" inputmode="decimal" step="0.1" min="1.01" placeholder="2.00">
+                <span class="mult-suffix">x</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Presets -->
+          <div class="quick-presets">
+            <button class="preset-btn" data-val="10">+10</button>
+            <button class="preset-btn" data-val="50">+50</button>
+            <button class="preset-btn" data-val="100">+100</button>
+            <button class="preset-btn" data-val="500">+500</button>
+            <button class="preset-btn mult-preset" data-mult="2">2x</button>
+          </div>
+
+          <button id="action-btn" class="action-btn bet-btn-state">PLACE BET</button>
+          <p id="status-line" class="status-line" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <!-- 3. Social Bets & Community Leaderboard (Moved to the bottom) -->
+      <section id="social-bets-wrapper">
         <aside id="social-bets-panel">
           <div class="bets-panel-header">
             <button class="bets-tab-btn active" data-tab="all">
@@ -120,120 +170,6 @@
             </table>
           </div>
         </aside>
-
-        <!-- Dual Betting Control Center -->
-        <div id="dual-bet-container">
-          <div class="panel-switcher-tabs">
-            <button class="panel-switch-btn active" data-slot="1">
-              <span>Bet 1</span>
-              <span id="slot1-active-dot" class="active-dot hidden"></span>
-            </button>
-            <button class="panel-switch-btn" data-slot="2">
-              <span>Bet 2</span>
-              <span id="slot2-active-dot" class="active-dot hidden"></span>
-            </button>
-          </div>
-
-          <!-- BET PANEL 1 -->
-          <div id="bet-panel-1" class="bet-panel active">
-            <div class="panel-header-row">
-              <span class="panel-title">BET PANEL 1</span>
-              <div class="auto-toggles">
-                <label class="toggle-control" title="Auto Cash Out at target multiplier">
-                  <input type="checkbox" id="auto-cashout-toggle-1">
-                  <span class="toggle-slider"></span>
-                  <span class="toggle-text">Auto Out</span>
-                </label>
-                <label class="toggle-control" title="Auto repeat bet next round">
-                  <input type="checkbox" id="auto-bet-toggle-1">
-                  <span class="toggle-slider"></span>
-                  <span class="toggle-text">Auto Bet</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="bet-inputs-grid">
-              <div class="input-block">
-                <span class="input-label">Stake (ETB)</span>
-                <div class="stepper-input">
-                  <button class="step-btn" data-panel="1" data-step="-10">−</button>
-                  <input id="stake-input-1" type="number" inputmode="numeric" value="10" min="1" step="1">
-                  <button class="step-btn" data-panel="1" data-step="10">+</button>
-                </div>
-              </div>
-
-              <div class="input-block auto-out-block" id="auto-out-block-1">
-                <span class="input-label">Auto Cash-Out</span>
-                <div class="auto-out-input-wrapper">
-                  <input id="autocashout-input-1" type="number" inputmode="decimal" step="0.1" min="1.01" placeholder="2.00x">
-                  <span class="mult-suffix">x</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Quick Presets -->
-            <div class="quick-presets">
-              <button class="preset-btn" data-panel="1" data-val="10">+10</button>
-              <button class="preset-btn" data-panel="1" data-val="50">+50</button>
-              <button class="preset-btn" data-panel="1" data-val="100">+100</button>
-              <button class="preset-btn" data-panel="1" data-val="500">+500</button>
-              <button class="preset-btn mult-preset" data-panel="1" data-mult="2">2x</button>
-            </div>
-
-            <button id="action-btn-1" class="action-btn bet-btn-state">PLACE BET</button>
-            <p id="status-line-1" class="status-line" aria-live="polite"></p>
-          </div>
-
-          <!-- BET PANEL 2 -->
-          <div id="bet-panel-2" class="bet-panel">
-            <div class="panel-header-row">
-              <span class="panel-title">BET PANEL 2</span>
-              <div class="auto-toggles">
-                <label class="toggle-control" title="Auto Cash Out at target multiplier">
-                  <input type="checkbox" id="auto-cashout-toggle-2">
-                  <span class="toggle-slider"></span>
-                  <span class="toggle-text">Auto Out</span>
-                </label>
-                <label class="toggle-control" title="Auto repeat bet next round">
-                  <input type="checkbox" id="auto-bet-toggle-2">
-                  <span class="toggle-slider"></span>
-                  <span class="toggle-text">Auto Bet</span>
-                </label>
-              </div>
-            </div>
-
-            <div class="bet-inputs-grid">
-              <div class="input-block">
-                <span class="input-label">Stake (ETB)</span>
-                <div class="stepper-input">
-                  <button class="step-btn" data-panel="2" data-step="-10">−</button>
-                  <input id="stake-input-2" type="number" inputmode="numeric" value="10" min="1" step="1">
-                  <button class="step-btn" data-panel="2" data-step="10">+</button>
-                </div>
-              </div>
-
-              <div class="input-block auto-out-block" id="auto-out-block-2">
-                <span class="input-label">Auto Cash-Out</span>
-                <div class="auto-out-input-wrapper">
-                  <input id="autocashout-input-2" type="number" inputmode="decimal" step="0.1" min="1.01" placeholder="2.00x">
-                  <span class="mult-suffix">x</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Quick Presets -->
-            <div class="quick-presets">
-              <button class="preset-btn" data-panel="2" data-val="10">+10</button>
-              <button class="preset-btn" data-panel="2" data-val="50">+50</button>
-              <button class="preset-btn" data-panel="2" data-val="100">+100</button>
-              <button class="preset-btn" data-panel="2" data-val="500">+500</button>
-              <button class="preset-btn mult-preset" data-panel="2" data-mult="2">2x</button>
-            </div>
-
-            <button id="action-btn-2" class="action-btn bet-btn-state">PLACE BET</button>
-            <p id="status-line-2" class="status-line" aria-live="polite"></p>
-          </div>
-        </div>
       </section>
     </div>
   </main>

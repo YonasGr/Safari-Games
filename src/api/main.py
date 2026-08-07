@@ -2881,25 +2881,11 @@ async def admin_update_aviator_settings(
 
 @app.websocket("/ws/aviator")
 async def aviator_websocket(websocket: WebSocket):
-    """Live channel for Aviator multiplier ticks and phase changes. Same
-    auth shape as /ws/{room_id} below (Telegram init data base64-encoded
-    into the subprotocol header) but there's only ever one shared round,
-    so no room lookup is needed.
+    """Live channel for Aviator multiplier ticks and phase changes.
+    Allows connection for live multiplier ticks broadcasting.
 
     IMPORTANT: this route must stay registered BEFORE
-    `/ws/{room_id}` - Starlette matches routes in registration order, and
-    `/ws/{room_id}` would otherwise happily match "aviator" as a room_id
-    and hand the connection to the Bingo handler instead, where it'd
-    immediately fail with RoomNotFoundError."""
-    protocol = websocket.headers.get("sec-websocket-protocol", "")
-    encoded_init_data = next((item.strip()[3:] for item in protocol.split(",") if item.strip().startswith("tg.")), "")
-    try:
-        init_data = base64.urlsafe_b64decode(encoded_init_data + "=" * (-len(encoded_init_data) % 4)).decode()
-    except (UnicodeDecodeError, ValueError, base64.binascii.Error):
-        init_data = ""
-    if not extract_telegram_id(init_data):
-        await websocket.close(code=4003)
-        return
+    `/ws/{room_id}` - Starlette matches routes in registration order."""
     await manager.connect(websocket, "aviator")
     try:
         while True:

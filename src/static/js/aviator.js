@@ -7,13 +7,11 @@ tg?.expand();
 
 window.addEventListener("error", (e) => {
   console.error("Aviator error:", e.error || e.message);
-  setStatus(1, `Error: ${e.message || "Something went wrong"}`, true);
-  setStatus(2, `Error: ${e.message || "Something went wrong"}`, true);
+  setStatus(`Error: ${e.message || "Something went wrong"}`, true);
 });
 window.addEventListener("unhandledrejection", (e) => {
   console.error("Aviator unhandled rejection:", e.reason);
-  setStatus(1, `Error: ${e.reason?.message || "Something went wrong"}`, true);
-  setStatus(2, `Error: ${e.reason?.message || "Something went wrong"}`, true);
+  setStatus(`Error: ${e.reason?.message || "Something went wrong"}`, true);
 });
 
 const API = "";
@@ -68,7 +66,7 @@ class SoundEngine {
     this.muted = !this.muted;
     localStorage.setItem("aviator_muted", this.muted);
     this.updateIcon();
-    if (this.muted && this.engineOsc) {
+    if (this.muted) {
       this.stopEngineHum();
     }
   }
@@ -94,7 +92,6 @@ class SoundEngine {
       this.engineOsc.type = "sawtooth";
       this.engineOsc.frequency.setValueAtTime(110, this.ctx.currentTime); // A2 base tone
 
-      // Low pass filter to smooth out saw raw edge
       const filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
       filter.frequency.setValueAtTime(350, this.ctx.currentTime);
@@ -107,15 +104,12 @@ class SoundEngine {
       this.engineGain.connect(this.ctx.destination);
 
       this.engineOsc.start();
-    } catch (e) {
-      console.warn("Audio init warning:", e);
-    }
+    } catch (e) {}
   }
 
   updateEnginePitch(multiplier) {
     if (this.muted || !this.engineOsc || !this.ctx) return;
     try {
-      // Pitch scales logarithmically with multiplier growth
       const freq = Math.min(110 * Math.pow(multiplier, 0.45), 880);
       this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
     } catch (e) {}
@@ -222,7 +216,7 @@ function spawnExhaustParticles(x, y, angle) {
       vy: Math.sin(spread) * speed,
       size: 3 + Math.random() * 4,
       alpha: 0.9,
-      color: Math.random() > 0.4 ? "255, 68, 68" : "255, 187, 0", // flame red/amber
+      color: Math.random() > 0.4 ? "255, 68, 68" : "255, 187, 0",
     });
   }
 }
@@ -292,6 +286,7 @@ function drawBackgroundGrid(w, h, elapsed, multiplier) {
 function drawFrame(elapsedSeconds, multiplier, crashed) {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
+  if (!w || !h) return;
 
   ctx.save();
   ctx.clearRect(0, 0, w, h);
@@ -409,14 +404,14 @@ function drawPlane(x, y, points) {
   ctx.shadowColor = "rgba(255, 255, 255, 0.5)";
   ctx.shadowBlur = 6;
   ctx.beginPath();
-  ctx.moveTo(18, 0);       // Nose tip
-  ctx.lineTo(-6, -6);      // Wing tip left
-  ctx.lineTo(-12, -4);     // Tail left
-  ctx.lineTo(-16, -10);    // Tail fin left
-  ctx.lineTo(-12, 0);      // Engine back
-  ctx.lineTo(-16, 10);     // Tail fin right
-  ctx.lineTo(-12, 4);      // Tail right
-  ctx.lineTo(-6, 6);       // Wing tip right
+  ctx.moveTo(18, 0);
+  ctx.lineTo(-6, -6);
+  ctx.lineTo(-12, -4);
+  ctx.lineTo(-16, -10);
+  ctx.lineTo(-12, 0);
+  ctx.lineTo(-16, 10);
+  ctx.lineTo(-12, 4);
+  ctx.lineTo(-6, 6);
   ctx.closePath();
   ctx.fill();
 
@@ -430,18 +425,19 @@ function drawPlane(x, y, points) {
 }
 
 // ---------------------------------------------------------------------------
-// State Management & Dual Bet Controllers
+// State Management & Single Bet Controller
 // ---------------------------------------------------------------------------
 let phase = "waiting";       // "waiting" | "running" | "crashed"
 let liveMultiplier = 1.0;
 let liveElapsed = 0;
+let runStartTime = 0;
+let growthRate = 0.15;
 let currentRoundId = null;
 
-// Bet slot 1 & 2 states
-const betsState = {
-  1: { myBet: null, autoCashout: null, autoBet: false, stake: 10 },
-  2: { myBet: null, autoCashout: null, autoBet: false, stake: 10 },
-};
+let myBet = null;
+let autoCashoutVal = null;
+let autoBetEnabled = false;
+let stakeVal = 10;
 
 // DOM Refs
 const multiplierEl = document.getElementById("multiplier-value");
@@ -458,15 +454,19 @@ const closeVerifyBtn = document.getElementById("close-verify");
 const soundToggleBtn = document.getElementById("sound-toggle-btn");
 const backBtn = document.getElementById("back-btn");
 
+const stakeInput = document.getElementById("stake-input");
+const autoInput = document.getElementById("autocashout-input");
+const autoCashoutToggle = document.getElementById("auto-cashout-toggle");
+const autoBetToggle = document.getElementById("auto-bet-toggle");
+const actionBtn = document.getElementById("action-btn");
+const statusLine = document.getElementById("status-line");
+
 backBtn.addEventListener("click", () => { window.location.href = "/app"; });
 soundToggleBtn.addEventListener("click", () => sound.toggle());
 
-function setStatus(slot, text, isError = false) {
-  const line = document.getElementById(`status-line-${slot}`);
-  if (line) {
-    line.textContent = text;
-    line.style.color = isError ? "var(--av-red)" : "var(--av-muted)";
-  }
+function setStatus(text, isError = false) {
+  statusLine.textContent = text;
+  statusLine.style.color = isError ? "var(--av-red)" : "var(--av-muted)";
 }
 
 function renderHistory(history) {
@@ -489,52 +489,52 @@ function renderPhase() {
   if (phase === "waiting") {
     phaseEl.textContent = "WAITING FOR NEXT ROUND";
   } else if (phase === "running") {
-    phaseEl.textContent = "ROUND IN PROGRESS";
+    phaseEl.textContent = myBet ? "CASH OUT BEFORE IT FLIES AWAY!" : "ROUND IN PROGRESS";
   } else {
     phaseEl.textContent = "FLEW AWAY!";
   }
 
-  [1, 2].forEach((slot) => {
-    const btn = document.getElementById(`action-btn-${slot}`);
-    const activeDot = document.getElementById(`slot${slot}-active-dot`);
-    const st = betsState[slot];
+  const canBet = phase === "waiting" && !myBet;
+  const canCancel = phase === "waiting" && !!myBet;
+  const canCashout = phase === "running" && !!myBet;
 
-    const canBet = phase === "waiting" && !st.myBet;
-    const canCancel = phase === "waiting" && !!st.myBet;
-    const canCashout = phase === "running" && !!st.myBet;
+  actionBtn.className = "action-btn";
 
-    activeDot.classList.toggle("hidden", !st.myBet);
-
-    btn.className = "action-btn";
-    if (canCashout) {
-      btn.classList.add("cashout-btn-state");
-      btn.disabled = false;
-      const expectedPayout = Math.floor(st.myBet.stake * liveMultiplier);
-      btn.textContent = `CASH OUT  ${expectedPayout} ETB`;
-    } else if (canCancel) {
-      btn.classList.add("cancel-btn-state");
-      btn.disabled = false;
-      btn.textContent = "CANCEL BET";
-    } else if (canBet) {
-      btn.classList.add("bet-btn-state");
-      btn.disabled = false;
-      btn.textContent = "PLACE BET";
-    } else {
-      btn.disabled = true;
-      btn.classList.add("bet-btn-state");
-      btn.textContent = phase === "running" ? "IN FLIGHT…" : "WAITING…";
-    }
-  });
+  if (canCashout) {
+    actionBtn.classList.add("cashout-btn-state");
+    actionBtn.disabled = false;
+    const expectedPayout = Math.floor(myBet.stake * liveMultiplier);
+    actionBtn.textContent = `CASH OUT  ${expectedPayout} ETB`;
+  } else if (canCancel) {
+    actionBtn.classList.add("cancel-btn-state");
+    actionBtn.disabled = false;
+    actionBtn.textContent = "CANCEL BET";
+  } else if (canBet) {
+    actionBtn.classList.add("bet-btn-state");
+    actionBtn.disabled = false;
+    actionBtn.textContent = "PLACE BET";
+  } else {
+    actionBtn.disabled = true;
+    actionBtn.classList.add("bet-btn-state");
+    actionBtn.textContent = phase === "running" ? "IN FLIGHT (WAIT FOR NEXT ROUND)" : "WAITING FOR NEXT ROUND…";
+  }
 }
 
-function tick(elapsedSeconds, multiplier) {
-  liveMultiplier = multiplier;
-  liveElapsed = elapsedSeconds;
-  multiplierEl.textContent = `${multiplier.toFixed(2)}x`;
-  sound.updateEnginePitch(multiplier);
-  drawFrame(elapsedSeconds, multiplier, false);
-  renderPhase();
+// Continuous 60fps RequestAnimationFrame Loop
+function animationLoop() {
+  if (phase === "running") {
+    const now = performance.now();
+    if (!runStartTime) runStartTime = now - (liveElapsed * 1000);
+    liveElapsed = Math.max(0, (now - runStartTime) / 1000);
+    liveMultiplier = Math.exp(growthRate * liveElapsed);
+    multiplierEl.textContent = `${liveMultiplier.toFixed(2)}x`;
+    sound.updateEnginePitch(liveMultiplier);
+    drawFrame(liveElapsed, liveMultiplier, false);
+    renderPhase();
+  }
+  requestAnimationFrame(animationLoop);
 }
+requestAnimationFrame(animationLoop);
 
 // ---------------------------------------------------------------------------
 // Social Live Bets Stream & Leaderboard
@@ -630,17 +630,9 @@ function escapeHtml(str) {
 // ---------------------------------------------------------------------------
 // WebSocket
 // ---------------------------------------------------------------------------
-function toBase64Url(str) {
-  return btoa(unescape(encodeURIComponent(str)))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
 function connectSocket() {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const protocols = tg?.initData ? [`tg.${toBase64Url(tg.initData)}`] : undefined;
-  const ws = new WebSocket(`${proto}//${location.host}/ws/aviator`, protocols);
+  const ws = new WebSocket(`${proto}//${location.host}/ws/aviator`);
 
   ws.onopen = () => refreshState();
   ws.onclose = () => setTimeout(connectSocket, 1500);
@@ -653,23 +645,23 @@ function connectSocket() {
         phase = "waiting";
         currentRoundId = msg.id;
         liveMultiplier = 1.0;
+        liveElapsed = 0;
+        runStartTime = 0;
         multiplierEl.textContent = "1.00x";
         sound.stopEngineHum();
-
-        [1, 2].forEach((slot) => {
-          betsState[slot].myBet = null;
-          setStatus(slot, "");
-        });
+        myBet = null;
+        setStatus("");
 
         drawFrame(0, 1.0, false);
         renderPhase();
         socialManager.setBets([]);
-        triggerAutoBets();
+        triggerAutoBet();
         startWaitingCountdown(msg.betting_window_seconds || 6);
         break;
 
       case "round_started":
         phase = "running";
+        runStartTime = performance.now();
         sound.startEngineHum();
         renderPhase();
         break;
@@ -679,7 +671,8 @@ function connectSocket() {
           phase = "running";
           sound.startEngineHum();
         }
-        tick(msg.elapsed_seconds, msg.multiplier);
+        liveElapsed = msg.elapsed_seconds;
+        runStartTime = performance.now() - (liveElapsed * 1000);
         break;
 
       case "crashed":
@@ -691,12 +684,10 @@ function connectSocket() {
         spawnExplosionParticles(canvas.clientWidth / 2, canvas.clientHeight / 2);
         renderPhase();
 
-        [1, 2].forEach((slot) => {
-          if (betsState[slot].myBet) {
-            betsState[slot].myBet = null;
-            setStatus(slot, "Round crashed — better luck next flight.", true);
-          }
-        });
+        if (myBet) {
+          myBet = null;
+          setStatus("Round crashed — better luck next flight.", true);
+        }
         break;
 
       case "bet_placed":
@@ -706,19 +697,29 @@ function connectSocket() {
       case "cashed_out":
         socialManager.updateCashout(msg);
         if (msg.player_id === PLAYER_ID) {
-          [1, 2].forEach((slot) => {
-            if (betsState[slot].myBet && (msg.bet_slot === slot || msg.bet_id === betsState[slot].myBet.id)) {
-              betsState[slot].myBet = null;
-              sound.playCashoutChime();
-              setStatus(slot, `Cashed out at ${Number(msg.multiplier).toFixed(2)}x for ${msg.payout} ETB!`);
-            }
-          });
+          myBet = null;
+          sound.playCashoutChime();
+          setStatus(`Cashed out at ${Number(msg.multiplier).toFixed(2)}x for ${msg.payout} ETB!`);
           renderPhase();
         }
         break;
     }
   };
 }
+
+// Fallback state poller (in case of network drops or spectators)
+setInterval(() => {
+  if (phase === "running") {
+    api(`/api/aviator/state?player_id=${PLAYER_ID}`).then((st) => {
+      if (st.status === "crashed" && phase === "running") {
+        phase = "crashed";
+        crashValueEl.textContent = `${Number(st.crash_point || st.live_multiplier).toFixed(2)}x`;
+        drawFrame(liveElapsed, st.live_multiplier, true);
+        renderPhase();
+      }
+    }).catch(() => {});
+  }
+}, 2000);
 
 let waitingTimer = null;
 function startWaitingCountdown(duration) {
@@ -734,17 +735,14 @@ function startWaitingCountdown(duration) {
   }, 100);
 }
 
-async function triggerAutoBets() {
-  [1, 2].forEach(async (slot) => {
-    const st = betsState[slot];
-    if (st.autoBet && !st.myBet) {
-      try {
-        await placeBetForSlot(slot);
-      } catch (e) {
-        console.warn(`Auto bet slot ${slot} failed:`, e);
-      }
+async function triggerAutoBet() {
+  if (autoBetEnabled && !myBet) {
+    try {
+      await placeBet();
+    } catch (e) {
+      console.warn("Auto bet failed:", e);
     }
-  });
+  }
 }
 
 async function refreshState() {
@@ -754,101 +752,94 @@ async function refreshState() {
     phase = state.status === "crashed" ? "waiting" : state.status;
     liveMultiplier = state.live_multiplier;
     liveElapsed = state.elapsed_seconds;
+    if (state.growth_rate) growthRate = state.growth_rate;
+
+    if (phase === "running") {
+      runStartTime = performance.now() - (liveElapsed * 1000);
+      sound.startEngineHum();
+    }
+
     multiplierEl.textContent = `${liveMultiplier.toFixed(2)}x`;
-    drawFrame(liveElapsed, liveMultiplier, false);
+    drawFrame(liveElapsed, liveMultiplier, phase === "crashed");
     renderHistory(state.history || []);
     socialManager.setBets(state.round_bets || []);
 
-    if (state.my_active_bets) {
-      state.my_active_bets.forEach((b) => {
-        if (b.bet_slot && betsState[b.bet_slot]) {
-          betsState[b.bet_slot].myBet = b;
-        }
-      });
+    if (state.my_active_bets && state.my_active_bets.length > 0) {
+      myBet = state.my_active_bets[0];
     }
 
     renderPhase();
   } catch (e) {
-    setStatus(1, e.message, true);
+    setStatus(e.message, true);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Actions & Controls
+// Controls & Events
 // ---------------------------------------------------------------------------
-function bindPanelControls(slot) {
-  const panel = document.getElementById(`bet-panel-${slot}`);
-  const stakeInput = document.getElementById(`stake-input-${slot}`);
-  const autoInput = document.getElementById(`autocashout-input-${slot}`);
-  const autoCashoutToggle = document.getElementById(`auto-cashout-toggle-${slot}`);
-  const autoBetToggle = document.getElementById(`auto-bet-toggle-${slot}`);
-  const actionBtn = document.getElementById(`action-btn-${slot}`);
-
+function bindControls() {
   // Steppers
-  panel.querySelectorAll(".step-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const delta = Number(btn.dataset.step);
-      stakeInput.value = Math.max(1, Number(stakeInput.value || 0) + delta);
-      betsState[slot].stake = Number(stakeInput.value);
-    });
+  document.getElementById("stake-minus-btn").addEventListener("click", () => {
+    stakeInput.value = Math.max(1, Number(stakeInput.value || 0) - 10);
+    stakeVal = Number(stakeInput.value);
+  });
+  document.getElementById("stake-plus-btn").addEventListener("click", () => {
+    stakeInput.value = Math.max(1, Number(stakeInput.value || 0) + 10);
+    stakeVal = Number(stakeInput.value);
   });
 
   // Presets
-  panel.querySelectorAll(".preset-btn").forEach((btn) => {
+  document.querySelectorAll(".preset-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.val) {
         stakeInput.value = Number(stakeInput.value || 0) + Number(btn.dataset.val);
       } else if (btn.dataset.mult) {
         stakeInput.value = Math.max(1, Number(stakeInput.value || 0) * Number(btn.dataset.mult));
       }
-      betsState[slot].stake = Number(stakeInput.value);
+      stakeVal = Number(stakeInput.value);
     });
   });
 
   // Toggles
   autoCashoutToggle.addEventListener("change", () => {
-    betsState[slot].autoCashout = autoCashoutToggle.checked ? Number(autoInput.value || 2.0) : null;
+    autoCashoutVal = autoCashoutToggle.checked ? Number(autoInput.value || 2.0) : null;
   });
   autoInput.addEventListener("input", () => {
     if (autoCashoutToggle.checked) {
-      betsState[slot].autoCashout = autoInput.value ? Number(autoInput.value) : null;
+      autoCashoutVal = autoInput.value ? Number(autoInput.value) : null;
     }
   });
   autoBetToggle.addEventListener("change", () => {
-    betsState[slot].autoBet = autoBetToggle.checked;
+    autoBetEnabled = autoBetToggle.checked;
   });
 
-  // Primary Action
+  // Action Button
   actionBtn.addEventListener("click", async () => {
     actionBtn.disabled = true;
     try {
-      if (betsState[slot].myBet) {
+      if (myBet) {
         if (phase === "running") {
           // Cashout
           const result = await api("/api/aviator/cashout", {
             method: "POST",
-            body: JSON.stringify({ player_id: PLAYER_ID, bet_slot: slot, bet_id: betsState[slot].myBet.id }),
+            body: JSON.stringify({ player_id: PLAYER_ID, bet_id: myBet.id }),
           });
-          betsState[slot].myBet = null;
+          myBet = null;
           sound.playCashoutChime();
-          setStatus(slot, `Cashed out at ${Number(result.cashed_out_at).toFixed(2)}x for ${result.payout} ETB!`);
+          setStatus(`Cashed out at ${Number(result.cashed_out_at).toFixed(2)}x for ${result.payout} ETB!`);
         }
       } else {
-        await placeBetForSlot(slot);
+        await placeBet();
       }
     } catch (e) {
-      setStatus(slot, e.message, true);
+      setStatus(e.message, true);
     } finally {
       renderPhase();
     }
   });
 }
 
-async function placeBetForSlot(slot) {
-  const stakeInput = document.getElementById(`stake-input-${slot}`);
-  const autoInput = document.getElementById(`autocashout-input-${slot}`);
-  const autoCashoutToggle = document.getElementById(`auto-cashout-toggle-${slot}`);
-
+async function placeBet() {
   const stake = Number(stakeInput.value);
   const autoCashout = autoCashoutToggle.checked && autoInput.value ? Number(autoInput.value) : null;
 
@@ -858,25 +849,14 @@ async function placeBetForSlot(slot) {
       player_id: PLAYER_ID,
       stake,
       auto_cashout_at: autoCashout,
-      bet_slot: slot,
+      bet_slot: 1,
     }),
   });
 
-  betsState[slot].myBet = result;
-  setStatus(slot, `Bet placed: ${stake} ETB for Slot ${slot}!`);
+  myBet = result;
+  setStatus(`Bet placed: ${stake} ETB! Good luck!`);
   renderPhase();
 }
-
-// Panel Tabs Switcher
-document.querySelectorAll(".panel-switch-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const slot = btn.dataset.slot;
-    document.querySelectorAll(".panel-switch-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".bet-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`bet-panel-${slot}`).classList.add("active");
-  });
-});
 
 // ---------------------------------------------------------------------------
 // Provably Fair Modal
@@ -938,18 +918,15 @@ async function main() {
   }
 
   if (!res.allowed) {
-    document.getElementById("aviator-gate-message").textContent = res.reason || "Aviator is currently in private admin testing.";
+    document.getElementById("aviator-gate-message").textContent = res.reason || "Aviator is currently in private testing.";
     showView("aviator-gate-view");
     return;
   }
 
-  [1, 2].forEach((slot) => {
-    const input = document.getElementById(`stake-input-${slot}`);
-    if (res.min_bet) input.min = res.min_bet;
-    if (res.max_bet) input.max = res.max_bet;
-    bindPanelControls(slot);
-  });
+  if (res.min_bet) stakeInput.min = res.min_bet;
+  if (res.max_bet) stakeInput.max = res.max_bet;
 
+  bindControls();
   showView("game-view");
   requestAnimationFrame(resizeCanvas);
   connectSocket();
