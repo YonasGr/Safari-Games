@@ -768,21 +768,16 @@ function escapeHtml(str) {
 }
 
 let cashoutBannerTimer = null;
-function showCashoutBanner(mult, payout, isMe = true, playerName = "") {
+function showCashoutBanner(mult, payout) {
   const banner = document.getElementById("cashout-banner");
-  const textEl = document.getElementById("cashout-banner-text");
-  if (!banner || !textEl) return;
+  const multEl = document.getElementById("cashout-banner-mult");
+  const payoutEl = document.getElementById("cashout-banner-payout");
+  if (!banner || !multEl || !payoutEl) return;
 
   if (cashoutBannerTimer) clearTimeout(cashoutBannerTimer);
 
-  const multText = Number(mult).toFixed(2);
-  const payoutText = Number(payout).toFixed(2);
-
-  if (isMe) {
-    textEl.textContent = `You cashed out @ ${multText}x (+${payoutText} ETB)!`;
-  } else {
-    textEl.textContent = `${playerName || "Player"} cashed out @ ${multText}x (+${payoutText} ETB)`;
-  }
+  multEl.textContent = `${Number(mult).toFixed(2)}x`;
+  payoutEl.textContent = `${Number(payout).toFixed(2)} ETB`;
 
   banner.classList.remove("hidden");
 
@@ -869,9 +864,8 @@ function connectSocket() {
 
       case "cashed_out":
         socialManager.updateCashout(msg);
-        const isMe = msg.player_id === PLAYER_ID;
-        showCashoutBanner(msg.multiplier, msg.payout, isMe, msg.player_name);
-        if (isMe) {
+        showCashoutBanner(msg.multiplier, msg.payout);
+        if (msg.player_id === PLAYER_ID) {
           const slot = msg.bet_slot || 1;
           if (slot === 1) myBet1 = null; else myBet2 = null;
           sound.playCashoutChime();

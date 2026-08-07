@@ -319,6 +319,25 @@ function renderMyTickets() {
   });
 }
 
+let kenoCashoutBannerTimer = null;
+function showKenoCashoutBanner(mult, payout) {
+  const banner = document.getElementById("keno-cashout-banner");
+  const multEl = document.getElementById("keno-cashout-banner-mult");
+  const payoutEl = document.getElementById("keno-cashout-banner-payout");
+  if (!banner || !multEl || !payoutEl) return;
+
+  if (kenoCashoutBannerTimer) clearTimeout(kenoCashoutBannerTimer);
+
+  multEl.textContent = `${Number(mult).toFixed(2)}x`;
+  payoutEl.textContent = `${Number(payout).toFixed(2)} ETB`;
+
+  banner.classList.remove("hidden");
+
+  kenoCashoutBannerTimer = setTimeout(() => {
+    banner.classList.add("hidden");
+  }, 3000);
+}
+
 function setResultBanner(text, type) {
   const banner = document.getElementById("keno-result-banner");
   banner.textContent = text;
@@ -332,8 +351,14 @@ function maybeAnnounceResult() {
   if (!settled.length) return;
   if (state.lastResultRoundShown === state.roundId) return;
   state.lastResultRoundShown = state.roundId;
-  const totalPayout = settled.reduce((sum, t) => sum + (t.is_win ? t.payout_amount : 0), 0);
+
+  const winningTickets = settled.filter((t) => t.is_win && t.payout_amount > 0);
+  const totalPayout = winningTickets.reduce((sum, t) => sum + t.payout_amount, 0);
+  const totalStake = winningTickets.reduce((sum, t) => sum + t.bet_amount, 0);
+
   if (totalPayout > 0) {
+    const effectiveMult = totalStake > 0 ? (totalPayout / totalStake) : 1.0;
+    showKenoCashoutBanner(effectiveMult, totalPayout);
     setResultBanner(`🎉 You won ${totalPayout} ETB this round!`, "win");
     tg?.HapticFeedback?.notificationOccurred?.("success");
   } else {
