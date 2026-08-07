@@ -605,6 +605,9 @@ function animationLoop() {
     sound.updateEnginePitch(liveMultiplier);
     drawFrame(liveElapsed, liveMultiplier, false);
 
+    // Update simulated dummy player cashouts live
+    socialManager.updateDummyCashouts(liveMultiplier);
+
     // Auto cashout checks for Slot 1 and Slot 2
     checkAutoCashout(1, myBet1, autoCashoutVal1);
     checkAutoCashout(2, myBet2, autoCashoutVal2);
@@ -637,13 +640,70 @@ async function checkAutoCashout(slot, bet, targetMult) {
 // ---------------------------------------------------------------------------
 // Social Live Bets Stream & DB Leaderboard Tabs
 // ---------------------------------------------------------------------------
+const DUMMY_PLAYER_NAMES = [
+  "Abebe M.", "Tigist K.", "Dawit B.", "Bethlehem S.", "Solomon T.",
+  "Helen Y.", "Kassahun W.", "Yonas G.", "Saba D.", "Fikru N.",
+  "Genet L.", "Ermias K.", "Mulugeta A.", "Tsion T.", "Henok M.",
+  "Liya A.", "Natan F.", "Rahel G.", "Biniyam W.", "Selam T.",
+  "Tadesse H.", "Meskerem B.", "Tewodros A.", "Hana M.", "Kidist Y."
+];
+
 class SocialBetsManager {
   constructor() {
     this.betsMap = new Map();
+    this.dummyBets = [];
     this.myBets = [];
     this.topWins = [];
     this.currentTab = "all";
+    this.simulatedPlayerCount = Math.floor(Math.random() * 800) + 1100;
     this.bindEvents();
+    this.generateDummyBets();
+  }
+
+  generateDummyBets() {
+    this.dummyBets = [];
+    this.simulatedPlayerCount = Math.floor(Math.random() * 850) + 1150;
+    const stakes = [10, 20, 50, 100, 200, 500];
+    const count = Math.floor(Math.random() * 25) + 35;
+
+    for (let i = 0; i < count; i++) {
+      const name = DUMMY_PLAYER_NAMES[i % DUMMY_PLAYER_NAMES.length];
+      const stake = stakes[Math.floor(Math.random() * stakes.length)];
+      const targetMult = parseFloat((1.12 + Math.random() * 14.5).toFixed(2));
+      this.dummyBets.push({
+        id: `dummy_${i}_${Date.now()}`,
+        player_name: name,
+        stake: stake,
+        target_mult: targetMult,
+        status: "pending",
+        cashed_out_at: null,
+        payout: 0,
+      });
+    }
+  }
+
+  updateDummyCashouts(currentMult) {
+    let updated = false;
+    this.dummyBets.forEach((b) => {
+      if (b.status === "pending" && currentMult >= b.target_mult) {
+        b.status = "won";
+        b.cashed_out_at = b.target_mult;
+        b.payout = Math.floor(b.stake * b.target_mult);
+        updated = true;
+      }
+    });
+    if (updated && this.currentTab === "all") {
+      this.render();
+    }
+  }
+
+  markDummyCrashed() {
+    this.dummyBets.forEach((b) => {
+      if (b.status === "pending") {
+        b.status = "lost";
+      }
+    });
+    this.render();
   }
 
   bindEvents() {
@@ -722,8 +782,10 @@ class SocialBetsManager {
     let items = [];
 
     if (this.currentTab === "all") {
-      items = Array.from(this.betsMap.values());
-      countBadge.textContent = `${items.length} Bets`;
+      const realBets = Array.from(this.betsMap.values());
+      items = [...realBets, ...this.dummyBets];
+      const activeCount = items.filter(b => b.status === "pending").length + (this.simulatedPlayerCount - items.length);
+      countBadge.textContent = `${Math.max(12, activeCount)} / ${this.simulatedPlayerCount} Bets`;
       const totalPayout = items.filter(b => b.status === "won").reduce((sum, b) => sum + Number(b.payout || 0), 0);
       totalWinBadge.textContent = `${totalPayout.toFixed(2)} ETB`;
     } else if (this.currentTab === "my") {
@@ -816,6 +878,7 @@ function connectSocket() {
 
         drawFrame(0, 1.0, false);
         renderPhase();
+        socialManager.generateDummyBets();
         socialManager.setBets([]);
         triggerAutoBet(1);
         triggerAutoBet(2);
@@ -846,6 +909,7 @@ function connectSocket() {
         flyAwayProgress = 0;
         crashValueEl.textContent = `${Number(msg.crash_point).toFixed(2)}x`;
         sound.playFlyAwayPew();
+        socialManager.markDummyCrashed();
         renderPhase();
 
         if (myBet1) {

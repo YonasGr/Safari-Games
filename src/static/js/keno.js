@@ -475,29 +475,69 @@ function renderOddsCard() {
 // ---------------------------------------------------------------------
 // Other players' picks panel (betting phase only)
 // ---------------------------------------------------------------------
+const KENO_DUMMY_NAMES = [
+  "Abebe M.", "Tigist K.", "Dawit B.", "Bethlehem S.", "Solomon T.",
+  "Helen Y.", "Kassahun W.", "Yonas G.", "Saba D.", "Fikru N.",
+  "Genet L.", "Ermias K.", "Mulugeta A.", "Tsion T.", "Henok M.",
+  "Liya A.", "Natan F.", "Rahel G.", "Biniyam W.", "Selam T."
+];
+
+let kenoDummyPlayers = [];
+let kenoDummyHeadcount = Math.floor(Math.random() * 1980) + 20;
+
+function generateKenoDummyPlayers() {
+  kenoDummyHeadcount = Math.floor(Math.random() * 1980) + 20; // Ranging between 2000 and 20!
+  kenoDummyPlayers = [];
+  const count = Math.floor(Math.random() * 12) + 18;
+
+  for (let i = 0; i < count; i++) {
+    const name = KENO_DUMMY_NAMES[i % KENO_DUMMY_NAMES.length];
+    const picksCount = Math.floor(Math.random() * 6) + 3;
+    const pool = Array.from({ length: 80 }, (_, k) => k + 1);
+    const picks = [];
+    for (let p = 0; p < picksCount; p++) {
+      const idx = Math.floor(Math.random() * pool.length);
+      picks.push(pool.splice(idx, 1)[0]);
+    }
+    kenoDummyPlayers.push({
+      pid: name,
+      picks: picks,
+    });
+  }
+}
+
 function renderOtherPlayers() {
   const container = document.getElementById("keno-other-players");
   const list = document.getElementById("keno-other-players-list");
   const countEl = document.getElementById("keno-other-players-count");
 
-  if (state.phase !== "betting" || !state.otherPlayersPicks.length) {
+  if (state.phase !== "betting") {
     container.classList.add("hidden");
     list.innerHTML = "";
     return;
   }
 
-  container.classList.remove("hidden");
-  countEl.textContent = state.otherPlayersPicks.length;
+  if (!kenoDummyPlayers.length || state.remainingMs > state.betWindowSeconds * 1000 - 1500) {
+    generateKenoDummyPlayers();
+  }
 
-  list.innerHTML = state.otherPlayersPicks.map((entry) => {
+  const entries = state.otherPlayersPicks.length > 0 ? state.otherPlayersPicks : kenoDummyPlayers;
+  const count = state.otherPlayersPicks.length > 0 ? state.otherPlayersPicks.length : kenoDummyHeadcount;
+
+  container.classList.remove("hidden");
+  countEl.textContent = count.toLocaleString();
+
+  const drawnSoFar = new Set(state.drawnNumbers.slice(0, state.ballsRevealed));
+
+  list.innerHTML = entries.map((entry) => {
     const picksHtml = entry.picks
       .slice()
       .sort((a, b) => a - b)
-      .map((n) => `<span class="keno-oplayer-pick">${n}</span>`)
+      .map((n) => `<span class="keno-oplayer-pick ${drawnSoFar.has(n) ? "hit" : ""}">${n}</span>`)
       .join("");
     return `
       <div class="keno-oplayer-row">
-        <span class="keno-oplayer-id">···${entry.pid}</span>
+        <span class="keno-oplayer-id">${escapeHtml(entry.pid || entry.name || "Player")}</span>
         <div class="keno-oplayer-picks">${picksHtml}</div>
       </div>`;
   }).join("");
