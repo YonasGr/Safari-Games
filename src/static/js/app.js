@@ -509,23 +509,30 @@ async function loadTrackSelect() {
     const track = lobby[trackId];
     if (!meta || !track) return;
 
+    const chipLabel = trackId === "bonus" ? "ቦነስ · በነጻ" : trackId === "real_50" ? "50 ብር · ከፍተኛ" : "10 ብር · መደበኛ";
+
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `track-card track-card-${meta.balanceKind} track-card-${track.state}`;
+    card.className = `track-card track-card-${trackId} track-card-${meta.balanceKind} track-card-${track.state}`;
     card.setAttribute("aria-label", `${meta.title}፣ ${trackStateLabel(track)}፣ ${track.prize_pool ?? 0} ብር ሽልማት`);
     card.innerHTML = `
       <div class="track-card-top">
-        <div class="track-card-titles">
-          <h3>${meta.title}</h3>
-          <span class="track-card-subtitle">${meta.subtitle}</span>
+        <div class="track-card-header-left">
+          <div class="track-card-icon" aria-hidden="true">${meta.icon || "🎲"}</div>
+          <div class="track-card-titles">
+            <div class="track-card-title-row">
+              <h3>${meta.title}</h3>
+              <span class="track-card-chip track-card-chip-${trackId}">${chipLabel}</span>
+            </div>
+            <span class="track-card-subtitle">${meta.subtitle}</span>
+          </div>
         </div>
         <span class="track-card-state"><i aria-hidden="true"></i>${trackStateLabel(track)}</span>
       </div>
       <div class="track-card-stats">
         <div class="track-card-metrics">
-          <span class="track-card-stat"><small>ሽልማት</small><strong>${track.prize_pool ?? 0} ብር</strong></span>
+          <span class="track-card-stat"><small>ሽልማት</small><strong class="prize-val">${track.prize_pool ?? 0} ብር</strong></span>
           <span class="track-card-stat"><small>${track.state === "running" ? "ተጫዋቾች" : "ተቀላቅለዋል"}</small><strong>${track.player_count ?? 0}</strong></span>
-          <span class="track-card-kind track-card-kind-${meta.balanceKind}">${meta.balanceKind === "bonus" ? "ቦነስ" : "መደበኛ"}</span>
         </div>
         <span class="track-card-action">${trackActionLabel(track)} <span aria-hidden="true">›</span></span>
       </div>
