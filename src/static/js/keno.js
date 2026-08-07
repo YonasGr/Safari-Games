@@ -472,6 +472,10 @@ function renderOddsCard() {
     .join("");
 }
 
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[m]));
+}
+
 // ---------------------------------------------------------------------
 // Other players' picks panel (betting phase only)
 // ---------------------------------------------------------------------
