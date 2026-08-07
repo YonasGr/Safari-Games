@@ -508,10 +508,8 @@ async def aviator_state(
     player_id: str | None = None,
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Current round's public state (never includes crash_point or
-    server_seed until the round has actually crashed - see
-    AviatorService.to_public_dict) plus live multiplier, recent history,
-    account play permission check, and current round bets."""
+    """Current round's public state plus live multiplier, recent history,
+    account balance, my recent bets, top wins, and round bets."""
     svc = get_aviator_service()
     if _current_aviator_round is None:
         raise HTTPException(status_code=503, detail="Aviator is starting up, try again in a moment.")
@@ -519,16 +517,21 @@ async def aviator_state(
     settings_ = await svc.get_settings()
     allowed, reason = True, None
     banned = False
+    user_balance = 0
+
+    player_repo = PlayerRepository()
 
     if player_id:
         try:
             await _require_player_identity(player_id, x_telegram_init_data)
             telegram_id = player_id.removeprefix("tg_")
             await svc.assert_can_play(telegram_id, settings_)
-            player = await PlayerRepository().get_by_id(player_id)
+            player = await player_repo.get_by_id(player_id)
             if player and player.is_banned:
                 allowed, banned = False, True
                 reason = "Your account has been suspended. Contact support if you believe this is a mistake."
+            wallet = await get_wallet_service().get_or_create_wallet(player_id)
+            user_balance = wallet.balance
         except AviatorUnavailableError as e:
             allowed, reason = False, str(e)
         except HTTPException as e:
@@ -550,11 +553,11 @@ async def aviator_state(
     data["admin_only_mode"] = settings_.admin_only_mode
     data["min_bet"] = settings_.min_bet
     data["max_bet"] = settings_.max_bet
+    data["user_balance"] = user_balance
 
     # Active bets in current round (for live social feed & client sync)
     round_bets = await svc.bets.list_for_round(_current_aviator_round.id)
     bets_data = []
-    player_repo = PlayerRepository()
     for b in round_bets:
         p = await player_repo.get_by_id(b.player_id)
         name = p.display_name if p else (f"Player {b.player_id[-4:]}" if len(b.player_id) >= 4 else "Player")
@@ -565,18 +568,51 @@ async def aviator_state(
 
     if player_id:
         data["my_active_bets"] = [b.model_dump(mode="json") for b in round_bets if b.player_id == player_id and b.status == "pending"]
+        my_recent = await svc.bets.list_recent_for_player(player_id, limit=30)
+        data["my_recent_bets"] = [b.model_dump(mode="json") for b in my_recent]
+
+    top_wins = await svc.bets.list_top_wins(limit=30)
+    top_wins_data = []
+    for b in top_wins:
+        p = await player_repo.get_by_id(b.player_id)
+        name = p.display_name if p else (f"Player {b.player_id[-4:]}" if len(b.player_id) >= 4 else "Player")
+        bd = b.model_dump(mode="json")
+        bd["player_name"] = name
+        top_wins_data.append(bd)
+    data["top_wins"] = top_wins_data
 
     return data
 
 
+@app.get("/api/aviator/my-bets")
+async def aviator_my_bets(
+    player_id: str,
+    limit: int = 30,
+    x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
+):
+    await _require_player_identity(player_id, x_telegram_init_data)
+    svc = get_aviator_service()
+    bets = await svc.bets.list_recent_for_player(player_id, limit=limit)
+    return {"bets": [b.model_dump(mode="json") for b in bets]}
+
+
+@app.get("/api/aviator/top-wins")
+async def aviator_top_wins(limit: int = 30):
+    svc = get_aviator_service()
+    top_wins = await svc.bets.list_top_wins(limit=limit)
+    player_repo = PlayerRepository()
+    top_wins_data = []
+    for b in top_wins:
+        p = await player_repo.get_by_id(b.player_id)
+        name = p.display_name if p else (f"Player {b.player_id[-4:]}" if len(b.player_id) >= 4 else "Player")
+        bd = b.model_dump(mode="json")
+        bd["player_name"] = name
+        top_wins_data.append(bd)
+    return {"top_wins": top_wins_data}
+
 
 @app.get("/api/aviator/round/{round_id}/verify")
 async def aviator_verify_round(round_id: str):
-    """Provably-fair verification endpoint: returns the seed + round_id
-    once (and only once) a round has crashed, so anyone can independently
-    recompute sha256(server_seed) against the commit shown during the
-    round, and recompute AviatorService.crash_point(...) to confirm it
-    matches what was displayed."""
     svc = get_aviator_service()
     round_ = await svc.rounds.get(round_id)
     if not round_:
@@ -603,7 +639,6 @@ async def aviator_place_bet(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {player_id, stake, auto_cashout_at?, bet_slot?}."""
     player_id = payload.get("player_id")
     stake = payload.get("stake")
     auto_cashout_at = payload.get("auto_cashout_at")
@@ -637,6 +672,7 @@ async def aviator_place_bet(
 
     player = await PlayerRepository().get_by_id(player_id)
     player_name = player.display_name if player else (f"Player {player_id[-4:]}" if len(player_id) >= 4 else "Player")
+    wallet = await get_wallet_service().get_or_create_wallet(player_id)
 
     await manager.broadcast(
         "aviator",
@@ -650,7 +686,9 @@ async def aviator_place_bet(
             "auto_cashout_at": bet.auto_cashout_at,
         },
     )
-    return bet.model_dump(mode="json")
+    res_data = bet.model_dump(mode="json")
+    res_data["user_balance"] = wallet.balance
+    return res_data
 
 
 @app.post("/api/aviator/cashout")
@@ -658,8 +696,6 @@ async def aviator_cashout(
     payload: dict = Body(...),
     x_telegram_init_data: str | None = Header(default=None, alias="X-Telegram-Init-Data"),
 ):
-    """Body: {player_id, bet_slot?, bet_id?}. Cashes out at the multiplier live
-    at the instant this request is processed server-side."""
     player_id = payload.get("player_id")
     bet_slot = int(payload.get("bet_slot", 1))
     bet_id = payload.get("bet_id")
@@ -680,6 +716,7 @@ async def aviator_cashout(
 
     player = await PlayerRepository().get_by_id(player_id)
     player_name = player.display_name if player else (f"Player {player_id[-4:]}" if len(player_id) >= 4 else "Player")
+    wallet = await get_wallet_service().get_or_create_wallet(player_id)
 
     await manager.broadcast(
         "aviator",
@@ -693,7 +730,9 @@ async def aviator_cashout(
             "bet_slot": bet.bet_slot,
         },
     )
-    return bet.model_dump(mode="json")
+    res_data = bet.model_dump(mode="json")
+    res_data["user_balance"] = wallet.balance
+    return res_data
 
 
 def _reshape_winners(winners: list) -> list:

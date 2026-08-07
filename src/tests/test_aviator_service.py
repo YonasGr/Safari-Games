@@ -80,3 +80,13 @@ async def test_aviator_dual_bet_slots():
     
     bet2 = await service.place_bet("tg_123", round_mock, 100, bet_slot=2)
     assert bet2.bet_slot == 2
+
+
+@pytest.mark.asyncio
+async def test_aviator_top_wins():
+    bet_repo = AsyncMock()
+    bet_repo.list_top_wins.return_value = [{"id": "bet1", "cashed_out_at": 15.5}]
+    service = AviatorService(bet_repo=bet_repo)
+    res = await service.bets.list_top_wins(limit=10)
+    assert len(res) == 1
+    assert res[0]["cashed_out_at"] == 15.5

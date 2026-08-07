@@ -124,3 +124,16 @@ class AviatorBetRepository(BaseRepository):
         )
         return [AviatorBet(**r) for r in rows]
 
+    async def list_top_wins(self, limit: int = 30) -> List[AviatorBet]:
+        """Highest winning multipliers/payouts for the Top Wins leaderboard tab."""
+        rows = await self._fetch(
+            """
+            SELECT * FROM aviator_bets
+            WHERE status = 'won' AND cashed_out_at IS NOT NULL
+            ORDER BY cashed_out_at DESC, payout DESC
+            LIMIT $1
+            """,
+            limit,
+        )
+        return [AviatorBet(**r) for r in rows]
+

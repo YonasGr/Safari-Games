@@ -41,6 +41,13 @@ async function api(path, options = {}) {
   return data;
 }
 
+function updateUserBalance(amount) {
+  const el = document.getElementById("user-balance-val");
+  if (el && amount !== undefined && amount !== null) {
+    el.textContent = Number(amount).toLocaleString();
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Audio Synthesizer (Web Audio API)
 // ---------------------------------------------------------------------------
@@ -94,10 +101,10 @@ class SoundEngine {
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.setValueAtTime(350, this.ctx.currentTime);
+      filter.frequency.setValueAtTime(450, this.ctx.currentTime);
 
-      this.engineGain.gain.setValueAtTime(0.01, this.ctx.currentTime);
-      this.engineGain.gain.exponentialRampToValueAtTime(0.08, this.ctx.currentTime + 0.5);
+      this.engineGain.gain.setValueAtTime(0.02, this.ctx.currentTime);
+      this.engineGain.gain.exponentialRampToValueAtTime(0.28, this.ctx.currentTime + 0.5);
 
       this.engineOsc.connect(filter);
       filter.connect(this.engineGain);
@@ -110,7 +117,7 @@ class SoundEngine {
   updateEnginePitch(multiplier) {
     if (this.muted || !this.engineOsc || !this.ctx) return;
     try {
-      const freq = Math.min(110 * Math.pow(multiplier, 0.45), 880);
+      const freq = Math.min(110 * Math.pow(multiplier, 0.45), 950);
       this.engineOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.1);
     } catch (e) {}
   }
@@ -146,19 +153,20 @@ class SoundEngine {
         osc.frequency.setValueAtTime(freq, now + idx * 0.06);
 
         gain.gain.setValueAtTime(0, now + idx * 0.06);
-        gain.gain.linearRampToValueAtTime(0.15, now + idx * 0.06 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.35);
+        gain.gain.linearRampToValueAtTime(0.48, now + idx * 0.06 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.40);
 
         osc.connect(gain);
         gain.connect(this.ctx.destination);
 
         osc.start(now + idx * 0.06);
-        osc.stop(now + idx * 0.06 + 0.4);
+        osc.stop(now + idx * 0.06 + 0.45);
       });
     } catch (e) {}
   }
 
-  playCrashExplosion() {
+  // Realistic Fly-Away "Pewwwww-whoosh" sound effect
+  playFlyAwayPew() {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
@@ -166,21 +174,39 @@ class SoundEngine {
 
     try {
       const now = this.ctx.currentTime;
+
+      // Whistle sweep: high pitch dropping quickly then rising off into distance
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
       osc.type = "sine";
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.exponentialRampToValueAtTime(30, now + 0.4);
+      osc.frequency.setValueAtTime(1500, now);
+      osc.frequency.exponentialRampToValueAtTime(250, now + 0.6);
 
-      gain.gain.setValueAtTime(0.25, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      gain.gain.setValueAtTime(0.70, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.70);
 
       osc.connect(gain);
       gain.connect(this.ctx.destination);
 
       osc.start(now);
-      osc.stop(now + 0.5);
+      osc.stop(now + 0.75);
+
+      // Low bass sub-impact
+      const subOsc = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      subOsc.type = "sawtooth";
+      subOsc.frequency.setValueAtTime(180, now);
+      subOsc.frequency.exponentialRampToValueAtTime(35, now + 0.5);
+
+      subGain.gain.setValueAtTime(0.55, now);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.60);
+
+      subOsc.connect(subGain);
+      subGain.connect(this.ctx.destination);
+
+      subOsc.start(now);
+      subOsc.stop(now + 0.65);
     } catch (e) {}
   }
 }
@@ -195,6 +221,12 @@ const ctx = canvas.getContext("2d");
 let particles = [];
 let screenShakeTimer = 0;
 
+// Fly-away escape animation state
+let isFlyAwayAnim = false;
+let flyAwayProgress = 0; // 0.0 -> 1.0
+let flyAwayStartX = 0;
+let flyAwayStartY = 0;
+
 function resizeCanvas() {
   const rect = canvas.parentElement.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
@@ -204,35 +236,19 @@ function resizeCanvas() {
 }
 window.addEventListener("resize", resizeCanvas);
 
-function spawnExhaustParticles(x, y, angle) {
-  const count = 2;
+function spawnExhaustParticles(x, y, angle, isTurbo = false) {
+  const count = isTurbo ? 6 : 2;
   for (let i = 0; i < count; i++) {
-    const speed = 1.5 + Math.random() * 2;
-    const spread = angle + (Math.random() - 0.5) * 0.6 + Math.PI; // push backwards
+    const speed = (isTurbo ? 3.5 : 1.5) + Math.random() * 3;
+    const spread = angle + (Math.random() - 0.5) * (isTurbo ? 0.9 : 0.6) + Math.PI;
     particles.push({
       x: x + (Math.random() - 0.5) * 4,
       y: y + (Math.random() - 0.5) * 4,
       vx: Math.cos(spread) * speed,
       vy: Math.sin(spread) * speed,
-      size: 3 + Math.random() * 4,
-      alpha: 0.9,
+      size: (isTurbo ? 5 : 3) + Math.random() * 4,
+      alpha: 0.95,
       color: Math.random() > 0.4 ? "255, 68, 68" : "255, 187, 0",
-    });
-  }
-}
-
-function spawnExplosionParticles(x, y) {
-  particles = [];
-  for (let i = 0; i < 40; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const speed = 2 + Math.random() * 6;
-    particles.push({
-      x, y,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      size: 4 + Math.random() * 6,
-      alpha: 1.0,
-      color: Math.random() > 0.3 ? "239, 68, 68" : "251, 191, 36",
     });
   }
 }
@@ -259,27 +275,62 @@ function updateAndDrawParticles() {
   }
 }
 
+// Clear, high-visibility background radar grid with coordinate labels
 function drawBackgroundGrid(w, h, elapsed, multiplier) {
   ctx.save();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.04)";
+  
+  // Grid Lines: Crisp, high-contrast grid lines
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
   ctx.lineWidth = 1;
 
-  const stepX = 60;
-  const offsetX = (elapsed * 40) % stepX;
-  for (let x = w - offsetX; x > 0; x -= stepX) {
+  const padLeft = 45, padBottom = 30, padTop = 35, padRight = 45;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padBottom - padTop;
+
+  // Vertical time grid lines
+  const stepX = 70;
+  const offsetX = (elapsed * 45) % stepX;
+  for (let x = w - padRight - offsetX; x >= padLeft; x -= stepX) {
     ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
+    ctx.setLineDash([4, 4]);
+    ctx.moveTo(x, padTop);
+    ctx.lineTo(x, h - padBottom);
     ctx.stroke();
   }
 
-  const stepY = 50;
-  for (let y = h - stepY; y > 0; y -= stepY) {
+  // Horizontal multiplier grid lines
+  const stepY = 55;
+  for (let y = h - padBottom; y >= padTop; y -= stepY) {
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
+    ctx.setLineDash([4, 4]);
+    ctx.moveTo(padLeft, y);
+    ctx.lineTo(w - padRight, y);
     ctx.stroke();
   }
+
+  // Draw Axis Labels
+  ctx.setLineDash([]);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.75)";
+  ctx.font = "bold 11px sans-serif";
+
+  // Y-Axis (Multiplier values on left)
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  const maxM = Math.max(multiplier * 1.25, 2);
+  const yTicks = [1.0, (maxM + 1.0) / 2, maxM];
+  yTicks.forEach((mVal) => {
+    const yPos = h - padBottom - ((mVal - 1) / (maxM - 1)) * plotH;
+    ctx.fillText(`${mVal.toFixed(1)}x`, padLeft - 8, yPos);
+  });
+
+  // X-Axis (Time values on bottom)
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  const maxT = Math.max(elapsed * 1.15, 3);
+  ctx.fillText("0s", padLeft, h - padBottom + 8);
+  ctx.fillText(`${(elapsed / 2).toFixed(1)}s`, padLeft + plotW / 2, h - padBottom + 8);
+  ctx.fillText(`${elapsed.toFixed(1)}s`, padLeft + plotW, h - padBottom + 8);
+
   ctx.restore();
 }
 
@@ -293,14 +344,14 @@ function drawFrame(elapsedSeconds, multiplier, crashed) {
 
   if (screenShakeTimer > 0) {
     screenShakeTimer -= 16;
-    const dx = (Math.random() - 0.5) * 8;
-    const dy = (Math.random() - 0.5) * 8;
+    const dx = (Math.random() - 0.5) * 10;
+    const dy = (Math.random() - 0.5) * 10;
     ctx.translate(dx, dy);
   }
 
   drawBackgroundGrid(w, h, elapsedSeconds, multiplier);
 
-  const padLeft = 40, padBottom = 30, padTop = 35, padRight = 45;
+  const padLeft = 45, padBottom = 30, padTop = 35, padRight = 45;
   const plotW = w - padLeft - padRight;
   const plotH = h - padBottom - padTop;
 
@@ -319,12 +370,12 @@ function drawFrame(elapsedSeconds, multiplier, crashed) {
 
   // Draw gradient fill under flight path
   const grad = ctx.createLinearGradient(0, padTop, 0, h - padBottom);
-  if (crashed) {
+  if (crashed && !isFlyAwayAnim) {
     grad.addColorStop(0, "rgba(239, 68, 68, 0.35)");
     grad.addColorStop(1, "rgba(239, 68, 68, 0.0)");
   } else {
-    grad.addColorStop(0, "rgba(255, 42, 95, 0.32)");
-    grad.addColorStop(0.6, "rgba(251, 191, 36, 0.12)");
+    grad.addColorStop(0, "rgba(255, 42, 95, 0.35)");
+    grad.addColorStop(0.6, "rgba(251, 191, 36, 0.15)");
     grad.addColorStop(1, "rgba(16, 185, 129, 0.0)");
   }
 
@@ -340,28 +391,34 @@ function drawFrame(elapsedSeconds, multiplier, crashed) {
   ctx.save();
   ctx.beginPath();
   points.forEach(([px, py], idx) => (idx === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py)));
-  ctx.strokeStyle = crashed ? "#ef4444" : "#ff2a5f";
-  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = (crashed && !isFlyAwayAnim) ? "#ef4444" : "#ff2a5f";
+  ctx.lineWidth = 3.8;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.shadowColor = crashed ? "rgba(239, 68, 68, 0.8)" : "rgba(255, 42, 95, 0.8)";
-  ctx.shadowBlur = 12;
+  ctx.shadowColor = (crashed && !isFlyAwayAnim) ? "rgba(239, 68, 68, 0.8)" : "rgba(255, 42, 95, 0.85)";
+  ctx.shadowBlur = 14;
   ctx.stroke();
-  ctx.restore();
-
-  // Draw Axes Ticks
-  ctx.save();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
-  ctx.font = "10px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("0s", padLeft, h - 10);
-  ctx.fillText(`${(elapsedSeconds / 2).toFixed(1)}s`, padLeft + plotW / 2, h - 10);
-  ctx.fillText(`${elapsedSeconds.toFixed(1)}s`, padLeft + plotW, h - 10);
   ctx.restore();
 
   const leading = points[points.length - 1];
 
-  if (!crashed) {
+  if (isFlyAwayAnim) {
+    // Escaping Jet fly-away animation past canvas border
+    flyAwayProgress += 0.04;
+    const escX = leading[0] + flyAwayProgress * (w * 0.8);
+    const escY = leading[1] - flyAwayProgress * (h * 0.7);
+    const escAngle = -Math.PI / 6; // steep upward angle
+
+    if (escX < w + 60 && escY > -60) {
+      drawPlane(escX, escY, points, escAngle, true);
+      spawnExhaustParticles(escX, escY, escAngle, true);
+    } else {
+      // Completed escape off-screen
+      isFlyAwayAnim = false;
+      crashBanner.classList.remove("hidden");
+      screenShakeTimer = 350;
+    }
+  } else if (!crashed) {
     drawPlane(leading[0], leading[1], points);
     spawnExhaustParticles(leading[0], leading[1], getAngle(points));
   }
@@ -377,32 +434,32 @@ function getAngle(points) {
   return Math.atan2(p1[1] - p2[1], p1[0] - p2[0]);
 }
 
-function drawPlane(x, y, points) {
-  const angle = getAngle(points);
+function drawPlane(x, y, points, overrideAngle = null, isTurbo = false) {
+  const angle = overrideAngle !== null ? overrideAngle : getAngle(points);
 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
-  ctx.scale(1.2, 1.2);
+  ctx.scale(isTurbo ? 1.5 : 1.2, isTurbo ? 1.5 : 1.2);
 
   // Afterburner Flame
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(-12, 0);
-  ctx.lineTo(-24 - Math.random() * 6, -4);
+  ctx.lineTo(-24 - (isTurbo ? 15 : 0) - Math.random() * 8, -5);
   ctx.lineTo(-20, 0);
-  ctx.lineTo(-24 - Math.random() * 6, 4);
+  ctx.lineTo(-24 - (isTurbo ? 15 : 0) - Math.random() * 8, 5);
   ctx.closePath();
   ctx.fillStyle = Math.random() > 0.5 ? "#fbbf24" : "#ef4444";
   ctx.shadowColor = "#fbbf24";
-  ctx.shadowBlur = 8;
+  ctx.shadowBlur = isTurbo ? 16 : 8;
   ctx.fill();
   ctx.restore();
 
   // Supersonic Jet Body
   ctx.fillStyle = "#ffffff";
-  ctx.shadowColor = "rgba(255, 255, 255, 0.5)";
-  ctx.shadowBlur = 6;
+  ctx.shadowColor = "rgba(255, 255, 255, 0.6)";
+  ctx.shadowBlur = 8;
   ctx.beginPath();
   ctx.moveTo(18, 0);
   ctx.lineTo(-6, -6);
@@ -483,13 +540,14 @@ function renderHistory(history) {
 }
 
 function renderPhase() {
-  crashBanner.classList.toggle("hidden", phase !== "crashed");
   waitingProgressBar.classList.toggle("hidden", phase !== "waiting");
 
   if (phase === "waiting") {
     phaseEl.textContent = "WAITING FOR NEXT ROUND";
+    crashBanner.classList.add("hidden");
   } else if (phase === "running") {
     phaseEl.textContent = myBet ? "CASH OUT BEFORE IT FLIES AWAY!" : "ROUND IN PROGRESS";
+    crashBanner.classList.add("hidden");
   } else {
     phaseEl.textContent = "FLEW AWAY!";
   }
@@ -531,27 +589,36 @@ function animationLoop() {
     sound.updateEnginePitch(liveMultiplier);
     drawFrame(liveElapsed, liveMultiplier, false);
     renderPhase();
+  } else if (phase === "crashed" && isFlyAwayAnim) {
+    drawFrame(liveElapsed, liveMultiplier, true);
   }
   requestAnimationFrame(animationLoop);
 }
 requestAnimationFrame(animationLoop);
 
 // ---------------------------------------------------------------------------
-// Social Live Bets Stream & Leaderboard
+// Social Live Bets Stream & DB Leaderboard Tabs
 // ---------------------------------------------------------------------------
 class SocialBetsManager {
   constructor() {
     this.betsMap = new Map();
+    this.myBets = [];
+    this.topWins = [];
     this.currentTab = "all";
     this.bindEvents();
   }
 
   bindEvents() {
     document.querySelectorAll(".bets-tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
+      btn.addEventListener("click", async () => {
         document.querySelectorAll(".bets-tab-btn").forEach((b) => b.classList.remove("active"));
         btn.classList.add("active");
         this.currentTab = btn.dataset.tab;
+        if (this.currentTab === "my") {
+          await this.loadMyBets();
+        } else if (this.currentTab === "top") {
+          await this.loadTopWins();
+        }
         this.render();
       });
     });
@@ -561,6 +628,30 @@ class SocialBetsManager {
     this.betsMap.clear();
     betsList.forEach((b) => this.betsMap.set(b.id, b));
     this.render();
+  }
+
+  setMyBets(betsList) {
+    this.myBets = betsList || [];
+    if (this.currentTab === "my") this.render();
+  }
+
+  setTopWins(winsList) {
+    this.topWins = winsList || [];
+    if (this.currentTab === "top") this.render();
+  }
+
+  async loadMyBets() {
+    try {
+      const res = await api(`/api/aviator/my-bets?player_id=${PLAYER_ID}`);
+      this.myBets = res.bets || [];
+    } catch (e) {}
+  }
+
+  async loadTopWins() {
+    try {
+      const res = await api("/api/aviator/top-wins");
+      this.topWins = res.top_wins || [];
+    } catch (e) {}
   }
 
   addBet(betData) {
@@ -589,16 +680,18 @@ class SocialBetsManager {
     const countBadge = document.getElementById("all-bets-count");
     if (!tbody) return;
 
-    let items = Array.from(this.betsMap.values());
-    countBadge.textContent = items.length;
+    let items = [];
 
-    if (this.currentTab === "my") {
-      items = items.filter((b) => b.player_id === PLAYER_ID);
+    if (this.currentTab === "all") {
+      items = Array.from(this.betsMap.values());
+      countBadge.textContent = items.length;
+    } else if (this.currentTab === "my") {
+      items = this.myBets;
     } else if (this.currentTab === "top") {
-      items = items.filter((b) => b.status === "won").sort((a, b) => (b.cashed_out_at || 0) - (a.cashed_out_at || 0));
+      items = this.topWins;
     }
 
-    if (items.length === 0) {
+    if (!items || items.length === 0) {
       tbody.innerHTML = `<tr class="empty-row"><td colspan="4">No bets to display</td></tr>`;
       return;
     }
@@ -607,7 +700,7 @@ class SocialBetsManager {
       .map((b) => {
         const isWon = b.status === "won";
         const rowClass = isWon ? "won-row" : "";
-        const multText = isWon ? `${Number(b.cashed_out_at).toFixed(2)}x` : "—";
+        const multText = isWon ? `${Number(b.cashed_out_at).toFixed(2)}x` : (b.status === "lost" ? "Crashed" : "—");
         const payoutText = isWon ? `${b.payout} ETB` : "—";
         return `
           <tr class="${rowClass}">
@@ -643,6 +736,7 @@ function connectSocket() {
     switch (msg.type) {
       case "round_waiting":
         phase = "waiting";
+        isFlyAwayAnim = false;
         currentRoundId = msg.id;
         liveMultiplier = 1.0;
         liveElapsed = 0;
@@ -661,6 +755,7 @@ function connectSocket() {
 
       case "round_started":
         phase = "running";
+        isFlyAwayAnim = false;
         runStartTime = performance.now();
         sound.startEngineHum();
         renderPhase();
@@ -669,6 +764,7 @@ function connectSocket() {
       case "tick":
         if (phase !== "running") {
           phase = "running";
+          isFlyAwayAnim = false;
           sound.startEngineHum();
         }
         liveElapsed = msg.elapsed_seconds;
@@ -677,11 +773,10 @@ function connectSocket() {
 
       case "crashed":
         phase = "crashed";
-        sound.playCrashExplosion();
-        screenShakeTimer = 350;
+        isFlyAwayAnim = true;
+        flyAwayProgress = 0;
         crashValueEl.textContent = `${Number(msg.crash_point).toFixed(2)}x`;
-        drawFrame(liveElapsed, msg.crash_point, true);
-        spawnExplosionParticles(canvas.clientWidth / 2, canvas.clientHeight / 2);
+        sound.playFlyAwayPew();
         renderPhase();
 
         if (myBet) {
@@ -707,14 +802,17 @@ function connectSocket() {
   };
 }
 
-// Fallback state poller (in case of network drops or spectators)
+// Fallback state poller
 setInterval(() => {
   if (phase === "running") {
     api(`/api/aviator/state?player_id=${PLAYER_ID}`).then((st) => {
+      if (st.user_balance !== undefined) updateUserBalance(st.user_balance);
       if (st.status === "crashed" && phase === "running") {
         phase = "crashed";
+        isFlyAwayAnim = true;
+        flyAwayProgress = 0;
         crashValueEl.textContent = `${Number(st.crash_point || st.live_multiplier).toFixed(2)}x`;
-        drawFrame(liveElapsed, st.live_multiplier, true);
+        sound.playFlyAwayPew();
         renderPhase();
       }
     }).catch(() => {});
@@ -753,6 +851,7 @@ async function refreshState() {
     liveMultiplier = state.live_multiplier;
     liveElapsed = state.elapsed_seconds;
     if (state.growth_rate) growthRate = state.growth_rate;
+    if (state.user_balance !== undefined) updateUserBalance(state.user_balance);
 
     if (phase === "running") {
       runStartTime = performance.now() - (liveElapsed * 1000);
@@ -763,6 +862,9 @@ async function refreshState() {
     drawFrame(liveElapsed, liveMultiplier, phase === "crashed");
     renderHistory(state.history || []);
     socialManager.setBets(state.round_bets || []);
+
+    if (state.my_recent_bets) socialManager.setMyBets(state.my_recent_bets);
+    if (state.top_wins) socialManager.setTopWins(state.top_wins);
 
     if (state.my_active_bets && state.my_active_bets.length > 0) {
       myBet = state.my_active_bets[0];
@@ -778,7 +880,6 @@ async function refreshState() {
 // Controls & Events
 // ---------------------------------------------------------------------------
 function bindControls() {
-  // Steppers
   document.getElementById("stake-minus-btn").addEventListener("click", () => {
     stakeInput.value = Math.max(1, Number(stakeInput.value || 0) - 10);
     stakeVal = Number(stakeInput.value);
@@ -788,7 +889,6 @@ function bindControls() {
     stakeVal = Number(stakeInput.value);
   });
 
-  // Presets
   document.querySelectorAll(".preset-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       if (btn.dataset.val) {
@@ -800,7 +900,6 @@ function bindControls() {
     });
   });
 
-  // Toggles
   autoCashoutToggle.addEventListener("change", () => {
     autoCashoutVal = autoCashoutToggle.checked ? Number(autoInput.value || 2.0) : null;
   });
@@ -813,7 +912,6 @@ function bindControls() {
     autoBetEnabled = autoBetToggle.checked;
   });
 
-  // Action Button
   actionBtn.addEventListener("click", async () => {
     actionBtn.disabled = true;
     try {
@@ -825,6 +923,7 @@ function bindControls() {
             body: JSON.stringify({ player_id: PLAYER_ID, bet_id: myBet.id }),
           });
           myBet = null;
+          if (result.user_balance !== undefined) updateUserBalance(result.user_balance);
           sound.playCashoutChime();
           setStatus(`Cashed out at ${Number(result.cashed_out_at).toFixed(2)}x for ${result.payout} ETB!`);
         }
@@ -854,6 +953,7 @@ async function placeBet() {
   });
 
   myBet = result;
+  if (result.user_balance !== undefined) updateUserBalance(result.user_balance);
   setStatus(`Bet placed: ${stake} ETB! Good luck!`);
   renderPhase();
 }
@@ -925,6 +1025,7 @@ async function main() {
 
   if (res.min_bet) stakeInput.min = res.min_bet;
   if (res.max_bet) stakeInput.max = res.max_bet;
+  if (res.user_balance !== undefined) updateUserBalance(res.user_balance);
 
   bindControls();
   showView("game-view");
