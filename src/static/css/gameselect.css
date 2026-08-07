@@ -54,7 +54,59 @@ body { background: var(--hub-bg); }
 .game-card-action { display: flex; align-items: center; gap: 0.28rem; padding: 0.42rem 0.58rem; border-radius: 999px; background: var(--hub-green-soft); color: var(--hub-green); font-size: 0.66rem; font-weight: 800; white-space: nowrap; }
 .game-card-action span { font-size: 1rem; line-height: 0.6; }
 .game-card-badge { padding: 0.16rem 0.36rem; border-radius: 999px; background: var(--hub-green-soft); color: var(--hub-green); font-size: 0.52rem; font-weight: 800; text-transform: uppercase; }
-.game-card-badge-soon { background: oklch(92% 0.005 165); color: var(--hub-muted); }
+.game-card-badge-soon {
+  background: linear-gradient(135deg, #ec4899 0%, #a855f7 100%);
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(236, 72, 153, 0.4);
+}
+
+.game-card-coming-soon {
+  background: linear-gradient(135deg, oklch(24% 0.05 280) 0%, oklch(18% 0.06 320) 100%);
+  border: 1px dashed oklch(55% 0.16 300 / 0.6);
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 14px oklch(20% 0.05 300 / 0.15);
+}
+.game-card-coming-soon::before {
+  content: "";
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, oklch(70% 0.22 320 / 0.15) 0%, transparent 60%);
+  animation: pulseGlow 4s infinite ease-in-out;
+  pointer-events: none;
+}
+@keyframes pulseGlow {
+  0%, 100% { transform: scale(0.9); opacity: 0.4; }
+  50% { transform: scale(1.15); opacity: 0.85; }
+}
+
+.coming-soon-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, oklch(38% 0.14 300), oklch(26% 0.15 330));
+  border-radius: 10px;
+  font-size: 1.6rem;
+  box-shadow: inset 0 0 10px rgba(0,0,0,0.3);
+}
+
+.coming-soon-sparkle {
+  font-size: 1.15rem;
+  animation: bounceSparkle 1.6s infinite ease-in-out;
+}
+@keyframes bounceSparkle {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.2); }
+}
+
+@media (min-width: 620px) {
+  .game-card-coming-soon {
+    grid-column: span 2;
+  }
+}
 .support-fab { position: fixed; right: 0.9rem; bottom: calc(4.7rem + env(safe-area-inset-bottom, 0)); z-index: 45; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--hub-green); color: #fff; box-shadow: 0 3px 8px oklch(25% 0.025 165 / 0.22); cursor: pointer; transition: transform 180ms var(--ease-out-expo), background 180ms ease; }
 .support-fab svg { width: 21px; height: 21px; }
 .support-fab:hover { background: var(--hub-green-dark); }
