@@ -480,14 +480,28 @@ function renderHistory(history) {
   });
 }
 
+let currentUserBalance = 0;
+
+function updateUserBalance(amount) {
+  if (amount !== undefined && amount !== null) {
+    currentUserBalance = Number(amount);
+    const el = document.getElementById("user-balance-val");
+    if (el) {
+      el.textContent = currentUserBalance.toFixed(2);
+    }
+  }
+}
+
 function renderPanel(slot) {
   const btn = document.getElementById(`action-btn-${slot}`);
   const amountEl = document.getElementById(`action-amount-${slot}`);
   const stakeInput = document.getElementById(`stake-input-${slot}`);
   const myBet = slot === 1 ? myBet1 : myBet2;
 
-  const stakeVal = Number(stakeInput.value || 10).toFixed(2);
+  const currentStake = Number(stakeInput?.value || 10);
+  const stakeVal = currentStake.toFixed(2);
 
+  if (!btn || !amountEl) return;
   btn.className = "aviator-bet-btn";
 
   if (phase === "waiting") {
@@ -498,8 +512,13 @@ function renderPanel(slot) {
       amountEl.textContent = `${Number(myBet.stake).toFixed(2)} ETB`;
     } else {
       btn.classList.add("btn-green");
-      btn.disabled = false;
-      btn.querySelector(".btn-primary-text").textContent = "Bet";
+      const canAfford = currentUserBalance >= currentStake && currentStake > 0;
+      btn.disabled = !canAfford;
+      if (!canAfford) {
+        btn.querySelector(".btn-primary-text").textContent = "NO BALANCE";
+      } else {
+        btn.querySelector(".btn-primary-text").textContent = "Bet";
+      }
       amountEl.textContent = `${stakeVal} ETB`;
     }
   } else if (phase === "running") {
@@ -1003,6 +1022,7 @@ function bindPanelControls(slot) {
       const step = Number(btn.dataset.step);
       stakeInput.value = Math.max(1, Number(stakeInput.value || 0) + step);
       amountEl.textContent = `${Number(stakeInput.value).toFixed(2)} ETB`;
+      renderPanel(slot);
     });
   });
 
@@ -1011,11 +1031,13 @@ function bindPanelControls(slot) {
     btn.addEventListener("click", () => {
       stakeInput.value = Number(btn.dataset.val);
       amountEl.textContent = `${Number(stakeInput.value).toFixed(2)} ETB`;
+      renderPanel(slot);
     });
   });
 
   stakeInput.addEventListener("input", () => {
     amountEl.textContent = `${Number(stakeInput.value || 0).toFixed(2)} ETB`;
+    renderPanel(slot);
   });
 
   // Toggles
@@ -1063,6 +1085,12 @@ async function handleAction(slot) {
     } else if (phase === "waiting") {
       // Place Bet
       const stake = Number(stakeInput.value);
+      if (currentUserBalance < stake) {
+        setStatus(slot, "Insufficient balance - please deposit to play", true);
+        renderPhase();
+        return;
+      }
+
       const autoCashout = autoCashoutToggle.checked && autoInput.value ? Number(autoInput.value) : null;
 
       const res = await api("/api/aviator/bet", {

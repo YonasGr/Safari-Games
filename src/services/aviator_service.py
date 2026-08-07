@@ -233,7 +233,7 @@ class AviatorService:
         if existing:
             raise AlreadyBetError(f"You already have a bet placed for Slot {bet_slot} in this round.")
 
-        wallet, funded_by = await self.wallet_service.debit_for_stake(player_id, stake, round_.id)
+        wallet, funded_by = await self.wallet_service.debit_for_stake(player_id, stake, round_.id, funding_mode="real_only")
         bet = AviatorBet(
             round_id=round_.id, player_id=player_id, stake=stake, bet_slot=bet_slot,
             funded_by=funded_by, auto_cashout_at=auto_cashout_at,
