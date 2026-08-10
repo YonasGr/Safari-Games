@@ -261,7 +261,11 @@ class KenoService:
         for ticket in unsettled:
             hits = len(set(ticket.picks) & drawn_set)
             multiplier = s.payouts.get(str(len(ticket.picks)), {}).get(str(hits), 0)
-            payout_amount = multiplier * ticket.bet_amount if multiplier else 0
+            raw_payout = multiplier * ticket.bet_amount if multiplier else 0
+            if s.max_payout_per_ticket > 0:
+                payout_amount = min(raw_payout, s.max_payout_per_ticket)
+            else:
+                payout_amount = raw_payout
             spend_real, spend_bonus = _parse_funded_by(ticket.funded_by, ticket.bet_amount)
             wallet, keno_wallet = await self.get_balances(ticket.player_id)
             wallet, keno_wallet = await self._credit_payout(
@@ -273,26 +277,34 @@ class KenoService:
             )
 
     # ------------------------------------------------------------------
-    # Ticket stake / payout - same spend-priority convention as Bingo's
-    # debit_for_stake and SlotsService's _debit_stake/_credit_payout
+    # Ticket stake / payout - real-money balance enforcement
     # ------------------------------------------------------------------
 
-    async def _debit_stake(self, player_id: str, amount: int) -> Tuple[Wallet, KenoWallet, str, int, int]:
+    async def _debit_stake(
+        self, player_id: str, amount: int, funding_mode: str = "real_only",
+    ) -> Tuple[Wallet, KenoWallet, str, int, int]:
         wallet, keno_wallet = await self.get_balances(player_id)
-        total_available = wallet.balance + keno_wallet.bonus_balance
-        if total_available < amount:
-            raise InsufficientBalanceError(
-                f"Player {player_id} has {total_available} ETB available for Keno, needs {amount}"
-            )
 
-        spend_real = min(wallet.balance, amount)
-        spend_bonus = amount - spend_real
-        if spend_bonus == 0:
-            funded_by = "real"
-        elif spend_real == 0:
-            funded_by = "bonus"
+        if funding_mode == "real_only":
+            if wallet.balance < amount:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {wallet.balance} ETB real balance, needs {amount}"
+                )
+            spend_real, spend_bonus, funded_by = amount, 0, "real"
         else:
-            funded_by = f"mixed:{spend_real}:{spend_bonus}"
+            total_available = wallet.balance + keno_wallet.bonus_balance
+            if total_available < amount:
+                raise InsufficientBalanceError(
+                    f"Player {player_id} has {total_available} ETB available for Keno, needs {amount}"
+                )
+            spend_real = min(wallet.balance, amount)
+            spend_bonus = amount - spend_real
+            if spend_bonus == 0:
+                funded_by = "real"
+            elif spend_real == 0:
+                funded_by = "bonus"
+            else:
+                funded_by = f"mixed:{spend_real}:{spend_bonus}"
 
         new_balance = wallet.balance - spend_real
         deposited_portion = wallet.balance - wallet.won_balance
@@ -361,6 +373,14 @@ class KenoService:
         if info["phase"] != "betting":
             raise InvalidAmountError("Betting is closed for this round - wait for the next one.")
 
+        round_ = await self.rounds.get_or_create(info["round_id"])
+        if round_.drawn_numbers is not None:
+            raise InvalidAmountError("Betting is closed for this round - wait for the next one.")
+
+        existing_tickets = await self.tickets.list_for_round_and_player(info["round_id"], player_id)
+        if len(existing_tickets) >= s.max_tickets_per_player:
+            raise InvalidAmountError(f"Maximum of {s.max_tickets_per_player} tickets allowed per round.")
+
         picks = sorted(set(picks))
         if not (KENO_MIN_PICKS <= len(picks) <= KENO_MAX_PICKS):
             raise InvalidAmountError(f"Pick between {KENO_MIN_PICKS} and {KENO_MAX_PICKS} unique numbers")
@@ -369,12 +389,9 @@ class KenoService:
         if bet_amount not in s.bet_options:
             raise InvalidAmountError(f"Bet must be one of: {', '.join(str(b) for b in s.bet_options)}")
 
-        # Make sure the round row exists before any ticket references it
-        # (a bare foreign-key-less reference is fine either way here, but
-        # this keeps keno_rounds populated from the very first ticket).
-        await self.rounds.get_or_create(info["round_id"])
-
-        wallet, keno_wallet, funded_by, _spend_real, _spend_bonus = await self._debit_stake(player_id, bet_amount)
+        wallet, keno_wallet, funded_by, _spend_real, _spend_bonus = await self._debit_stake(
+            player_id, bet_amount, funding_mode="real_only"
+        )
 
         ticket = KenoTicket(
             round_id=info["round_id"],

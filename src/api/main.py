@@ -2705,6 +2705,7 @@ async def keno_history(
 _KENO_SETTINGS_FIELDS = {
     "enabled", "admin_only_mode", "bet_options", "default_bet",
     "bet_window_seconds", "draw_interval_seconds", "result_pause_seconds",
+    "max_payout_per_ticket", "max_tickets_per_player",
     "deposit_bonus_enabled", "deposit_bonus_percent", "payouts",
 }
 
@@ -2738,6 +2739,10 @@ async def admin_update_keno_settings(
     if not fields:
         raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
 
+    if "max_payout_per_ticket" in fields and (not isinstance(fields["max_payout_per_ticket"], int) or fields["max_payout_per_ticket"] < 0):
+        raise HTTPException(status_code=400, detail="max_payout_per_ticket must be an integer >= 0")
+    if "max_tickets_per_player" in fields and (not isinstance(fields["max_tickets_per_player"], int) or fields["max_tickets_per_player"] < 1):
+        raise HTTPException(status_code=400, detail="max_tickets_per_player must be an integer >= 1")
     if "deposit_bonus_percent" in fields:
         pct = fields["deposit_bonus_percent"]
         if not isinstance(pct, int) or not (0 <= pct <= 100):

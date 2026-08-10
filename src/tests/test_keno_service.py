@@ -42,3 +42,31 @@ async def test_draw_preserves_random_sample_order_without_duplicates(monkeypatch
     assert rounds.claimed_numbers == sampled_order
     assert len(set(round_.drawn_numbers)) == len(round_.drawn_numbers) == 20
     assert round_.drawn_numbers != sorted(round_.drawn_numbers)
+
+
+@pytest.mark.asyncio
+async def test_settle_round_clamps_to_max_payout_per_ticket():
+    settings = KenoSettings(max_payout_per_ticket=5000)
+
+    class FakeTicket:
+        id = "t1"
+        player_id = "p1"
+        picks = [1, 2, 3]
+        bet_amount = 1000
+        funded_by = "real"
+
+    class FakeTicketRepo:
+        async def list_unsettled_for_round(self, round_id):
+            return [FakeTicket()]
+
+        async def mark_settled(self, ticket_id, hits, payout_amount, is_win, real_bal, bonus_bal):
+            assert payout_amount == 5000  # Clamped from 40000 (40x * 1000)
+
+    service = KenoService()
+    service.get_settings = AsyncMock(return_value=settings)
+    service.tickets = FakeTicketRepo()
+    service.get_balances = AsyncMock(return_value=(type("W", (), {"balance": 10000, "won_balance": 5000})(), type("KW", (), {"bonus_balance": 0})()))
+    service._credit_payout = AsyncMock(return_value=(type("W", (), {"balance": 15000, "won_balance": 10000})(), type("KW", (), {"bonus_balance": 0})()))
+
+    await service._settle_round(1, [1, 2, 3, 4, 5])
+

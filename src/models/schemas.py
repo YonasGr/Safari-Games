@@ -560,11 +560,11 @@ DEFAULT_KENO_PAYOUTS: Dict[str, Dict[str, int]] = {
     "3": {"2": 1, "3": 40},
     "4": {"2": 1, "3": 4, "4": 100},
     "5": {"3": 1, "4": 15, "5": 300},
-    "6": {"3": 1, "4": 4, "5": 50, "6": 700},
-    "7": {"4": 2, "5": 15, "6": 150, "7": 1200},
-    "8": {"4": 1, "5": 8, "6": 80, "7": 400, "8": 1800},
-    "9": {"4": 1, "5": 4, "6": 20, "7": 100, "8": 600, "9": 3000},
-    "10": {"5": 2, "6": 15, "7": 40, "8": 150, "9": 1500, "10": 8000},
+    "6": {"3": 1, "4": 4, "5": 50, "6": 500},
+    "7": {"4": 2, "5": 15, "6": 100, "7": 500},
+    "8": {"4": 1, "5": 8, "6": 50, "7": 200, "8": 600},
+    "9": {"4": 1, "5": 4, "6": 15, "7": 80, "8": 300, "9": 800},
+    "10": {"5": 2, "6": 15, "7": 30, "8": 100, "9": 500, "10": 1000},
 }
 
 
@@ -582,6 +582,8 @@ class KenoSettings(BaseModel):
     bet_window_seconds: int = 60
     draw_interval_seconds: int = 2
     result_pause_seconds: int = 6
+    max_payout_per_ticket: int = 10000  # maximum win ceiling per ticket (0 for unlimited)
+    max_tickets_per_player: int = 5  # maximum tickets a single player can place per round
     deposit_bonus_enabled: bool = True
     deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
     payouts: Dict[str, Dict[str, int]] = Field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_KENO_PAYOUTS.items()})
