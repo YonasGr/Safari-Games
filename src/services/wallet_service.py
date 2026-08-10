@@ -526,11 +526,23 @@ class WalletService:
         wallet = await self.get_or_create_wallet(player_id)
 
         if funding_mode == "real_only":
-            if wallet.balance < amount:
+            wallet = await self.wallet_repo.atomic_debit_real(player_id, amount)
+            if not wallet:
+                current = await self.get_or_create_wallet(player_id)
                 raise InsufficientBalanceError(
-                    f"Player {player_id} has {wallet.balance} ETB real balance, needs {amount}"
+                    f"Player {player_id} has {current.balance} ETB real balance, needs {amount}"
                 )
-            remaining, spend_from_bonus, funded_by = amount, 0, "real"
+            await self.transaction_repo.create(
+                Transaction(
+                    player_id=player_id,
+                    type="game_stake",
+                    amount=-amount,
+                    balance_after=wallet.balance,
+                    status="completed",
+                    note=f"room_id={room_id} funded_by=real",
+                )
+            )
+            return wallet, "real"
         elif funding_mode == "bonus_only":
             if wallet.bonus_balance < amount:
                 raise InsufficientBalanceError(

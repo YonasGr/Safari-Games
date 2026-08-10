@@ -31,3 +31,18 @@ class WalletRepository(BaseRepository):
     async def update(self, player_id: str, fields: dict) -> None:
         fields = {**fields, "updated_at": utcnow()}
         await self._update_fields("wallets", "player_id", player_id, fields)
+
+    async def atomic_debit_real(self, player_id: str, amount: int) -> Optional[Wallet]:
+        """Atomically debits `amount` from `balance` and preserves `won_balance`.
+        Returns the updated Wallet, or None if `balance < amount` (insufficient funds).
+        PostgreSQL's single-statement row lock guarantees atomic execution even under high concurrency."""
+        query = """
+            UPDATE wallets
+            SET balance = balance - $2,
+                won_balance = LEAST(won_balance, balance - $2),
+                updated_at = $3
+            WHERE player_id = $1 AND balance >= $2
+            RETURNING *;
+        """
+        row = await self._fetchrow(query, player_id, amount, utcnow())
+        return Wallet(**row) if row else None

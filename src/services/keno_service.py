@@ -283,28 +283,40 @@ class KenoService:
     async def _debit_stake(
         self, player_id: str, amount: int, funding_mode: str = "real_only",
     ) -> Tuple[Wallet, KenoWallet, str, int, int]:
-        wallet, keno_wallet = await self.get_balances(player_id)
-
         if funding_mode == "real_only":
-            if wallet.balance < amount:
+            wallet = await self.wallet_service.wallet_repo.atomic_debit_real(player_id, amount)
+            if not wallet:
+                current, _ = await self.get_balances(player_id)
                 raise InsufficientBalanceError(
-                    f"Player {player_id} has {wallet.balance} ETB real balance, needs {amount}"
+                    f"Player {player_id} has {current.balance} ETB real balance, needs {amount}"
                 )
-            spend_real, spend_bonus, funded_by = amount, 0, "real"
+            keno_wallet = await self.get_or_create_keno_wallet(player_id)
+            await self.wallet_service.transaction_repo.create(
+                Transaction(
+                    player_id=player_id,
+                    type="keno_stake",
+                    amount=-amount,
+                    balance_after=wallet.balance,
+                    status="completed",
+                    note="funded_by=real",
+                )
+            )
+            return wallet, keno_wallet, "real", amount, 0
+
+        wallet, keno_wallet = await self.get_balances(player_id)
+        total_available = wallet.balance + keno_wallet.bonus_balance
+        if total_available < amount:
+            raise InsufficientBalanceError(
+                f"Player {player_id} has {total_available} ETB available for Keno, needs {amount}"
+            )
+        spend_real = min(wallet.balance, amount)
+        spend_bonus = amount - spend_real
+        if spend_bonus == 0:
+            funded_by = "real"
+        elif spend_real == 0:
+            funded_by = "bonus"
         else:
-            total_available = wallet.balance + keno_wallet.bonus_balance
-            if total_available < amount:
-                raise InsufficientBalanceError(
-                    f"Player {player_id} has {total_available} ETB available for Keno, needs {amount}"
-                )
-            spend_real = min(wallet.balance, amount)
-            spend_bonus = amount - spend_real
-            if spend_bonus == 0:
-                funded_by = "real"
-            elif spend_real == 0:
-                funded_by = "bonus"
-            else:
-                funded_by = f"mixed:{spend_real}:{spend_bonus}"
+            funded_by = f"mixed:{spend_real}:{spend_bonus}"
 
         new_balance = wallet.balance - spend_real
         deposited_portion = wallet.balance - wallet.won_balance

@@ -78,6 +78,14 @@ class FakeWalletRepository:
         for key, value in fields.items():
             setattr(wallet, key, value)
 
+    async def atomic_debit_real(self, player_id, amount):
+        wallet = self.wallets.get(player_id)
+        if not wallet or wallet.balance < amount:
+            return None
+        wallet.balance -= amount
+        wallet.won_balance = min(wallet.won_balance, wallet.balance)
+        return wallet
+
 
 class FakeTransactionRepository:
     def __init__(self):

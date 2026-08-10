@@ -382,7 +382,7 @@ function renderControls() {
   document.getElementById("keno-picks-max").textContent = state.maxPicks;
 
   const bettingOpen = state.phase === "betting";
-  const canAfford = totalAvailable() >= betAmount();
+  const canAfford = state.realBalance >= betAmount();
   const hasPicks = state.selectedPicks.size >= state.minPicks;
 
   const playBtn = document.getElementById("keno-play-btn");
@@ -405,8 +405,8 @@ async function onPlaceTicket() {
     toast("Betting is closed for this round.", "error");
     return;
   }
-  if (totalAvailable() < betAmount()) {
-    toast("Not enough balance for that bet.", "error");
+  if (state.realBalance < betAmount()) {
+    toast("Not enough real balance for that bet.", "error");
     return;
   }
   state.placing = true;
