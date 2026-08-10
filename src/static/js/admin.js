@@ -1570,6 +1570,8 @@ async function loadKenoSettings() {
   document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
   document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
   document.getElementById("ks-default-bet").value = s.default_bet;
+  if (document.getElementById("ks-max-payout")) document.getElementById("ks-max-payout").value = s.max_payout_per_ticket ?? 10000;
+  if (document.getElementById("ks-max-tickets")) document.getElementById("ks-max-tickets").value = s.max_tickets_per_player ?? 5;
   document.getElementById("ks-bet-window").value = s.bet_window_seconds;
   document.getElementById("ks-draw-interval").value = s.draw_interval_seconds;
   document.getElementById("ks-result-pause").value = s.result_pause_seconds;
@@ -1597,6 +1599,8 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
         admin_only_mode: document.getElementById("ks-admin-only").checked,
         bet_options: betOptions,
         default_bet: Number(document.getElementById("ks-default-bet").value),
+        max_payout_per_ticket: Number(document.getElementById("ks-max-payout")?.value || 10000),
+        max_tickets_per_player: Number(document.getElementById("ks-max-tickets")?.value || 5),
         bet_window_seconds: Number(document.getElementById("ks-bet-window").value),
         draw_interval_seconds: Number(document.getElementById("ks-draw-interval").value),
         result_pause_seconds: Number(document.getElementById("ks-result-pause").value),
