@@ -16,6 +16,7 @@ _DOC_ID = "global"
 _COLUMNS = (
     "id", "enabled", "admin_only_mode", "bet_options", "default_bet",
     "bet_window_seconds", "draw_interval_seconds", "result_pause_seconds",
+    "max_payout_per_ticket", "max_tickets_per_player",
     "deposit_bonus_enabled", "deposit_bonus_percent", "payouts", "updated_at",
 )
 
