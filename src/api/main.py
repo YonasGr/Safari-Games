@@ -168,32 +168,32 @@ async def health_check():
 
 @app.get("/app", response_class=HTMLResponse)
 async def mini_app(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("index.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/bingo", response_class=HTMLResponse)
 async def bingo_app(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("bingo.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/slots", response_class=HTMLResponse)
 async def fruit_slots_app(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("fruitslots.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/admin", response_class=HTMLResponse)
 async def admin_app(request: Request):
-    return templates.TemplateResponse("admin.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("admin.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/keno", response_class=HTMLResponse)
 async def keno_app(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("keno.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 @app.get("/aviator", response_class=HTMLResponse)
 async def aviator_app(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "app_version": APP_VERSION})
+    return templates.TemplateResponse("aviator.html", {"request": request, "APP_VERSION": APP_VERSION})
 
 
 # ---------------------------------------------------------------------------
