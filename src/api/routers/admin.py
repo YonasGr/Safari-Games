@@ -1090,6 +1090,14 @@ async def admin_list_aviator_bets(
     }
 
 
+_AVIATOR_SETTINGS_FIELDS = {
+    "enabled", "admin_only_mode", "min_bet", "max_bet",
+    "house_edge_percent", "betting_window_seconds", "growth_rate",
+    "max_multiplier_cap", "crashed_pause_seconds",
+    "stop_loss_enabled", "daily_loss_limit",
+}
+
+
 @router.get("/aviator/stats")
 async def admin_aviator_stats(admin_id: str = Depends(require_admin_dep)):
     service = get_aviator_service()
@@ -1144,12 +1152,19 @@ async def admin_update_aviator_settings(
         raise HTTPException(status_code=400, detail="min_bet must be a positive integer")
     if "max_bet" in fields and (not isinstance(fields["max_bet"], int) or fields["max_bet"] <= 0):
         raise HTTPException(status_code=400, detail="max_bet must be a positive integer")
+
+    service = get_aviator_service()
+    curr_s = await service.get_settings()
+    eff_min = fields["min_bet"] if "min_bet" in fields else curr_s.min_bet
+    eff_max = fields["max_bet"] if "max_bet" in fields else curr_s.max_bet
+    if eff_min > eff_max:
+        raise HTTPException(status_code=400, detail=f"Min bet ({eff_min} ETB) cannot be greater than Max bet ({eff_max} ETB)")
+
     if "house_edge_percent" in fields and not (0 <= float(fields["house_edge_percent"]) <= 50):
         raise HTTPException(status_code=400, detail="house_edge_percent must be between 0 and 50")
     if "growth_rate" in fields and float(fields["growth_rate"]) <= 0:
         raise HTTPException(status_code=400, detail="growth_rate must be positive")
 
-    service = get_aviator_service()
     s = await service.update_settings(fields)
     data = s.model_dump()
     data["updated_at"] = s.updated_at.isoformat() if hasattr(s.updated_at, "isoformat") else str(s.updated_at)

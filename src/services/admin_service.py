@@ -191,6 +191,19 @@ class AdminService:
         clean = {k: v for k, v in fields.items() if k in allowed and v is not None}
         if "min_players_to_start" in clean and int(clean["min_players_to_start"]) < 2:
             raise ValueError("At least 2 players are required to start a game")
+        curr = await self.get_settings()
+        eff_cmin = clean.get("cartela_min", curr.cartela_min)
+        eff_cmax = clean.get("cartela_max", curr.cartela_max)
+        if eff_cmin > eff_cmax:
+            raise ValueError(f"Cartela min ({eff_cmin}) cannot be greater than Cartela max ({eff_cmax})")
+        eff_dmin = clean.get("min_deposit", curr.min_deposit)
+        eff_dmax = clean.get("max_deposit", curr.max_deposit)
+        if eff_dmin > eff_dmax:
+            raise ValueError(f"Min deposit ({eff_dmin}) cannot be greater than Max deposit ({eff_dmax})")
+        eff_wmin = clean.get("min_withdrawal", curr.min_withdrawal)
+        eff_wmax = clean.get("max_withdrawal", curr.max_withdrawal)
+        if eff_wmin > eff_wmax:
+            raise ValueError(f"Min withdrawal ({eff_wmin}) cannot be greater than Max withdrawal ({eff_wmax})")
         return await self.settings_repo.update(clean)
 
     _TRACK_BOT_FIELD = {

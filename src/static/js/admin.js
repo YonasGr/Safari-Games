@@ -180,7 +180,7 @@ const LOADERS = {
   payments: loadPaymentMethods,
   broadcast: () => Promise.resolve(),
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
-  settings: () => Promise.all([loadSettings(), loadSlotsSettings(), loadKenoSettings(), loadAviatorSettings()]),
+  settings: () => Promise.allSettled([loadSettings(), loadSlotsSettings(), loadKenoSettings(), loadAviatorSettings()]),
 };
 
 
@@ -1222,33 +1222,37 @@ document.getElementById("add-admin-form")?.addEventListener("submit", async (e) 
    Settings
    =========================================================================== */
 async function loadSettings() {
-  const s = await api("/api/admin/settings");
-  document.getElementById("s-stake").value = s.stake_amount;
-  document.getElementById("s-bonus").value = s.free_credit_amount;
-  document.getElementById("s-referral-bonus").value = s.referral_bonus;
-  document.getElementById("s-referral-cap").value = s.max_referrals_per_user;
-  document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
-  document.getElementById("s-draw-interval").value = s.draw_interval;
-  document.getElementById("s-min-dep").value = s.min_deposit;
-  document.getElementById("s-max-dep").value = s.max_deposit;
-  document.getElementById("s-min-wd").value = s.min_withdrawal;
-  document.getElementById("s-max-wd").value = s.max_withdrawal;
-  document.getElementById("s-payout").value = s.payout_ratio;
-  document.getElementById("s-cards-per-player").value = s.cards_per_player;
-  document.getElementById("s-min-players").value = s.min_players_to_start;
-  document.getElementById("s-cartela-min").value = s.cartela_min;
-  document.getElementById("s-cartela-max").value = s.cartela_max;
-  document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
-  document.getElementById("s-support-contact").value = s.support_contact || "@safric_support_1";
-  document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
-  document.getElementById("s-bot-enabled-real-10").checked = !!s.bot_enabled_real_10;
-  document.getElementById("s-bot-enabled-real-50").checked = !!s.bot_enabled_real_50;
-  document.getElementById("s-bot-enabled-bonus").checked = !!s.bot_enabled_bonus;
-  document.getElementById("s-max-bots-real-10").value = s.max_bots_real_10 || 10;
-  document.getElementById("s-max-bots-real-50").value = s.max_bots_real_50 || 10;
-  document.getElementById("s-max-bots-bonus").value = s.max_bots_bonus || 10;
-  document.getElementById("s-stake-real-50").value = s.stake_amount_real_50 || 50;
-  document.getElementById("s-stake-bonus").value = s.stake_amount_bonus || 10;
+  try {
+    const s = await api("/api/admin/settings");
+    document.getElementById("s-stake").value = s.stake_amount;
+    document.getElementById("s-bonus").value = s.free_credit_amount;
+    document.getElementById("s-referral-bonus").value = s.referral_bonus;
+    document.getElementById("s-referral-cap").value = s.max_referrals_per_user;
+    document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
+    document.getElementById("s-draw-interval").value = s.draw_interval;
+    document.getElementById("s-min-dep").value = s.min_deposit;
+    document.getElementById("s-max-dep").value = s.max_deposit;
+    document.getElementById("s-min-wd").value = s.min_withdrawal;
+    document.getElementById("s-max-wd").value = s.max_withdrawal;
+    document.getElementById("s-payout").value = s.payout_ratio;
+    document.getElementById("s-cards-per-player").value = s.cards_per_player;
+    document.getElementById("s-min-players").value = s.min_players_to_start;
+    document.getElementById("s-cartela-min").value = s.cartela_min;
+    document.getElementById("s-cartela-max").value = s.cartela_max;
+    document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
+    document.getElementById("s-support-contact").value = s.support_contact || "@safric_support_1";
+    document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
+    document.getElementById("s-bot-enabled-real-10").checked = !!s.bot_enabled_real_10;
+    document.getElementById("s-bot-enabled-real-50").checked = !!s.bot_enabled_real_50;
+    document.getElementById("s-bot-enabled-bonus").checked = !!s.bot_enabled_bonus;
+    document.getElementById("s-max-bots-real-10").value = s.max_bots_real_10 || 10;
+    document.getElementById("s-max-bots-real-50").value = s.max_bots_real_50 || 10;
+    document.getElementById("s-max-bots-bonus").value = s.max_bots_bonus || 10;
+    document.getElementById("s-stake-real-50").value = s.stake_amount_real_50 || 50;
+    document.getElementById("s-stake-bonus").value = s.stake_amount_bonus || 10;
+  } catch (err) {
+    toast("Failed to load System Settings", "error");
+  }
 }
 
 document.getElementById("settings-form")?.addEventListener("submit", async (e) => {
@@ -1287,6 +1291,7 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
       }),
     });
     toast("Settings saved", "success");
+    await loadSettings();
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1422,21 +1427,25 @@ function updateEstimatedRtp() {
 }
 
 async function loadSlotsSettings() {
-  const s = await api("/api/admin/slots/settings");
-  document.getElementById("ss-enabled").checked = s.enabled !== false;
-  document.getElementById("ss-admin-only").checked = s.admin_only_mode !== false;
-  if (document.getElementById("ss-stop-loss-enabled")) document.getElementById("ss-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
-  if (document.getElementById("ss-daily-loss-limit")) document.getElementById("ss-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
-  document.getElementById("ss-coin-bet-options").value = (s.coin_bet_options || []).join(", ");
-  document.getElementById("ss-default-coin-bet").value = s.default_coin_bet;
-  document.getElementById("ss-default-lines").value = s.default_active_lines;
-  document.getElementById("ss-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
-  document.getElementById("ss-deposit-bonus-percent").value = s.deposit_bonus_percent;
-  document.getElementById("slots-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
-  renderSlotsPaytableEditor(s.symbol_weights, s.payouts);
-  if (typeof s.estimated_rtp === "number") {
-    const rtpEl = document.getElementById("ss-estimated-rtp");
-    rtpEl.textContent = `${s.estimated_rtp}%`;
+  try {
+    const s = await api("/api/admin/slots/settings");
+    document.getElementById("ss-enabled").checked = s.enabled !== false;
+    document.getElementById("ss-admin-only").checked = s.admin_only_mode !== false;
+    if (document.getElementById("ss-stop-loss-enabled")) document.getElementById("ss-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
+    if (document.getElementById("ss-daily-loss-limit")) document.getElementById("ss-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
+    document.getElementById("ss-coin-bet-options").value = (s.coin_bet_options || []).join(", ");
+    document.getElementById("ss-default-coin-bet").value = s.default_coin_bet;
+    document.getElementById("ss-default-lines").value = s.default_active_lines;
+    document.getElementById("ss-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
+    document.getElementById("ss-deposit-bonus-percent").value = s.deposit_bonus_percent;
+    document.getElementById("slots-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+    renderSlotsPaytableEditor(s.symbol_weights, s.payouts);
+    if (typeof s.estimated_rtp === "number") {
+      const rtpEl = document.getElementById("ss-estimated-rtp");
+      rtpEl.textContent = `${s.estimated_rtp}%`;
+    }
+  } catch (err) {
+    toast("Failed to load Fruit Slots settings", "error");
   }
 }
 
@@ -1481,11 +1490,7 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
       }),
     });
     toast("Fruit Reels settings saved", "success");
-    document.getElementById("slots-settings-beta-tag").textContent =
-      document.getElementById("ss-admin-only").checked ? "ADMIN-ONLY" : "PUBLIC";
-    if (typeof saved.estimated_rtp === "number") {
-      document.getElementById("ss-estimated-rtp").textContent = `${saved.estimated_rtp}%`;
-    }
+    await loadSlotsSettings();
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1575,24 +1580,28 @@ function updateKenoEstimatedRtp() {
 }
 
 async function loadKenoSettings() {
-  const s = await api("/api/admin/keno/settings");
-  document.getElementById("ks-enabled").checked = s.enabled !== false;
-  document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
-  if (document.getElementById("ks-stop-loss-enabled")) document.getElementById("ks-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
-  if (document.getElementById("ks-daily-loss-limit")) document.getElementById("ks-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
-  document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
-  document.getElementById("ks-default-bet").value = s.default_bet;
-  if (document.getElementById("ks-max-payout")) document.getElementById("ks-max-payout").value = s.max_payout_per_ticket ?? 10000;
-  if (document.getElementById("ks-max-tickets")) document.getElementById("ks-max-tickets").value = s.max_tickets_per_player ?? 5;
-  document.getElementById("ks-bet-window").value = s.bet_window_seconds;
-  document.getElementById("ks-draw-interval").value = s.draw_interval_seconds;
-  document.getElementById("ks-result-pause").value = s.result_pause_seconds;
-  document.getElementById("ks-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
-  document.getElementById("ks-deposit-bonus-percent").value = s.deposit_bonus_percent;
-  document.getElementById("keno-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
-  _kenoEditorPayouts = JSON.parse(JSON.stringify(s.payouts || {}));
-  renderKenoPaytableTabs();
-  renderKenoPaytableRows();
+  try {
+    const s = await api("/api/admin/keno/settings");
+    document.getElementById("ks-enabled").checked = s.enabled !== false;
+    document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
+    if (document.getElementById("ks-stop-loss-enabled")) document.getElementById("ks-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
+    if (document.getElementById("ks-daily-loss-limit")) document.getElementById("ks-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
+    document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
+    document.getElementById("ks-default-bet").value = s.default_bet;
+    if (document.getElementById("ks-max-payout")) document.getElementById("ks-max-payout").value = s.max_payout_per_ticket ?? 10000;
+    if (document.getElementById("ks-max-tickets")) document.getElementById("ks-max-tickets").value = s.max_tickets_per_player ?? 5;
+    document.getElementById("ks-bet-window").value = s.bet_window_seconds;
+    document.getElementById("ks-draw-interval").value = s.draw_interval_seconds;
+    document.getElementById("ks-result-pause").value = s.result_pause_seconds;
+    document.getElementById("ks-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
+    document.getElementById("ks-deposit-bonus-percent").value = s.deposit_bonus_percent;
+    document.getElementById("keno-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+    _kenoEditorPayouts = JSON.parse(JSON.stringify(s.payouts || {}));
+    renderKenoPaytableTabs();
+    renderKenoPaytableRows();
+  } catch (err) {
+    toast("Failed to load Keno settings", "error");
+  }
 }
 
 async function applyKenoPreset(preset) {
@@ -1638,9 +1647,7 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
       }),
     });
     toast("Keno Master settings saved", "success");
-    document.getElementById("keno-settings-beta-tag").textContent =
-      document.getElementById("ks-admin-only").checked ? "ADMIN-ONLY" : "PUBLIC";
-    if (saved.payouts) _kenoEditorPayouts = JSON.parse(JSON.stringify(saved.payouts));
+    await loadKenoSettings();
   } catch (err) {
     toast(err.message, "error");
   }
@@ -1700,8 +1707,7 @@ document.getElementById("aviator-settings-form")?.addEventListener("submit", asy
       }),
     });
     toast("Aviator settings saved", "success");
-    document.getElementById("aviator-settings-beta-tag").textContent =
-      saved.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+    await loadAviatorSettings();
   } catch (err) {
     toast(err.message, "error");
   }
