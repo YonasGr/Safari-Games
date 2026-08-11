@@ -38,6 +38,7 @@ from src.models.schemas import (
     KENO_DRAW_COUNT,
     KENO_MAX_PICKS,
     KENO_MIN_PICKS,
+    KENO_PRESETS,
     KENO_TOTAL_NUMBERS,
     KenoRound,
     KenoSettings,
@@ -145,7 +146,25 @@ class KenoService:
             raise KenoUnavailableError("Keno Master is temporarily unavailable. Please check back soon.")
         if s.admin_only_mode and not await self.admin_service.is_admin(telegram_id):
             raise KenoUnavailableError("Keno Master is coming soon! We're still putting the finishing touches on it.")
+        if s.stop_loss_enabled and hasattr(self.tickets, "stats_today"):
+            try:
+                st = await self.tickets.stats_today()
+                if hasattr(st, "__await__"):
+                    st = await st
+                net_loss = st.get("total_paid_out", 0) - st.get("total_wagered", 0)
+                if net_loss >= s.daily_loss_limit:
+                    raise KenoUnavailableError("Keno Master is temporarily pausing bets for risk maintenance. Check back shortly.")
+            except KenoUnavailableError:
+                raise
+            except Exception:  # noqa: BLE001
+                logger.warning("Could not check stop-loss stats for Keno Master", exc_info=True)
         return s
+
+    async def apply_preset(self, preset_name: str) -> KenoSettings:
+        if preset_name not in KENO_PRESETS:
+            raise ValueError(f"Unknown preset {preset_name!r}. Available: {list(KENO_PRESETS.keys())}")
+        preset_values = KENO_PRESETS[preset_name]
+        return await self.settings_repo.update(preset_values)
 
     # ------------------------------------------------------------------
     # First-deposit welcome bonus (called from WalletService.approve_topup)

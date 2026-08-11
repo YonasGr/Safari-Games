@@ -1425,6 +1425,8 @@ async function loadSlotsSettings() {
   const s = await api("/api/admin/slots/settings");
   document.getElementById("ss-enabled").checked = s.enabled !== false;
   document.getElementById("ss-admin-only").checked = s.admin_only_mode !== false;
+  if (document.getElementById("ss-stop-loss-enabled")) document.getElementById("ss-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
+  if (document.getElementById("ss-daily-loss-limit")) document.getElementById("ss-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
   document.getElementById("ss-coin-bet-options").value = (s.coin_bet_options || []).join(", ");
   document.getElementById("ss-default-coin-bet").value = s.default_coin_bet;
   document.getElementById("ss-default-lines").value = s.default_active_lines;
@@ -1437,6 +1439,20 @@ async function loadSlotsSettings() {
     rtpEl.textContent = `${s.estimated_rtp}%`;
   }
 }
+
+async function applySlotsPreset(preset) {
+  try {
+    const saved = await api("/api/admin/slots/preset", { method: "POST", body: JSON.stringify({ preset }) });
+    toast(`Fruit Slots preset "${preset}" applied ✓`, "success");
+    await loadSlotsSettings();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+document.getElementById("ss-preset-standard")?.addEventListener("click", () => applySlotsPreset("standard"));
+document.getElementById("ss-preset-conservative")?.addEventListener("click", () => applySlotsPreset("conservative"));
+document.getElementById("ss-preset-high-margin")?.addEventListener("click", () => applySlotsPreset("high_margin"));
 
 document.getElementById("slots-settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -1453,6 +1469,8 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
       body: JSON.stringify({
         enabled: document.getElementById("ss-enabled").checked,
         admin_only_mode: document.getElementById("ss-admin-only").checked,
+        stop_loss_enabled: document.getElementById("ss-stop-loss-enabled")?.checked ?? true,
+        daily_loss_limit: Number(document.getElementById("ss-daily-loss-limit")?.value || 5000),
         coin_bet_options: coinBetOptions,
         default_coin_bet: Number(document.getElementById("ss-default-coin-bet").value),
         default_active_lines: Number(document.getElementById("ss-default-lines").value),
@@ -1475,14 +1493,6 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
 
 /* ---------------------------------------------------------------------
    Keno Master settings — paytable editor + round timing.
-   Payouts shape is { "<picksCount>": { "<hits>": multiplier } }; the
-   editor keeps one in-memory copy (_kenoEditorPayouts) so switching
-   between the 1..10 pick-count tabs never loses edits made on another
-   tab, and recomputes an EXACT (not simulated) RTP per tab using the
-   same hypergeometric math as KenoService.estimate_rtp server-side —
-   Keno's outcome distribution has a closed form, unlike Fruit Slots'
-   line-based reels, so an exact client-side number is both possible and
-   cheap.
    --------------------------------------------------------------------- */
 const KENO_MAX_PICKS = 10;
 const KENO_TOTAL_NUMBERS = 80;
@@ -1568,6 +1578,8 @@ async function loadKenoSettings() {
   const s = await api("/api/admin/keno/settings");
   document.getElementById("ks-enabled").checked = s.enabled !== false;
   document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
+  if (document.getElementById("ks-stop-loss-enabled")) document.getElementById("ks-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
+  if (document.getElementById("ks-daily-loss-limit")) document.getElementById("ks-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
   document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
   document.getElementById("ks-default-bet").value = s.default_bet;
   if (document.getElementById("ks-max-payout")) document.getElementById("ks-max-payout").value = s.max_payout_per_ticket ?? 10000;
@@ -1583,6 +1595,20 @@ async function loadKenoSettings() {
   renderKenoPaytableRows();
 }
 
+async function applyKenoPreset(preset) {
+  try {
+    const saved = await api("/api/admin/keno/preset", { method: "POST", body: JSON.stringify({ preset }) });
+    toast(`Keno Master preset "${preset}" applied ✓`, "success");
+    await loadKenoSettings();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+document.getElementById("ks-preset-standard")?.addEventListener("click", () => applyKenoPreset("standard"));
+document.getElementById("ks-preset-conservative")?.addEventListener("click", () => applyKenoPreset("conservative"));
+document.getElementById("ks-preset-high-margin")?.addEventListener("click", () => applyKenoPreset("high_margin"));
+
 document.getElementById("keno-settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const betOptions = document.getElementById("ks-bet-options").value
@@ -1597,6 +1623,8 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
       body: JSON.stringify({
         enabled: document.getElementById("ks-enabled").checked,
         admin_only_mode: document.getElementById("ks-admin-only").checked,
+        stop_loss_enabled: document.getElementById("ks-stop-loss-enabled")?.checked ?? true,
+        daily_loss_limit: Number(document.getElementById("ks-daily-loss-limit")?.value || 5000),
         bet_options: betOptions,
         default_bet: Number(document.getElementById("ks-default-bet").value),
         max_payout_per_ticket: Number(document.getElementById("ks-max-payout")?.value || 10000),
@@ -1623,6 +1651,8 @@ async function loadAviatorSettings() {
     const s = await api("/api/admin/aviator/settings");
     document.getElementById("as-enabled").checked = s.enabled !== false;
     document.getElementById("as-admin-only").checked = s.admin_only_mode !== false;
+    if (document.getElementById("as-stop-loss-enabled")) document.getElementById("as-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
+    if (document.getElementById("as-daily-loss-limit")) document.getElementById("as-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
     document.getElementById("as-min-bet").value = s.min_bet;
     document.getElementById("as-max-bet").value = s.max_bet;
     document.getElementById("as-house-edge").value = s.house_edge_percent;
@@ -1636,6 +1666,20 @@ async function loadAviatorSettings() {
   }
 }
 
+async function applyAviatorPreset(preset) {
+  try {
+    const saved = await api("/api/admin/aviator/preset", { method: "POST", body: JSON.stringify({ preset }) });
+    toast(`Aviator preset "${preset}" applied ✓`, "success");
+    await loadAviatorSettings();
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+document.getElementById("as-preset-standard")?.addEventListener("click", () => applyAviatorPreset("standard"));
+document.getElementById("as-preset-conservative")?.addEventListener("click", () => applyAviatorPreset("conservative"));
+document.getElementById("as-preset-high-margin")?.addEventListener("click", () => applyAviatorPreset("high_margin"));
+
 document.getElementById("aviator-settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   try {
@@ -1644,6 +1688,8 @@ document.getElementById("aviator-settings-form")?.addEventListener("submit", asy
       body: JSON.stringify({
         enabled: document.getElementById("as-enabled").checked,
         admin_only_mode: document.getElementById("as-admin-only").checked,
+        stop_loss_enabled: document.getElementById("as-stop-loss-enabled")?.checked ?? true,
+        daily_loss_limit: Number(document.getElementById("as-daily-loss-limit")?.value || 5000),
         min_bet: Number(document.getElementById("as-min-bet").value),
         max_bet: Number(document.getElementById("as-max-bet").value),
         house_edge_percent: Number(document.getElementById("as-house-edge").value),

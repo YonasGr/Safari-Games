@@ -2403,6 +2403,7 @@ async def slots_history(
 
 _SLOTS_SETTINGS_FIELDS = {
     "enabled", "admin_only_mode", "coin_bet_options", "default_coin_bet", "default_active_lines",
+    "stop_loss_enabled", "daily_loss_limit",
     "deposit_bonus_enabled", "deposit_bonus_percent", "symbol_weights", "payouts",
 }
 
@@ -2423,6 +2424,25 @@ async def admin_get_slots_settings(admin_id: str = Depends(require_admin_dep)):
     return data
 
 
+@app.post("/api/admin/slots/preset")
+async def admin_apply_slots_preset(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    preset = payload.get("preset")
+    if not preset:
+        raise HTTPException(status_code=400, detail="Missing preset name in request body")
+    service = get_slots_service()
+    try:
+        s = await service.apply_preset(preset)
+        data = s.model_dump()
+        data["updated_at"] = s.updated_at.isoformat()
+        data["estimated_rtp"] = service.estimate_rtp(s.symbol_weights, s.payouts)
+        return data
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.put("/api/admin/slots/settings")
 async def admin_update_slots_settings(
     payload: dict = Body(...),
@@ -2435,6 +2455,9 @@ async def admin_update_slots_settings(
     fields = {k: v for k, v in payload.items() if k in _SLOTS_SETTINGS_FIELDS}
     if not fields:
         raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+
+    if "daily_loss_limit" in fields and (not isinstance(fields["daily_loss_limit"], int) or fields["daily_loss_limit"] < 0):
+        raise HTTPException(status_code=400, detail="daily_loss_limit must be an integer >= 0")
 
     if "deposit_bonus_percent" in fields:
         pct = fields["deposit_bonus_percent"]
@@ -2706,6 +2729,7 @@ _KENO_SETTINGS_FIELDS = {
     "enabled", "admin_only_mode", "bet_options", "default_bet",
     "bet_window_seconds", "draw_interval_seconds", "result_pause_seconds",
     "max_payout_per_ticket", "max_tickets_per_player",
+    "stop_loss_enabled", "daily_loss_limit",
     "deposit_bonus_enabled", "deposit_bonus_percent", "payouts",
 }
 
@@ -2726,6 +2750,25 @@ async def admin_get_keno_settings(admin_id: str = Depends(require_admin_dep)):
     return data
 
 
+@app.post("/api/admin/keno/preset")
+async def admin_apply_keno_preset(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    preset = payload.get("preset")
+    if not preset:
+        raise HTTPException(status_code=400, detail="Missing preset name in request body")
+    service = get_keno_service()
+    try:
+        s = await service.apply_preset(preset)
+        data = s.model_dump()
+        data["updated_at"] = s.updated_at.isoformat()
+        data["estimated_rtp"] = service.estimate_rtp_table(s.payouts)
+        return data
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.put("/api/admin/keno/settings")
 async def admin_update_keno_settings(
     payload: dict = Body(...),
@@ -2738,6 +2781,9 @@ async def admin_update_keno_settings(
     fields = {k: v for k, v in payload.items() if k in _KENO_SETTINGS_FIELDS}
     if not fields:
         raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+
+    if "daily_loss_limit" in fields and (not isinstance(fields["daily_loss_limit"], int) or fields["daily_loss_limit"] < 0):
+        raise HTTPException(status_code=400, detail="daily_loss_limit must be an integer >= 0")
 
     if "max_payout_per_ticket" in fields and (not isinstance(fields["max_payout_per_ticket"], int) or fields["max_payout_per_ticket"] < 0):
         raise HTTPException(status_code=400, detail="max_payout_per_ticket must be an integer >= 0")
@@ -2887,6 +2933,24 @@ async def admin_get_aviator_settings(admin_id: str = Depends(require_admin_dep))
     return data
 
 
+@app.post("/api/admin/aviator/preset")
+async def admin_apply_aviator_preset(
+    payload: dict = Body(...),
+    requester: str = Depends(require_admin_dep),
+):
+    preset = payload.get("preset")
+    if not preset:
+        raise HTTPException(status_code=400, detail="Missing preset name in request body")
+    service = get_aviator_service()
+    try:
+        s = await service.apply_preset(preset)
+        data = s.model_dump()
+        data["updated_at"] = s.updated_at.isoformat() if hasattr(s.updated_at, "isoformat") else str(s.updated_at)
+        return data
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.put("/api/admin/aviator/settings")
 async def admin_update_aviator_settings(
     payload: dict = Body(...),
@@ -2896,6 +2960,9 @@ async def admin_update_aviator_settings(
     fields = {k: v for k, v in payload.items() if k in _AVIATOR_SETTINGS_FIELDS}
     if not fields:
         raise HTTPException(status_code=400, detail="No recognized settings fields in request body")
+    
+    if "daily_loss_limit" in fields and (not isinstance(fields["daily_loss_limit"], int) or fields["daily_loss_limit"] < 0):
+        raise HTTPException(status_code=400, detail="daily_loss_limit must be an integer >= 0")
     
     if "min_bet" in fields and (not isinstance(fields["min_bet"], int) or fields["min_bet"] <= 0):
         raise HTTPException(status_code=400, detail="min_bet must be a positive integer")

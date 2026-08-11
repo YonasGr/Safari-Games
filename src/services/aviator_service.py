@@ -30,7 +30,7 @@ import secrets
 from datetime import datetime
 from typing import List, Optional
 
-from src.models.schemas import AviatorBet, AviatorRound, AviatorSettings, new_id, utcnow
+from src.models.schemas import AVIATOR_PRESETS, AviatorBet, AviatorRound, AviatorSettings, new_id, utcnow
 from src.repositories.aviator_bet_repository import AviatorBetRepository
 from src.repositories.aviator_round_repository import AviatorRoundRepository
 from src.repositories.aviator_settings_repository import AviatorSettingsRepository
@@ -92,7 +92,25 @@ class AviatorService:
         tid = str(telegram_id).removeprefix("tg_")
         if s.admin_only_mode and not await self.admin_service.is_admin(tid):
             raise AviatorUnavailableError("Aviator is still in private testing and isn't open to everyone yet.")
+        if s.stop_loss_enabled and hasattr(self.bets, "stats_today"):
+            try:
+                st = await self.bets.stats_today()
+                if hasattr(st, "__await__"):
+                    st = await st
+                net_loss = st.get("total_paid_out", 0) - st.get("total_wagered", 0)
+                if net_loss >= s.daily_loss_limit:
+                    raise AviatorUnavailableError("Aviator is temporarily pausing bets for risk maintenance. Check back shortly.")
+            except AviatorUnavailableError:
+                raise
+            except Exception:  # noqa: BLE001
+                logger.warning("Could not check stop-loss stats for Aviator", exc_info=True)
         return s
+
+    async def apply_preset(self, preset_name: str) -> AviatorSettings:
+        if preset_name not in AVIATOR_PRESETS:
+            raise ValueError(f"Unknown preset {preset_name!r}. Available: {list(AVIATOR_PRESETS.keys())}")
+        preset_values = AVIATOR_PRESETS[preset_name]
+        return await self.settings_repo.update(preset_values)
 
     async def admin_stats(self) -> dict:
         lifetime = await self.bets.stats_summary()

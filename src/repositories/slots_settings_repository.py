@@ -15,7 +15,8 @@ _DOC_ID = "global"
 
 _COLUMNS = (
     "id", "enabled", "admin_only_mode", "coin_bet_options", "default_coin_bet",
-    "default_active_lines", "deposit_bonus_enabled", "deposit_bonus_percent",
+    "default_active_lines", "stop_loss_enabled", "daily_loss_limit",
+    "deposit_bonus_enabled", "deposit_bonus_percent",
     "symbol_weights", "payouts", "updated_at",
 )
 

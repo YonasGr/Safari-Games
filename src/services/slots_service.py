@@ -25,6 +25,7 @@ from src.models.schemas import (
     PARTIAL_MATCH_SYMBOLS,
     SLOT_PAYLINES,
     SLOT_SYMBOLS,
+    SLOTS_PRESETS,
     WILD_SYMBOL,
     SlotSpin,
     SlotsSettings,
@@ -141,7 +142,25 @@ class SlotsService:
             raise SlotsUnavailableError("Fruit Slots is temporarily unavailable. Please check back soon.")
         if s.admin_only_mode and not await self.admin_service.is_admin(telegram_id):
             raise SlotsUnavailableError("Fruit Slots is still in private testing and isn't open to everyone yet.")
+        if s.stop_loss_enabled and hasattr(self.spins, "stats_today"):
+            try:
+                st = await self.spins.stats_today()
+                if hasattr(st, "__await__"):
+                    st = await st
+                net_loss = st.get("total_paid_out", 0) - st.get("total_wagered", 0)
+                if net_loss >= s.daily_loss_limit:
+                    raise SlotsUnavailableError("Fruit Slots is temporarily pausing spins for risk maintenance. Check back shortly.")
+            except SlotsUnavailableError:
+                raise
+            except Exception:  # noqa: BLE001
+                logger.warning("Could not check stop-loss stats for Fruit Slots", exc_info=True)
         return s
+
+    async def apply_preset(self, preset_name: str) -> SlotsSettings:
+        if preset_name not in SLOTS_PRESETS:
+            raise ValueError(f"Unknown preset {preset_name!r}. Available: {list(SLOTS_PRESETS.keys())}")
+        preset_values = SLOTS_PRESETS[preset_name]
+        return await self.settings_repo.update(preset_values)
 
     # ------------------------------------------------------------------
     # First-deposit welcome bonus (called from WalletService.approve_topup)

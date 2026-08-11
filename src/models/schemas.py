@@ -470,6 +470,8 @@ class SlotsSettings(BaseModel):
     coin_bet_options: List[int] = Field(default_factory=lambda: [5, 10, 20, 50, 100])
     default_coin_bet: int = 10
     default_active_lines: int = 3
+    stop_loss_enabled: bool = True  # pauses spins if rolling 24h net loss exceeds limit
+    daily_loss_limit: int = 5000  # ETB threshold for stop-loss guard
     deposit_bonus_enabled: bool = True
     deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
     # Per-symbol RNG weight (higher = appears more often).
@@ -477,17 +479,6 @@ class SlotsSettings(BaseModel):
         "rope": 18, "seastar": 17, "lifebuoy": 15, "wheel": 7,
         "binocular": 13, "chest": 8, "anchor": 11, "shell": 15,
     })
-    # symbol -> {"1": mult, "2": mult, "3": mult}. Every symbol needs a "3"
-    # entry; only shell additionally uses "1"/"2" (partial-match payouts).
-    # String count-keys throughout (not int) since that's what a JSON/JSONB
-    # round trip through Postgres produces either way - keeping the Python
-    # model consistent with that avoids int-vs-str key bugs.
-    #
-    # Retuned from the reference game's original values, which simulate to
-    # ~130% RTP (a fun demo number, but one that loses money for the house
-    # on every spin). These values simulate to ~90% RTP with the weights
-    # above (see SlotsService.estimate_rtp) - same mechanics, healthier
-    # payout sizes.
     payouts: Dict[str, Dict[str, int]] = Field(default_factory=lambda: {
         "rope": {"3": 6},
         "seastar": {"3": 7},
@@ -499,6 +490,22 @@ class SlotsSettings(BaseModel):
         "shell": {"1": 1, "2": 4, "3": 18},
     })
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+SLOTS_PRESETS = {
+    "standard": {
+        "symbol_weights": {"rope": 18, "seastar": 17, "lifebuoy": 15, "wheel": 7, "binocular": 13, "chest": 8, "anchor": 11, "shell": 15},
+        "payouts": {"rope": {"3": 6}, "seastar": {"3": 7}, "lifebuoy": {"3": 9}, "wheel": {"3": 45}, "binocular": {"3": 12}, "chest": {"3": 30}, "anchor": {"3": 15}, "shell": {"1": 1, "2": 4, "3": 18}},
+    },
+    "conservative": {
+        "symbol_weights": {"rope": 20, "seastar": 18, "lifebuoy": 16, "wheel": 5, "binocular": 14, "chest": 6, "anchor": 9, "shell": 16},
+        "payouts": {"rope": {"3": 5}, "seastar": {"3": 6}, "lifebuoy": {"3": 8}, "wheel": {"3": 35}, "binocular": {"3": 10}, "chest": {"3": 22}, "anchor": {"3": 12}, "shell": {"1": 1, "2": 3, "3": 15}},
+    },
+    "high_margin": {
+        "symbol_weights": {"rope": 22, "seastar": 20, "lifebuoy": 17, "wheel": 4, "binocular": 14, "chest": 5, "anchor": 8, "shell": 17},
+        "payouts": {"rope": {"3": 4}, "seastar": {"3": 5}, "lifebuoy": {"3": 7}, "wheel": {"3": 25}, "binocular": {"3": 8}, "chest": {"3": 18}, "anchor": {"3": 10}, "shell": {"1": 1, "2": 2, "3": 12}},
+    },
+}
 
 
 class SlotsWallet(BaseModel):
@@ -584,6 +591,8 @@ class KenoSettings(BaseModel):
     result_pause_seconds: int = 6
     max_payout_per_ticket: int = 10000  # maximum win ceiling per ticket (0 for unlimited)
     max_tickets_per_player: int = 5  # maximum tickets a single player can place per round
+    stop_loss_enabled: bool = True  # pauses tickets if rolling 24h net loss exceeds limit
+    daily_loss_limit: int = 5000  # ETB threshold for stop-loss guard
     deposit_bonus_enabled: bool = True
     deposit_bonus_percent: int = 25  # 0-100; applied to a player's FIRST approved deposit only
     payouts: Dict[str, Dict[str, int]] = Field(default_factory=lambda: {k: dict(v) for k, v in DEFAULT_KENO_PAYOUTS.items()})
@@ -592,6 +601,47 @@ class KenoSettings(BaseModel):
     @property
     def cycle_seconds(self) -> int:
         return self.bet_window_seconds + (KENO_DRAW_COUNT * self.draw_interval_seconds) + self.result_pause_seconds
+
+
+KENO_PRESETS = {
+    "standard": {
+        "max_payout_per_ticket": 10000,
+        "max_tickets_per_player": 5,
+        "payouts": DEFAULT_KENO_PAYOUTS,
+    },
+    "conservative": {
+        "max_payout_per_ticket": 5000,
+        "max_tickets_per_player": 3,
+        "payouts": {
+            "1": {"1": 3},
+            "2": {"2": 10},
+            "3": {"2": 1, "3": 30},
+            "4": {"2": 1, "3": 3, "4": 80},
+            "5": {"3": 1, "4": 10, "5": 200},
+            "6": {"3": 1, "4": 3, "5": 35, "6": 350},
+            "7": {"4": 2, "5": 10, "6": 75, "7": 350},
+            "8": {"4": 1, "5": 6, "6": 35, "7": 150, "8": 400},
+            "9": {"4": 1, "5": 3, "6": 10, "7": 50, "8": 200, "9": 500},
+            "10": {"5": 2, "6": 10, "7": 20, "8": 75, "9": 350, "10": 700},
+        },
+    },
+    "high_margin": {
+        "max_payout_per_ticket": 2500,
+        "max_tickets_per_player": 2,
+        "payouts": {
+            "1": {"1": 2},
+            "2": {"2": 8},
+            "3": {"2": 1, "3": 20},
+            "4": {"2": 1, "3": 3, "4": 50},
+            "5": {"3": 1, "4": 8, "5": 120},
+            "6": {"3": 1, "4": 3, "5": 25, "6": 200},
+            "7": {"4": 1, "5": 8, "6": 50, "7": 200},
+            "8": {"4": 1, "5": 5, "6": 25, "7": 100, "8": 250},
+            "9": {"4": 1, "5": 3, "6": 8, "7": 35, "8": 120, "9": 300},
+            "10": {"5": 1, "6": 8, "7": 15, "8": 50, "9": 200, "10": 400},
+        },
+    },
+}
 
 
 class KenoWallet(BaseModel):
@@ -668,7 +718,28 @@ class AviatorSettings(BaseModel):
     growth_rate: float = 0.15
     max_multiplier_cap: float = 1000.0
     crashed_pause_seconds: float = 3.0
+    stop_loss_enabled: bool = True  # pauses bets if rolling 24h net loss exceeds limit
+    daily_loss_limit: int = 5000  # ETB threshold for stop-loss guard
     updated_at: datetime = Field(default_factory=utcnow)
+
+
+AVIATOR_PRESETS = {
+    "standard": {
+        "house_edge_percent": 4.0,
+        "max_multiplier_cap": 1000.0,
+        "max_bet": 1000,
+    },
+    "conservative": {
+        "house_edge_percent": 7.0,
+        "max_multiplier_cap": 200.0,
+        "max_bet": 500,
+    },
+    "high_margin": {
+        "house_edge_percent": 10.0,
+        "max_multiplier_cap": 100.0,
+        "max_bet": 250,
+    },
+}
 
 
 class AviatorRound(BaseModel):

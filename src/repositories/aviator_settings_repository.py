@@ -16,7 +16,8 @@ _DOC_ID = "global"
 _COLUMNS = (
     "id", "enabled", "admin_only_mode", "min_bet", "max_bet",
     "house_edge_percent", "betting_window_seconds", "growth_rate",
-    "max_multiplier_cap", "crashed_pause_seconds", "updated_at",
+    "max_multiplier_cap", "crashed_pause_seconds",
+    "stop_loss_enabled", "daily_loss_limit", "updated_at",
 )
 
 # Read on every /api/aviator/state poll and before every bet - a short
