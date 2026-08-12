@@ -75,3 +75,5 @@ ethio-bingo-ba74c-firebase-adminsdk-fbsvc-59c69aaa10.json
 !supabase/migrations/*.sql
 cloudflared/
 .env.*
+
+*.zip
