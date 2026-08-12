@@ -6,7 +6,14 @@ from typing import Iterable, Optional
 from urllib.parse import urlparse
 
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, InputFile
-from telegram.error import TelegramError
+from telegram.error import (
+    BadRequest,
+    Forbidden,
+    NetworkError,
+    RetryAfter,
+    TelegramError,
+    TimedOut,
+)
 
 from src.core.config import settings
 from src.repositories.player_repository import PlayerRepository
@@ -69,6 +76,7 @@ class BroadcastService:
         markup = InlineKeyboardMarkup([[InlineKeyboardButton(b["text"], url=b["url"])] for b in clean_buttons]) if clean_buttons else None
         sender = bot or Bot(token=settings.telegram_bot_token)
         attempted = delivered = failed = offset = 0
+        batch_count = 0
 
         # Fetch total recipients to update progress accurately
         total_count = await self.players._fetchval("SELECT COUNT(*) FROM players WHERE telegram_id IS NOT NULL") or 0
@@ -93,6 +101,7 @@ class BroadcastService:
                     break
                 offset += len(recipients)
                 attempted += len(recipients)
+                batch_count += 1
 
                 async def deliver(chat_id: str) -> bool:
                     try:
@@ -110,26 +119,39 @@ class BroadcastService:
                         else:
                             await sender.send_message(chat_id=chat_id, text=text, reply_markup=markup)
                         return True
-                    except TelegramError:
-                        logger.info("Broadcast could not reach Telegram user %s", chat_id)
+                    except Forbidden as exc:
+                        logger.info("Broadcast could not reach Telegram user %s: User blocked bot or forbidden (%s)", chat_id, exc)
                         return False
-                    except Exception:
-                        logger.exception("Broadcast failed for Telegram user %s", chat_id)
+                    except (NetworkError, TimedOut) as exc:
+                        logger.warning("Broadcast network error for Telegram user %s (%s)", chat_id, exc)
+                        return False
+                    except BadRequest as exc:
+                        logger.warning("Broadcast bad request for Telegram user %s (%s)", chat_id, exc)
+                        return False
+                    except RetryAfter as exc:
+                        logger.warning("Broadcast rate limited for Telegram user %s (retry after %ss)", chat_id, exc.retry_after)
+                        return False
+                    except TelegramError as exc:
+                        logger.warning("Broadcast failed for Telegram user %s: %s", chat_id, exc)
+                        return False
+                    except Exception as exc:
+                        logger.exception("Broadcast failed for Telegram user %s due to unexpected error: %s", chat_id, exc)
                         return False
 
                 results = await asyncio.gather(*(deliver(recipient) for recipient in recipients))
                 delivered += sum(results)
                 failed += len(results) - sum(results)
 
-                # Update database progress metrics
-                await self.players._execute("""
-                    UPDATE broadcast_progress
-                    SET sent_users = $1,
-                        delivered_users = $2,
-                        failed_users = $3,
-                        updated_at = now()
-                    WHERE id = 'active'
-                """, attempted, delivered, failed)
+                # Update database progress metrics every 5 batches (~5x DB load reduction)
+                if batch_count % 5 == 0:
+                    await self.players._execute("""
+                        UPDATE broadcast_progress
+                        SET sent_users = $1,
+                            delivered_users = $2,
+                            failed_users = $3,
+                            updated_at = now()
+                        WHERE id = 'active'
+                    """, attempted, delivered, failed)
 
                 # Trigger the real-time progress callback if supplied
                 if on_progress:
@@ -141,22 +163,28 @@ class BroadcastService:
                 if len(recipients) == RECIPIENT_BATCH_SIZE:
                     await asyncio.sleep(1)
 
-            # Mark complete
+            # Flush final metrics and mark complete
             await self.players._execute("""
                 UPDATE broadcast_progress
-                SET status = 'completed',
+                SET sent_users = $1,
+                    delivered_users = $2,
+                    failed_users = $3,
+                    status = 'completed',
                     updated_at = now()
                 WHERE id = 'active'
-            """)
+            """, attempted, delivered, failed)
 
         except Exception as exc:
-            # Mark failed in DB on exception
+            # Mark failed in DB on exception with current metrics
             await self.players._execute("""
                 UPDATE broadcast_progress
-                SET status = 'failed',
+                SET sent_users = $1,
+                    delivered_users = $2,
+                    failed_users = $3,
+                    status = 'failed',
                     updated_at = now()
                 WHERE id = 'active'
-            """)
+            """, attempted, delivered, failed)
             raise exc
 
         return BroadcastResult(attempted=attempted, delivered=delivered, failed=failed)
