@@ -86,6 +86,24 @@
 
         <section id="tab-broadcast" class="tab-panel">
           <header class="page-heading"><div><h2>Broadcast center</h2><p>Compose a Telegram announcement, preview its content, and monitor delivery.</p></div></header>
+          <div id="broadcast-live-monitor" class="work-panel hidden" style="margin-bottom: 24px; padding: 20px; border-radius: 12px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.1);">
+            <div class="panel-heading" style="display: flex; justify-content: space-between; align-items: center;">
+              <div>
+                <h3 style="margin: 0; font-size: 1.1rem;">Broadcast Progress</h3>
+                <p id="broadcast-monitor-subtitle" style="margin: 4px 0 0 0; opacity: 0.8; font-size: 0.9rem;">Real-time delivery progress</p>
+              </div>
+              <span id="broadcast-status-badge" class="status-label warning" style="padding: 4px 10px; border-radius: 6px; font-weight: 600; font-size: 0.85rem;">Running</span>
+            </div>
+            <div style="margin-top: 16px;">
+              <div style="background: rgba(255,255,255,0.08); border-radius: 8px; height: 14px; overflow: hidden;">
+                <div id="broadcast-progress-bar" style="background: var(--primary, #00e5ff); width: 0%; height: 100%; transition: width 0.4s ease;"></div>
+              </div>
+              <p id="broadcast-monitor-stats" style="margin-top: 10px; font-size: 0.95rem; font-weight: 500;"></p>
+            </div>
+            <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
+              <button id="broadcast-cancel-btn" type="button" class="secondary-btn danger-btn" style="background: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600;">⛔ Stop / Cancel Broadcast</button>
+            </div>
+          </div>
           <form id="broadcast-form" class="broadcast-workspace"><div class="broadcast-compose work-panel"><div class="panel-heading"><div><h3>Message</h3><p>Plain text is the most reliable delivery format</p></div></div><div class="field"><label for="broadcast-text">Announcement text</label><textarea id="broadcast-text" rows="7" maxlength="4096" placeholder="Write the announcement players should receive…"></textarea><p class="field-help">Maximum 4,096 characters. An image-only announcement is also supported.</p></div><div class="field"><label for="broadcast-photo">Image <span>Optional</span></label><div class="broadcast-image-picker"><input id="broadcast-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"><label class="broadcast-image-select" for="broadcast-photo">Choose image</label><span id="broadcast-photo-name" class="field-help">JPEG, PNG, or WebP · up to 5 MB</span></div></div><div id="broadcast-image-preview" class="broadcast-image-preview hidden"><img id="broadcast-photo-preview" alt="Selected broadcast image preview"><button id="broadcast-photo-remove" type="button">Remove image</button></div></div>
           <aside class="broadcast-options work-panel"><div class="panel-heading"><div><h3>Action buttons</h3><p>Optional · up to three</p></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-1-text">Button 1 label</label><input id="broadcast-button-1-text" maxlength="64" placeholder="Open Safric Bingo"></div><div class="field"><label for="broadcast-button-1-url">Button 1 URL</label><input id="broadcast-button-1-url" type="url" placeholder="https://…"></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-2-text">Button 2 label</label><input id="broadcast-button-2-text" maxlength="64" placeholder="Optional"></div><div class="field"><label for="broadcast-button-2-url">Button 2 URL</label><input id="broadcast-button-2-url" type="url" placeholder="https://…"></div></div><div class="button-pair"><div class="field"><label for="broadcast-button-3-text">Button 3 label</label><input id="broadcast-button-3-text" maxlength="64" placeholder="Optional"></div><div class="field"><label for="broadcast-button-3-url">Button 3 URL</label><input id="broadcast-button-3-url" type="url" placeholder="https://…"></div></div><div class="broadcast-submit"><p>Delivery is automatically rate-limited for Telegram.</p><button id="broadcast-submit" type="submit" class="primary-btn">Send broadcast</button><p id="broadcast-result" class="field-help" aria-live="polite"></p></div></aside></form>
         </section>

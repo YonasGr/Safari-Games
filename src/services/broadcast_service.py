@@ -66,6 +66,15 @@ class BroadcastService:
     def __init__(self, player_repo: Optional[PlayerRepository] = None):
         self.players = player_repo or PlayerRepository()
 
+    async def cancel(self) -> bool:
+        """Cancel the current active broadcast."""
+        res = await self.players._execute("""
+            UPDATE broadcast_progress
+            SET status = 'cancelling', updated_at = now()
+            WHERE id = 'active' AND status = 'running'
+        """)
+        return res is not None
+
     async def send(self, text: str, *, photo: Optional[BroadcastPhoto | str] = None, buttons: Optional[Iterable[dict]] = None, bot: Optional[Bot] = None, on_progress = None) -> BroadcastResult:
         text = (text or "").strip()
         if not text and not photo:
@@ -96,6 +105,21 @@ class BroadcastService:
 
         try:
             while True:
+                # Check for cancellation signal before processing next batch
+                current_status = await self.players._fetchval("SELECT status FROM broadcast_progress WHERE id = 'active'")
+                if current_status == 'cancelling':
+                    logger.info("Broadcast cancelled by admin request. Halting after %s recipients attempted.", attempted)
+                    await self.players._execute("""
+                        UPDATE broadcast_progress
+                        SET sent_users = $1,
+                            delivered_users = $2,
+                            failed_users = $3,
+                            status = 'cancelled',
+                            updated_at = now()
+                        WHERE id = 'active'
+                    """, attempted, delivered, failed)
+                    return BroadcastResult(attempted=attempted, delivered=delivered, failed=failed)
+
                 recipients = await self.players.list_telegram_ids(limit=RECIPIENT_BATCH_SIZE, offset=offset)
                 if not recipients:
                     break
@@ -175,16 +199,18 @@ class BroadcastService:
             """, attempted, delivered, failed)
 
         except Exception as exc:
-            # Mark failed in DB on exception with current metrics
-            await self.players._execute("""
-                UPDATE broadcast_progress
-                SET sent_users = $1,
-                    delivered_users = $2,
-                    failed_users = $3,
-                    status = 'failed',
-                    updated_at = now()
-                WHERE id = 'active'
-            """, attempted, delivered, failed)
+            # Check if broadcast was marked cancelled
+            current_status = await self.players._fetchval("SELECT status FROM broadcast_progress WHERE id = 'active'")
+            if current_status != 'cancelled':
+                await self.players._execute("""
+                    UPDATE broadcast_progress
+                    SET sent_users = $1,
+                        delivered_users = $2,
+                        failed_users = $3,
+                        status = 'failed',
+                        updated_at = now()
+                    WHERE id = 'active'
+                """, attempted, delivered, failed)
             raise exc
 
         return BroadcastResult(attempted=attempted, delivered=delivered, failed=failed)

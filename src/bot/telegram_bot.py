@@ -124,6 +124,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler("admin", self.admin_command))
         self.app.add_handler(CommandHandler("keno", self.keno_command))
         self.app.add_handler(CommandHandler("broadcast", self.broadcast_command))
+        self.app.add_handler(CommandHandler(["cancelbroadcast", "cancel_broadcast", "stopbroadcast"], self.cancel_broadcast_command))
         self.app.add_handler(MessageHandler(filters.Caption() & filters.Regex(r"^/broadcast"), self.broadcast_caption_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
 
@@ -190,6 +191,17 @@ class EthioBingoBot:
         photo = update.message.photo[-1].file_id if update.message.photo else None
         await self._do_broadcast(update, context, raw, photo)
 
+    async def cancel_broadcast_command(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """Admin-only broadcast cancellation command."""
+        if not update.effective_user or not await self._is_admin(update.effective_user.id):
+            await update.message.reply_text("⛔ This command is only available to admins.")
+            return
+        cancelled = await BroadcastService(self.players).cancel()
+        if cancelled:
+            await update.message.reply_text("⛔ Broadcast cancellation requested.")
+        else:
+            await update.message.reply_text("ℹ️ No active broadcast is running.")
+
     async def _do_broadcast(self, update: Update, context: ContextTypes.DEFAULT_TYPE, raw_text: str, photo_file_id: Optional[str]):
         parts = [part.strip() for part in raw_text.split("|")]
         text = parts[0] if parts else ""
@@ -199,7 +211,8 @@ class EthioBingoBot:
             return
         buttons = [{"text": button_parts[i], "url": button_parts[i + 1]} for i in range(0, len(button_parts), 2)]
 
-        status_msg = await update.message.reply_text("⏳ Starting broadcast...")
+        cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("⛔ Stop Broadcast", callback_data="cancel_broadcast")]])
+        status_msg = await update.message.reply_text("⏳ Starting broadcast...", reply_markup=cancel_markup)
 
         last_update_time = 0.0
 
@@ -211,7 +224,8 @@ class EthioBingoBot:
                 last_update_time = now
                 try:
                     await status_msg.edit_text(
-                        f"⏳ Broadcasting: {sent}/{total} users processed (Delivered: {delivered}, Failed: {failed})..."
+                        f"⏳ Broadcasting: {sent}/{total} users processed (Delivered: {delivered}, Failed: {failed})...",
+                        reply_markup=cancel_markup,
                     )
                 except Exception:
                     pass
@@ -221,9 +235,15 @@ class EthioBingoBot:
                 result = await BroadcastService(self.players).send(
                     text, photo=photo_file_id, buttons=buttons, bot=context.bot, on_progress=on_progress
                 )
-                await status_msg.edit_text(
-                    f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
-                )
+                row = await self.players._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
+                if row and row["status"] == "cancelled":
+                    await status_msg.edit_text(
+                        f"⛔ Broadcast cancelled\nDelivered: {result.delivered}/{result.attempted}\nFailed: {result.failed}"
+                    )
+                else:
+                    await status_msg.edit_text(
+                        f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
+                    )
             except BroadcastValidationError as e:
                 await status_msg.edit_text(f"⚠️ {e}")
             except Exception as e:
@@ -1210,6 +1230,14 @@ Good luck! 🍀
 
         if data.startswith("withdrawal_approve_") or data.startswith("withdrawal_reject_"):
             await self._handle_withdrawal_decision(query, context, approve=data.startswith("withdrawal_approve_"))
+            return
+
+        if data == "cancel_broadcast":
+            if not query.from_user or not await self._is_admin(query.from_user.id):
+                await query.answer("⛔ Admin access required.", show_alert=True)
+                return
+            await query.answer("Cancelling broadcast...")
+            await BroadcastService(self.players).cancel()
             return
 
         await query.answer()

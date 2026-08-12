@@ -178,7 +178,7 @@ const LOADERS = {
   users: () => loadUsers(),
   referrals: loadReferrals,
   payments: loadPaymentMethods,
-  broadcast: () => Promise.resolve(),
+  broadcast: loadBroadcastStatus,
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
   settings: () => Promise.allSettled([loadSettings(), loadSlotsSettings(), loadKenoSettings(), loadAviatorSettings()]),
 };
@@ -1801,6 +1801,102 @@ document.getElementById("broadcast-photo")?.addEventListener("change", (event) =
   reader.readAsDataURL(file);
 });
 
+let broadcastPollInterval = null;
+
+async function loadBroadcastStatus() {
+  const monitor = document.getElementById("broadcast-live-monitor");
+  const badge = document.getElementById("broadcast-status-badge");
+  const stats = document.getElementById("broadcast-monitor-stats");
+  const progress = document.getElementById("broadcast-progress-bar");
+  const subtitle = document.getElementById("broadcast-monitor-subtitle");
+  const cancelBtn = document.getElementById("broadcast-cancel-btn");
+  const submitBtn = document.getElementById("broadcast-submit");
+
+  try {
+    const data = await api("/api/admin/broadcasts/status");
+    if (!monitor) return;
+
+    if (data.status === "running" || data.status === "cancelling") {
+      monitor.classList.remove("hidden");
+      if (submitBtn) submitBtn.disabled = true;
+
+      const pct = data.total_users > 0 ? Math.min(100, Math.round((data.sent_users / data.total_users) * 100)) : 0;
+      if (progress) progress.style.width = `${pct}%`;
+
+      if (data.status === "cancelling") {
+        if (badge) {
+          badge.textContent = "Cancelling…";
+          badge.className = "status-label danger";
+        }
+        if (subtitle) subtitle.textContent = "Broadcast cancellation requested. Halting delivery…";
+        if (cancelBtn) cancelBtn.disabled = true;
+      } else {
+        if (badge) {
+          badge.textContent = "Running";
+          badge.className = "status-label warning";
+        }
+        if (subtitle) subtitle.textContent = "Transmission in progress…";
+        if (cancelBtn) cancelBtn.disabled = false;
+      }
+
+      if (stats) {
+        stats.textContent = `⏳ ${data.sent_users} / ${data.total_users} processed (${pct}%) — Delivered: ${data.delivered_users}, Failed: ${data.failed_users}`;
+      }
+
+      if (!broadcastPollInterval) {
+        broadcastPollInterval = setInterval(loadBroadcastStatus, 1500);
+      }
+    } else {
+      if (broadcastPollInterval) {
+        clearInterval(broadcastPollInterval);
+        broadcastPollInterval = null;
+      }
+
+      if (data.status === "completed" || data.status === "cancelled" || data.status === "failed") {
+        monitor.classList.remove("hidden");
+        if (submitBtn) submitBtn.disabled = false;
+        if (cancelBtn) cancelBtn.disabled = true;
+
+        const pct = data.total_users > 0 ? Math.min(100, Math.round((data.sent_users / data.total_users) * 100)) : 0;
+        if (progress) progress.style.width = `${pct}%`;
+
+        if (data.status === "completed") {
+          if (badge) { badge.textContent = "Completed"; badge.className = "status-label success"; }
+          if (subtitle) subtitle.textContent = "Broadcast finished successfully.";
+          if (stats) stats.textContent = `✅ Delivered: ${data.delivered_users} / ${data.total_users}. Unavailable: ${data.failed_users}.`;
+        } else if (data.status === "cancelled") {
+          if (badge) { badge.textContent = "Cancelled"; badge.className = "status-label danger"; }
+          if (subtitle) subtitle.textContent = "Broadcast was cancelled by admin.";
+          if (stats) stats.textContent = `⛔ Delivered ${data.delivered_users} / ${data.sent_users} before cancellation.`;
+        } else {
+          if (badge) { badge.textContent = "Failed"; badge.className = "status-label danger"; }
+          if (subtitle) subtitle.textContent = "Broadcast failed during execution.";
+          if (stats) stats.textContent = `❌ Processed ${data.sent_users} / ${data.total_users} before failure.`;
+        }
+      } else {
+        // Idle
+        monitor.classList.add("hidden");
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    }
+  } catch (err) {
+    console.error("Failed to load broadcast status:", err);
+  }
+}
+
+document.getElementById("broadcast-cancel-btn")?.addEventListener("click", async () => {
+  const cancelBtn = document.getElementById("broadcast-cancel-btn");
+  if (cancelBtn) cancelBtn.disabled = true;
+  try {
+    await api("/api/admin/broadcasts/cancel", { method: "POST" });
+    toast("Broadcast cancellation requested", "info");
+    await loadBroadcastStatus();
+  } catch (err) {
+    toast(err.message || "Failed to cancel broadcast", "error");
+    if (cancelBtn) cancelBtn.disabled = false;
+  }
+});
+
 document.getElementById("broadcast-photo-remove")?.addEventListener("click", clearBroadcastPhoto);
 
 document.getElementById("broadcast-form")?.addEventListener("submit", async (e) => {
@@ -1814,34 +1910,16 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
   submit.disabled = true;
   result.textContent = "Starting broadcast…";
   try {
-    const response = await api("/api/admin/broadcasts", {
+    await api("/api/admin/broadcasts", {
       method: "POST",
       body: JSON.stringify({ text: document.getElementById("broadcast-text").value.trim(), photo_base64: broadcastPhotoDataUrl, buttons }),
     });
 
-    // Poll for status
-    const pollInterval = setInterval(async () => {
-      try {
-        const statusData = await api("/api/admin/broadcasts/status");
-        if (statusData.status === "running") {
-          result.textContent = `⏳ Broadcasting: ${statusData.sent_users} / ${statusData.total_users} users processed (Delivered: ${statusData.delivered_users}, Failed: ${statusData.failed_users})...`;
-        } else if (statusData.status === "completed") {
-          clearInterval(pollInterval);
-          result.textContent = `✅ Broadcast complete! Delivered: ${statusData.delivered_users} / ${statusData.total_users}. Unavailable: ${statusData.failed_users}.`;
-          e.target.reset();
-          clearBroadcastPhoto();
-          toast("Broadcast completed", "success");
-          submit.disabled = false;
-        } else if (statusData.status === "failed") {
-          clearInterval(pollInterval);
-          result.textContent = `❌ Broadcast failed or aborted.`;
-          toast("Broadcast failed", "error");
-          submit.disabled = false;
-        }
-      } catch (pollErr) {
-        console.error("Poll status error:", pollErr);
-      }
-    }, 1500);
+    e.target.reset();
+    clearBroadcastPhoto();
+    result.textContent = "";
+    toast("Broadcast started in background", "success");
+    await loadBroadcastStatus();
   } catch (err) {
     result.textContent = "";
     toast(err.message, "error");

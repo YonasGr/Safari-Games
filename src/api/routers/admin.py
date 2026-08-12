@@ -109,7 +109,7 @@ async def admin_deposit_screenshot(filename: str, admin_id: str = Depends(requir
 async def admin_broadcast(background_tasks: BackgroundTasks, payload: dict = Body(...), admin_id: str = Depends(require_admin_dep)):
     from src.repositories.base import BaseRepository
     row = await BaseRepository()._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
-    if row and row["status"] == "running":
+    if row and row["status"] in ("running", "cancelling"):
         raise HTTPException(status_code=400, detail="Another broadcast is already in progress.")
 
     text = payload.get("text", "")
@@ -152,6 +152,18 @@ async def admin_broadcast(background_tasks: BackgroundTasks, payload: dict = Bod
 
     background_tasks.add_task(run_broadcast_task)
     return {"status": "started", "message": "Broadcast started in background."}
+
+
+@router.post("/broadcasts/cancel")
+async def admin_cancel_broadcast(admin_id: str = Depends(require_admin_dep)):
+    from src.repositories.base import BaseRepository
+    repo = BaseRepository()
+    row = await repo._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
+    if not row or row["status"] not in ("running", "cancelling"):
+        raise HTTPException(status_code=400, detail="No active broadcast is running.")
+
+    await BroadcastService().cancel()
+    return {"status": "cancelled", "message": "Broadcast cancellation requested."}
 
 
 @router.get("/broadcasts/status")

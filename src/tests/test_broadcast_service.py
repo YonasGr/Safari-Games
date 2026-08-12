@@ -87,3 +87,30 @@ async def test_broadcast_service_logs_specific_delivery_exceptions(caplog):
     assert "User blocked bot or forbidden" in caplog.text
     assert "Broadcast network error" in caplog.text
 
+
+@pytest.mark.asyncio
+async def test_broadcast_service_cancellation():
+    mock_repo = MagicMock()
+    # 1st call total count, 2nd call loop 1 status, 3rd call loop 2 status ('cancelling')
+    mock_repo._fetchval = AsyncMock(side_effect=[100, "running", "cancelling"])
+    mock_repo._execute = AsyncMock()
+
+    mock_repo.list_telegram_ids = AsyncMock(return_value=["user1", "user2"])
+
+    mock_bot = MagicMock()
+    mock_bot.send_message = AsyncMock(return_value=True)
+
+    service = BroadcastService(player_repo=mock_repo)
+    result = await service.send("Test cancel", bot=mock_bot)
+
+    # 1st batch sent 2 users, 2nd iteration detected cancelling and exited early
+    assert result.attempted == 2
+    assert result.delivered == 2
+
+    cancel_updates = [
+        call for call in mock_repo._execute.call_args_list
+        if "status = 'cancelled'" in call.args[0]
+    ]
+    assert len(cancel_updates) == 1
+
+
