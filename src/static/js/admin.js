@@ -1826,14 +1826,14 @@ async function loadBroadcastStatus() {
       if (data.status === "cancelling") {
         if (badge) {
           badge.textContent = "Cancelling…";
-          badge.className = "status-label danger";
+          badge.className = "pill terminated";
         }
         if (subtitle) subtitle.textContent = "Broadcast cancellation requested. Halting delivery…";
         if (cancelBtn) cancelBtn.disabled = true;
       } else {
         if (badge) {
           badge.textContent = "Running";
-          badge.className = "status-label warning";
+          badge.className = "pill running";
         }
         if (subtitle) subtitle.textContent = "Transmission in progress…";
         if (cancelBtn) cancelBtn.disabled = false;
@@ -1861,15 +1861,15 @@ async function loadBroadcastStatus() {
         if (progress) progress.style.width = `${pct}%`;
 
         if (data.status === "completed") {
-          if (badge) { badge.textContent = "Completed"; badge.className = "status-label success"; }
+          if (badge) { badge.textContent = "Completed"; badge.className = "pill approved"; }
           if (subtitle) subtitle.textContent = "Broadcast finished successfully.";
           if (stats) stats.textContent = `✅ Delivered: ${data.delivered_users} / ${data.total_users}. Unavailable: ${data.failed_users}.`;
         } else if (data.status === "cancelled") {
-          if (badge) { badge.textContent = "Cancelled"; badge.className = "status-label danger"; }
+          if (badge) { badge.textContent = "Cancelled"; badge.className = "pill cancelled"; }
           if (subtitle) subtitle.textContent = "Broadcast was cancelled by admin.";
           if (stats) stats.textContent = `⛔ Delivered ${data.delivered_users} / ${data.sent_users} before cancellation.`;
         } else {
-          if (badge) { badge.textContent = "Failed"; badge.className = "status-label danger"; }
+          if (badge) { badge.textContent = "Failed"; badge.className = "pill rejected"; }
           if (subtitle) subtitle.textContent = "Broadcast failed during execution.";
           if (stats) stats.textContent = `❌ Processed ${data.sent_users} / ${data.total_users} before failure.`;
         }

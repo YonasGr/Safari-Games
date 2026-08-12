@@ -67,11 +67,11 @@ class BroadcastService:
         self.players = player_repo or PlayerRepository()
 
     async def cancel(self) -> bool:
-        """Cancel the current active broadcast."""
+        """Cancel the current active broadcast immediately."""
         res = await self.players._execute("""
             UPDATE broadcast_progress
-            SET status = 'cancelling', updated_at = now()
-            WHERE id = 'active' AND status = 'running'
+            SET status = 'cancelled', updated_at = now()
+            WHERE id = 'active' AND status IN ('running', 'cancelling')
         """)
         return res is not None
 
@@ -107,8 +107,8 @@ class BroadcastService:
             while True:
                 # Check for cancellation signal before processing next batch
                 current_status = await self.players._fetchval("SELECT status FROM broadcast_progress WHERE id = 'active'")
-                if current_status == 'cancelling':
-                    logger.info("Broadcast cancelled by admin request. Halting after %s recipients attempted.", attempted)
+                if current_status in ('cancelled', 'cancelling'):
+                    logger.info("Broadcast cancellation detected. Halting after %s recipients attempted.", attempted)
                     await self.players._execute("""
                         UPDATE broadcast_progress
                         SET sent_users = $1,
@@ -186,6 +186,20 @@ class BroadcastService:
 
                 if len(recipients) == RECIPIENT_BATCH_SIZE:
                     await asyncio.sleep(1)
+
+            # Check if broadcast was cancelled before marking complete
+            final_status = await self.players._fetchval("SELECT status FROM broadcast_progress WHERE id = 'active'")
+            if final_status in ('cancelled', 'cancelling'):
+                await self.players._execute("""
+                    UPDATE broadcast_progress
+                    SET sent_users = $1,
+                        delivered_users = $2,
+                        failed_users = $3,
+                        status = 'cancelled',
+                        updated_at = now()
+                    WHERE id = 'active'
+                """, attempted, delivered, failed)
+                return BroadcastResult(attempted=attempted, delivered=delivered, failed=failed)
 
             # Flush final metrics and mark complete
             await self.players._execute("""

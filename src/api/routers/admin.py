@@ -159,7 +159,7 @@ async def admin_cancel_broadcast(admin_id: str = Depends(require_admin_dep)):
     from src.repositories.base import BaseRepository
     repo = BaseRepository()
     row = await repo._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
-    if not row or row["status"] not in ("running", "cancelling"):
+    if not row or row["status"] not in ("running", "cancelling", "cancelled"):
         raise HTTPException(status_code=400, detail="No active broadcast is running.")
 
     await BroadcastService().cancel()

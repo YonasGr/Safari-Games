@@ -86,22 +86,22 @@
 
         <section id="tab-broadcast" class="tab-panel">
           <header class="page-heading"><div><h2>Broadcast center</h2><p>Compose a Telegram announcement, preview its content, and monitor delivery.</p></div></header>
-          <div id="broadcast-live-monitor" class="work-panel hidden" style="margin-bottom: 24px; padding: 20px; border-radius: 12px; background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.1);">
-            <div class="panel-heading" style="display: flex; justify-content: space-between; align-items: center;">
+          <div id="broadcast-live-monitor" class="work-panel hidden" style="margin-bottom: 1.25rem; border: 1px solid var(--line-strong); background: var(--surface); box-shadow: var(--shadow-md);">
+            <div class="panel-heading" style="margin-bottom: 0.75rem;">
               <div>
-                <h3 style="margin: 0; font-size: 1.1rem;">Broadcast Progress</h3>
-                <p id="broadcast-monitor-subtitle" style="margin: 4px 0 0 0; opacity: 0.8; font-size: 0.9rem;">Real-time delivery progress</p>
+                <h3 style="color: var(--ink-950); font-size: 0.95rem; font-weight: 800; margin: 0;">Broadcast Delivery Progress</h3>
+                <p id="broadcast-monitor-subtitle" style="color: var(--ink-600); font-size: 0.72rem; margin-top: 0.2rem;">Real-time execution status</p>
               </div>
-              <span id="broadcast-status-badge" class="status-label warning" style="padding: 4px 10px; border-radius: 6px; font-weight: 600; font-size: 0.85rem;">Running</span>
+              <span id="broadcast-status-badge" class="pill running">Running</span>
             </div>
-            <div style="margin-top: 16px;">
-              <div style="background: rgba(255,255,255,0.08); border-radius: 8px; height: 14px; overflow: hidden;">
-                <div id="broadcast-progress-bar" style="background: var(--primary, #00e5ff); width: 0%; height: 100%; transition: width 0.4s ease;"></div>
+            <div style="margin-top: 0.85rem;">
+              <div style="background: var(--surface-alt); border: 1px solid var(--line); border-radius: 999px; height: 12px; overflow: hidden; padding: 2px;">
+                <div id="broadcast-progress-bar" style="background: linear-gradient(90deg, var(--blue-600), var(--green-700)); width: 0%; height: 100%; border-radius: 999px; transition: width 0.3s ease;"></div>
               </div>
-              <p id="broadcast-monitor-stats" style="margin-top: 10px; font-size: 0.95rem; font-weight: 500;"></p>
+              <p id="broadcast-monitor-stats" style="margin-top: 0.65rem; color: var(--ink-950); font-size: 0.78rem; font-weight: 750; line-height: 1.4;"></p>
             </div>
-            <div style="margin-top: 16px; display: flex; justify-content: flex-end;">
-              <button id="broadcast-cancel-btn" type="button" class="secondary-btn danger-btn" style="background: #dc2626; color: white; border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-weight: 600;">⛔ Stop / Cancel Broadcast</button>
+            <div style="margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--line); display: flex; justify-content: flex-end;">
+              <button id="broadcast-cancel-btn" type="button" class="btn-terminate" style="min-height: 36px; font-weight: 800;">⛔ Stop / Cancel Broadcast</button>
             </div>
           </div>
           <form id="broadcast-form" class="broadcast-workspace"><div class="broadcast-compose work-panel"><div class="panel-heading"><div><h3>Message</h3><p>Plain text is the most reliable delivery format</p></div></div><div class="field"><label for="broadcast-text">Announcement text</label><textarea id="broadcast-text" rows="7" maxlength="4096" placeholder="Write the announcement players should receive…"></textarea><p class="field-help">Maximum 4,096 characters. An image-only announcement is also supported.</p></div><div class="field"><label for="broadcast-photo">Image <span>Optional</span></label><div class="broadcast-image-picker"><input id="broadcast-photo" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"><label class="broadcast-image-select" for="broadcast-photo">Choose image</label><span id="broadcast-photo-name" class="field-help">JPEG, PNG, or WebP · up to 5 MB</span></div></div><div id="broadcast-image-preview" class="broadcast-image-preview hidden"><img id="broadcast-photo-preview" alt="Selected broadcast image preview"><button id="broadcast-photo-remove" type="button">Remove image</button></div></div>
