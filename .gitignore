@@ -77,3 +77,4 @@ cloudflared/
 .env.*
 
 *.zip
+graphify-out/
