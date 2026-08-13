@@ -1810,6 +1810,7 @@ async function loadBroadcastStatus() {
   const progress = document.getElementById("broadcast-progress-bar");
   const subtitle = document.getElementById("broadcast-monitor-subtitle");
   const cancelBtn = document.getElementById("broadcast-cancel-btn");
+  const dismissBtn = document.getElementById("broadcast-dismiss-btn");
   const submitBtn = document.getElementById("broadcast-submit");
 
   try {
@@ -1819,6 +1820,11 @@ async function loadBroadcastStatus() {
     if (data.status === "running" || data.status === "cancelling") {
       monitor.classList.remove("hidden");
       if (submitBtn) submitBtn.disabled = true;
+      if (dismissBtn) dismissBtn.classList.add("hidden");
+      if (cancelBtn) {
+        cancelBtn.classList.remove("hidden");
+        cancelBtn.disabled = false; // Always keep active so admin can force-reset if needed
+      }
 
       const pct = data.total_users > 0 ? Math.min(100, Math.round((data.sent_users / data.total_users) * 100)) : 0;
       if (progress) progress.style.width = `${pct}%`;
@@ -1829,14 +1835,12 @@ async function loadBroadcastStatus() {
           badge.className = "pill terminated";
         }
         if (subtitle) subtitle.textContent = "Broadcast cancellation requested. Halting delivery…";
-        if (cancelBtn) cancelBtn.disabled = true;
       } else {
         if (badge) {
           badge.textContent = "Running";
           badge.className = "pill running";
         }
         if (subtitle) subtitle.textContent = "Transmission in progress…";
-        if (cancelBtn) cancelBtn.disabled = false;
       }
 
       if (stats) {
@@ -1855,7 +1859,8 @@ async function loadBroadcastStatus() {
       if (data.status === "completed" || data.status === "cancelled" || data.status === "failed") {
         monitor.classList.remove("hidden");
         if (submitBtn) submitBtn.disabled = false;
-        if (cancelBtn) cancelBtn.disabled = true;
+        if (cancelBtn) cancelBtn.classList.add("hidden");
+        if (dismissBtn) dismissBtn.classList.remove("hidden");
 
         const pct = data.total_users > 0 ? Math.min(100, Math.round((data.sent_users / data.total_users) * 100)) : 0;
         if (progress) progress.style.width = `${pct}%`;
@@ -1889,12 +1894,19 @@ document.getElementById("broadcast-cancel-btn")?.addEventListener("click", async
   if (cancelBtn) cancelBtn.disabled = true;
   try {
     await api("/api/admin/broadcasts/cancel", { method: "POST" });
-    toast("Broadcast cancellation requested", "info");
+    toast("Broadcast cancelled and state reset", "info");
     await loadBroadcastStatus();
   } catch (err) {
     toast(err.message || "Failed to cancel broadcast", "error");
     if (cancelBtn) cancelBtn.disabled = false;
   }
+});
+
+document.getElementById("broadcast-dismiss-btn")?.addEventListener("click", () => {
+  const monitor = document.getElementById("broadcast-live-monitor");
+  if (monitor) monitor.classList.add("hidden");
+  const submitBtn = document.getElementById("broadcast-submit");
+  if (submitBtn) submitBtn.disabled = false;
 });
 
 document.getElementById("broadcast-photo-remove")?.addEventListener("click", clearBroadcastPhoto);

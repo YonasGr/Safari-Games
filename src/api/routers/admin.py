@@ -159,19 +159,48 @@ async def admin_cancel_broadcast(admin_id: str = Depends(require_admin_dep)):
     from src.repositories.base import BaseRepository
     repo = BaseRepository()
     row = await repo._fetchrow("SELECT status FROM broadcast_progress WHERE id = 'active'")
-    if not row or row["status"] not in ("running", "cancelling", "cancelled"):
-        raise HTTPException(status_code=400, detail="No active broadcast is running.")
+    if not row:
+        raise HTTPException(status_code=400, detail="No broadcast has been started.")
 
+    await repo._execute("""
+        UPDATE broadcast_progress
+        SET status = 'cancelled', updated_at = now()
+        WHERE id = 'active'
+    """)
     await BroadcastService().cancel()
-    return {"status": "cancelled", "message": "Broadcast cancellation requested."}
+    return {"status": "cancelled", "message": "Broadcast cancelled and state reset."}
 
 
 @router.get("/broadcasts/status")
 async def admin_broadcast_status(admin_id: str = Depends(require_admin_dep)):
+    from datetime import datetime, timezone, timedelta
     from src.repositories.base import BaseRepository
-    row = await BaseRepository()._fetchrow("SELECT * FROM broadcast_progress WHERE id = 'active'")
+    repo = BaseRepository()
+    row = await repo._fetchrow("SELECT * FROM broadcast_progress WHERE id = 'active'")
     if not row:
         return {"status": "idle", "total_users": 0, "sent_users": 0, "delivered_users": 0, "failed_users": 0}
+
+    # Automatic recovery of stuck/orphaned states
+    if row["status"] in ("cancelling", "running"):
+        updated_at = row["updated_at"]
+        stale = False
+        if row["status"] == "cancelling":
+            stale = True
+        elif updated_at:
+            if updated_at.tzinfo is None:
+                updated_at = updated_at.replace(tzinfo=timezone.utc)
+            now = datetime.now(timezone.utc)
+            if (now - updated_at) > timedelta(seconds=45):
+                stale = True
+
+        if stale:
+            await repo._execute("""
+                UPDATE broadcast_progress
+                SET status = 'cancelled', updated_at = now()
+                WHERE id = 'active'
+            """)
+            row = await repo._fetchrow("SELECT * FROM broadcast_progress WHERE id = 'active'")
+
     return {
         "status": row["status"],
         "total_users": row["total_users"],
