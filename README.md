@@ -95,12 +95,12 @@ Safari Games hosts four distinct server-authoritative gaming engines:
   1. Server generates a 32-byte cryptographic seed (`secrets.token_hex(32)`).
   2. Public commitment `server_seed_hash = SHA256(server_seed)` is broadcast during the 6.0s betting window.
   3. Multiplier crash point is computed deterministically:
-     $$\text{digest} = \text{HMAC-SHA256}(\text{server\_seed}, \text{round\_id})$$
+     $$\text{digest} = \text{HMAC-SHA256}(\text{server}_{\text{seed}}, \text{round}_{\text{id}})$$
      $$r = \frac{\text{int}(\text{digest}[0:13], 16)}{2^{52}} \quad (r \in [0, 1))$$
-     $$\text{crash\_point} = \max\left(1.00, \min\left(\text{round}\left(\frac{1 - \text{house\_edge}}{1 - r}, 2\right), \text{max\_cap}\right)\right)$$
+     $$\text{crash}_{\text{point}} = \max\left(1.00, \min\left(\text{round}\left(\frac{1 - \text{house}_{\text{edge}}}{1 - r}, 2\right), \text{max}_{\text{cap}}\right)\right)$$
   4. Upon round crash, `server_seed` is revealed via `/api/aviator/round/{round_id}/verify` and WebSocket for instant independent verification.
 - **Growth Curve & WebSocket Broadcast:**
-  Live multiplier $m(t) = \min(e^{0.15 \cdot t}, \text{crash\_point})$ is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_TICK_SECONDS`).
+  Live multiplier $m(t) = \min(e^{0.15 \cdot t}, \text{crash}_{\text{point}})$ is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_TICK_SECONDS`).
 - **Dual Betting Decks:**
   Players can place two simultaneous, independent wagers per round (`bet_slot` 1 and `bet_slot` 2) with independent auto-cashout multipliers.
 - **Server-Side Auto-Cashout:**
@@ -111,8 +111,8 @@ Safari Games hosts four distinct server-authoritative gaming engines:
 ### 4. Keno Master (80-Number Synchronized Lottery)
 - **Deterministic Wall-Clock Cycle (`src/services/keno_service.py`):**
   Global round IDs are synchronized to UTC epoch time:
-  $$\text{round\_id} = \left\lfloor \frac{\text{now\_ms}}{\text{cycle\_ms}} \right\rfloor$$
-  $$\text{cycle\_duration} = 60\text{s (Betting Window)} + 40\text{s (20-Ball Draw Animation)} + 6\text{s (Result Display)} = 106\text{s}$$
+  $$\text{round}_{\text{id}} = \left\lfloor \frac{\text{now}_{\text{ms}}}{\text{cycle}_{\text{ms}}} \right\rfloor$$
+  $$\text{cycle}_{\text{duration}} = 60\text{s (Betting Window)} + 40\text{s (20-Ball Draw Animation)} + 6\text{s (Result Display)} = 106\text{s}$$
 - **Draw Mechanics:**
   Upon betting window closure, 20 unique winning numbers from 1–80 are drawn using `secrets.SystemRandom().sample(range(1, 81), 20)`.
 - **Exact Hypergeometric Distribution Math:**
@@ -213,14 +213,11 @@ sequenceDiagram
     participant DB as PostgreSQL (asyncpg Pool)
     participant TG as Telegram Admin Chat (@AdminGroup)
 
-    rect rgb(240, 248, 255)
     Note over Player, WS: 1. Authenticated WebSocket Ingress
     Player->>WS: Connect with Sec-WebSocket-Protocol: tg.<base64_init_data>
     WS->>API: Validate HMAC-SHA256(WebAppData, bot_token)
     API-->>WS: Handshake Accepted (Connection Registered)
-    end
 
-    rect rgb(255, 250, 240)
     Note over Player, DB: 2. Aviator Dual-Bet & Real-Time Flight Loop
     API->>WS: Broadcast `round_waiting` (6s window, SHA256(seed) hash)
     Player->>API: POST /api/aviator/bet (Slot 1: 50 ETB @ 2.00x, Slot 2: 100 ETB)
@@ -243,9 +240,7 @@ sequenceDiagram
     API->>API: Crash Multiplier Reached (e.g. 3.45x)
     API->>WS: Broadcast `crashed` ("FLEW AWAY!" + Plaintext server_seed)
     Note over Player: Player verifies SHA256(server_seed) == pre-round hash
-    end
 
-    rect rgb(240, 255, 240)
     Note over Player, TG: 3. Cashier Deposit & Admin Push Workflow
     Player->>API: POST /api/wallet/deposit (Upload Telebirr Screenshot + SMS URL)
     API->>API: Validate image magic bytes & check duplicate SMS URL in DB
@@ -255,7 +250,6 @@ sequenceDiagram
     TG->>API: Callback `topup_approve_{tx_id}`
     API->>DB: Atomically credit balance & mark transaction approved
     API->>Player: Push instant balance update notification
-    end
 ```
 
 ---
@@ -278,8 +272,8 @@ sequenceDiagram
 
 ### 1. Telegram Cryptographic Identity Verification
 Every player request (REST or WebSocket) is authenticated via Telegram WebApp `initData` (`src/core/telegram_auth.py`):
-$$\text{secret\_key} = \text{HMAC-SHA256}(\text{"WebAppData"}, \text{TELEGRAM\_BOT\_TOKEN})$$
-$$\text{calculated\_hash} = \text{HMAC-SHA256}(\text{secret\_key}, \text{data\_check\_string})$$
+$$\text{secret}_{\text{key}} = \text{HMAC-SHA256}(\text{"WebAppData"}, \text{bot}_{\text{token}})$$
+$$\text{calculated}_{\text{hash}} = \text{HMAC-SHA256}(\text{secret}_{\text{key}}, \text{data}_{\text{check-string}})$$
 - Requests where `calculated_hash != hash` are immediately rejected with `401 Unauthorized`.
 - `auth_date` must be within `TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` (default 21,600s / 6 hours) to prevent signature replay attacks.
 - WebSockets authenticate via subprotocol header `Sec-WebSocket-Protocol: tg.<base64url_init_data>`.
