@@ -2322,6 +2322,289 @@ document.addEventListener("click", async (e) => {
 /* ===========================================================================
    Bootstrap
    =========================================================================== */
+/* ===========================================================================
+   Bootstrap & Modern MFA Login Screen
+   =========================================================================== */
+function renderModernMfaLogin() {
+  const loginScreen = document.getElementById("login-screen");
+  if (!loginScreen) return;
+  loginScreen.innerHTML = "";
+
+  if (!state.inTelegram) {
+    loginScreen.innerHTML = `
+      <div class="panel-card telegram-required-card">
+        <div class="mfa-badge">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </div>
+        <h2>Telegram Required</h2>
+        <p class="muted">For security, the Safric Admin operations panel is accessible only via the official Telegram Mini App.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const card = document.createElement("div");
+  card.className = "panel-card";
+
+  card.innerHTML = `
+    <div class="mfa-badge">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+    </div>
+    <h2>Admin Verification</h2>
+    <p class="muted">Enter the 6-digit code from your two-factor authenticator app.</p>
+    
+    <div class="mfa-quick-actions">
+      <button type="button" id="mfa-paste-btn" class="paste-code-btn" title="Paste 6-digit code from clipboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect>
+        </svg>
+        <span>Paste Code</span>
+      </button>
+      <span id="mfa-auto-pasted-pill" class="auto-pasted-pill hidden">✨ Auto-pasted</span>
+    </div>
+
+    <form id="mfa-form" class="login-form" novalidate>
+      <div class="otp-container">
+        <div id="otp-inputs-group" class="otp-inputs">
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="0" autocomplete="one-time-code" aria-label="Digit 1" autofocus>
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="1" autocomplete="off" aria-label="Digit 2">
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="2" autocomplete="off" aria-label="Digit 3">
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="3" autocomplete="off" aria-label="Digit 4">
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="4" autocomplete="off" aria-label="Digit 5">
+          <input class="otp-box" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" data-index="5" autocomplete="off" aria-label="Digit 6">
+        </div>
+      </div>
+
+      <button type="submit" id="otp-submit-button" class="otp-submit-btn counting" disabled>
+        6 digits left
+      </button>
+
+      <p id="totp-error" class="error-text" role="alert"></p>
+    </form>
+  `;
+
+  loginScreen.appendChild(card);
+
+  const boxes = card.querySelectorAll(".otp-box");
+  const inputsGroup = card.querySelector("#otp-inputs-group");
+  const form = card.querySelector("#mfa-form");
+  const submitBtn = card.querySelector("#otp-submit-button");
+  const errorEl = card.querySelector("#totp-error");
+  const pasteBtn = card.querySelector("#mfa-paste-btn");
+  const autoPill = card.querySelector("#mfa-auto-pasted-pill");
+
+  let isSubmitting = false;
+  let lastAttemptedCode = "";
+
+  function getCode() {
+    return Array.from(boxes).map(b => b.value).join("");
+  }
+
+  function clearError() {
+    errorEl.textContent = "";
+    inputsGroup.classList.remove("has-error", "shake");
+  }
+
+  function updateUI() {
+    const code = getCode();
+    boxes.forEach(b => {
+      b.classList.toggle("filled", b.value.length > 0);
+    });
+
+    if (isSubmitting) {
+      submitBtn.className = "otp-submit-btn loading";
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = `<span class="spinner"></span> Verifying...`;
+      return;
+    }
+
+    if (code.length === 6) {
+      submitBtn.className = "otp-submit-btn ready";
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Verify and continue →";
+    } else {
+      const remaining = 6 - code.length;
+      submitBtn.className = "otp-submit-btn counting";
+      submitBtn.disabled = true;
+      submitBtn.textContent = `${remaining} digit${remaining === 1 ? "" : "s"} left`;
+    }
+  }
+
+  async function triggerSubmit(codeToVerify) {
+    const code = codeToVerify || getCode();
+    if (code.length !== 6 || isSubmitting) return;
+
+    clearError();
+    isSubmitting = true;
+    lastAttemptedCode = code;
+    updateUI();
+
+    try {
+      await login(code);
+    } catch (err) {
+      isSubmitting = false;
+      errorEl.textContent = err.message || "Invalid authenticator code. Please try again.";
+      inputsGroup.classList.add("has-error", "shake");
+      setTimeout(() => inputsGroup.classList.remove("shake"), 450);
+      updateUI();
+      if (boxes[0]) {
+        boxes[0].focus();
+        boxes[0].select();
+      }
+    }
+  }
+
+  function fillDigits(digits, autoSubmit = true) {
+    clearError();
+    const cleanDigits = String(digits).replace(/\D/g, "").slice(0, 6);
+    if (!cleanDigits) return;
+
+    for (let i = 0; i < 6; i++) {
+      boxes[i].value = cleanDigits[i] || "";
+    }
+    updateUI();
+
+    const targetFocus = Math.min(cleanDigits.length, 5);
+    boxes[targetFocus]?.focus();
+
+    if (cleanDigits.length === 6 && autoSubmit) {
+      setTimeout(() => triggerSubmit(cleanDigits), 50);
+    }
+  }
+
+  boxes.forEach((box, index) => {
+    box.addEventListener("input", (e) => {
+      clearError();
+      const val = box.value;
+      const digits = val.replace(/\D/g, "");
+
+      if (digits.length > 1) {
+        fillDigits(digits, true);
+        return;
+      }
+
+      box.value = digits;
+      updateUI();
+
+      if (digits.length === 1 && index < 5) {
+        boxes[index + 1].focus();
+      }
+
+      if (getCode().length === 6) {
+        triggerSubmit();
+      }
+    });
+
+    box.addEventListener("keydown", (e) => {
+      if (e.key === "Backspace") {
+        clearError();
+        if (box.value === "" && index > 0) {
+          boxes[index - 1].focus();
+          boxes[index - 1].value = "";
+          updateUI();
+        } else {
+          box.value = "";
+          updateUI();
+        }
+      } else if (e.key === "ArrowLeft" && index > 0) {
+        boxes[index - 1].focus();
+      } else if (e.key === "ArrowRight" && index < 5) {
+        boxes[index + 1].focus();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        triggerSubmit();
+      }
+    });
+
+    box.addEventListener("paste", (e) => {
+      e.preventDefault();
+      const pasted = (e.clipboardData || window.clipboardData)?.getData("text") || "";
+      const clean = pasted.replace(/\D/g, "").slice(0, 6);
+      if (clean) {
+        fillDigits(clean, true);
+      }
+    });
+
+    box.addEventListener("focus", () => {
+      box.select();
+    });
+  });
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    triggerSubmit();
+  });
+
+  pasteBtn?.addEventListener("click", async () => {
+    try {
+      if (!navigator.clipboard?.readText) {
+        toast("Clipboard access not supported. Please paste manually.", "error");
+        return;
+      }
+      const text = await navigator.clipboard.readText();
+      const digits = text.replace(/\D/g, "").slice(0, 6);
+      if (digits.length === 6) {
+        fillDigits(digits, true);
+        if (autoPill) {
+          autoPill.classList.remove("hidden");
+          setTimeout(() => autoPill.classList.add("hidden"), 2500);
+        }
+      } else if (digits.length > 0) {
+        fillDigits(digits, false);
+      } else {
+        errorEl.textContent = "No valid 6-digit code found in clipboard.";
+      }
+    } catch {
+      toast("Please allow clipboard permission or paste with Ctrl+V / Cmd+V", "info");
+      boxes[0]?.focus();
+    }
+  });
+
+  let focusCheckTimeout = null;
+  async function checkClipboardOnReturn() {
+    if (isSubmitting || document.hidden || document.getElementById("login-screen").classList.contains("hidden")) {
+      return;
+    }
+    if (!navigator.clipboard?.readText) return;
+
+    try {
+      const text = await navigator.clipboard.readText();
+      const digits = text.trim().replace(/\D/g, "");
+      if (digits.length === 6 && digits !== lastAttemptedCode && digits !== getCode()) {
+        fillDigits(digits, true);
+        if (autoPill) {
+          autoPill.classList.remove("hidden");
+          setTimeout(() => autoPill.classList.add("hidden"), 3000);
+        }
+      }
+    } catch {
+      // Ignore background permission restrictions silently
+    }
+  }
+
+  window.addEventListener("focus", () => {
+    clearTimeout(focusCheckTimeout);
+    focusCheckTimeout = setTimeout(checkClipboardOnReturn, 180);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      clearTimeout(focusCheckTimeout);
+      focusCheckTimeout = setTimeout(checkClipboardOnReturn, 180);
+    }
+  });
+
+  updateUI();
+  setTimeout(() => boxes[0]?.focus(), 120);
+}
+
 async function main() {
   wireNav();
   wireTopbarRefresh();
@@ -2331,53 +2614,8 @@ async function main() {
   document.getElementById("logout-btn")?.addEventListener("click", logout);
   document.getElementById("sidebar-logout-btn")?.addEventListener("click", logout);
 
-  if (state.inTelegram) {
-    const loginScreen = document.getElementById("login-screen");
-    loginScreen.innerHTML = "";
-    const card = document.createElement("div");
-    card.className = "panel-card";
-    const h2 = document.createElement("h2");
-    h2.textContent = "🔐 Admin verification";
-    const p = document.createElement("p");
-    p.className = "muted";
-    p.textContent = "Enter the current code from your authenticator app.";
-    const form = document.createElement("form");
-    form.className = "login-form";
-    form.noValidate = true;
-    const field = document.createElement("div");
-    field.className = "field";
-    const label = document.createElement("label");
-    label.htmlFor = "totp-code";
-    label.textContent = "Authenticator code";
-    const input = document.createElement("input");
-    input.id = "totp-code";
-    input.type = "text"; input.inputMode = "numeric"; input.autocomplete = "one-time-code";
-    input.maxLength = 6; input.placeholder = "123456"; input.pattern = "[0-9]{6}"; input.required = true;
-    input.setAttribute("aria-describedby", "totp-error");
-    const button = document.createElement("button");
-    button.type = "submit"; button.className = "primary-btn"; button.textContent = "Verify and continue";
-    const error = document.createElement("p"); error.id = "totp-error"; error.className = "error-text"; error.setAttribute("role", "alert");
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const code = input.value.trim();
-      if (!/^\d{6}$/.test(code)) {
-        error.textContent = "Enter the 6-digit code from your authenticator app.";
-        input.focus();
-        return;
-      }
-      error.textContent = "";
-      button.disabled = true;
-      try { await login(code); }
-      catch (err) { error.textContent = err.message; button.disabled = false; }
-    });
-    field.append(label, input);
-    form.append(field, button, error);
-    card.append(h2, p, form);
-    loginScreen.append(card);
-    return;
-  }
-
-  document.getElementById("login-screen").innerHTML = "<div class=\"panel-card\"><h2>🔒 Telegram required</h2><p class=\"muted\">For security, the admin panel is available only from the official Telegram bot.</p></div>";
+  renderModernMfaLogin();
 }
 
 main();
+
