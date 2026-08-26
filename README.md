@@ -98,19 +98,25 @@ Safari Games hosts four distinct server-authoritative gaming engines:
 
      **Step 1 — HMAC digest:**
 
-     ![digest = HMAC-SHA256(server_seed, round_id)](https://latex.codecogs.com/svg.image?\text{digest}=\text{HMAC-SHA256}(\text{server\_seed},\,\text{round\_id}))
+```math
+\text{digest} = \text{HMAC-SHA256}(\text{server\_seed},\ \text{round\_id})
+```
 
-     **Step 2 — Uniform random value r ∈ [0, 1):**
+     **Step 2 — Uniform random value** $r \in [0, 1)$:
 
-     ![r = int(digest[0:13], 16) / 2^52](https://latex.codecogs.com/svg.image?r=\frac{\text{int}(\text{digest}[0{:}13],\,16)}{2^{52}},\quad{}r\in[0,1))
+```math
+r = \frac{\text{int}(\text{digest}[0:13],\ 16)}{2^{52}}
+```
 
      **Step 3 — Crash point:**
 
-     ![crash_point = max(1.00, min(round((1 - house_edge) / (1 - r), 2), max_cap))](https://latex.codecogs.com/svg.image?\text{crash\_point}=\max\!\left(1.00,\,\min\!\left(\text{round}\!\left(\frac{1-\text{house\_edge}}{1-r},2\right),\text{max\_cap}\right)\right))
+```math
+\text{crash\_point} = \max\!\left(1.00,\ \min\!\left(\text{round}\!\left(\frac{1 - \text{house\_edge}}{1 - r},\ 2\right),\ \text{max\_cap}\right)\right)
+```
 
   4. Upon round crash, `server_seed` is revealed via `/api/aviator/round/{round_id}/verify` and WebSocket for instant independent verification.
 - **Growth Curve & WebSocket Broadcast:**
-  Live multiplier ![m(t) = min(e^(0.15·t), crash_point)](https://latex.codecogs.com/svg.image?m(t)=\min(e^{0.15\cdot{}t},\,\text{crash\_point})) is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_TICK_SECONDS`).
+  Live multiplier $m(t) = \min(e^{0.15 \cdot t},\ \text{crash\_point})$ is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_TICK_SECONDS`).
 - **Dual Betting Decks:**
   Players can place two simultaneous, independent wagers per round (`bet_slot` 1 and `bet_slot` 2) with independent auto-cashout multipliers.
 - **Server-Side Auto-Cashout:**
@@ -122,17 +128,22 @@ Safari Games hosts four distinct server-authoritative gaming engines:
 - **Deterministic Wall-Clock Cycle (`src/services/keno_service.py`):**
   Global round IDs are synchronized to UTC epoch time:
 
-  ![round_id = floor(now_ms / cycle_ms)](https://latex.codecogs.com/svg.image?\text{round\_id}=\left\lfloor\frac{\text{now\_ms}}{\text{cycle\_ms}}\right\rfloor)
+```math
+\text{round\_id} = \left\lfloor \frac{\text{now\_ms}}{\text{cycle\_ms}} \right\rfloor
+```
 
-  ![cycle_duration = 60s + 40s + 6s = 106s](https://latex.codecogs.com/svg.image?\text{cycle\_duration}=60\text{s}+40\text{s}+6\text{s}=106\text{s})
+```math
+\text{cycle\_duration} = 60\text{s (Betting)} + 40\text{s (Draw)} + 6\text{s (Result)} = 106\text{s}
+```
 
-  *(60 s Betting Window + 40 s 20-Ball Draw Animation + 6 s Result Display)*
 - **Draw Mechanics:**
   Upon betting window closure, 20 unique winning numbers from 1–80 are drawn using `secrets.SystemRandom().sample(range(1, 81), 20)`.
 - **Exact Hypergeometric Distribution Math:**
   Paytables are tuned to exact mathematical probabilities using the hypergeometric PMF:
 
-  ![P(hits=k) = C(K,k)*C(80-K,20-k) / C(80,20)](https://latex.codecogs.com/svg.image?P(\text{hits}=k)=\frac{\binom{K}{k}\binom{80-K}{20-k}}{\binom{80}{20}},\quad{}K=\text{player\,picks},\;k=\text{matches})
+```math
+P(\text{hits} = k) = \frac{\dbinom{K}{k}\dbinom{80-K}{20-k}}{\dbinom{80}{20}} \qquad K = \text{player picks},\quad k = \text{matches}
+```
 
 - **Limits & Safeguards:** Maximum 5 tickets per player per round; 10,000 ETB maximum payout cap per ticket.
 
