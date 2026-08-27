@@ -1,5 +1,3 @@
-version: '3.8'
-
 # Production compose file for EC2 deployment.
 #
 # This file contains ONLY the three services that should run on the server:

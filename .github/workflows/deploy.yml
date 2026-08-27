@@ -145,8 +145,11 @@ jobs:
           IMAGE_TAG=${{ steps.vars.outputs.image_tag }} \
             docker compose -f docker-compose.production.yml up -d --build --remove-orphans
 
-          # Prune dangling images to keep EBS usage low
-          docker image prune -f
+          # Prune all unused images (including previous tagged bingo-app versions)
+          docker image prune -a -f
+
+          # Prune build cache older than 24 hours to prevent BuildKit disk bloat
+          docker builder prune -f --filter "until=24h"
           ENDSSH
 
       - name: Wait for API health check

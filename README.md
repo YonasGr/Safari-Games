@@ -122,7 +122,7 @@ $$
 $$
 
 $$
-\text{Real Winnings} = \text{round}\!\left(\text{Prize Pool} \times \frac{\text{Pool}_{\text{real}}}{\text{Pool}_{\text{total}}}\right)
+\text{Real Winnings} = \text{round}\left(\text{Prize Pool} \times \frac{\text{Pool}_{\text{real}}}{\text{Pool}_{\text{total}}}\right)
 \qquad
 \text{Bonus Winnings} = \text{Prize Pool} - \text{Real Winnings}
 $$
@@ -168,7 +168,7 @@ $$
 **Step 1 — HMAC digest**
 
 $$
-\text{digest} = \text{HMAC-SHA256}(\text{server\_seed},\ \text{round\_id})
+\text{digest} = \text{HMAC-SHA256}(\text{server seed},\ \text{round id})
 $$
 
 **Step 2 — Uniform random value** $r \in [0, 1)$
@@ -180,7 +180,7 @@ $$
 **Step 3 — Crash point**
 
 $$
-\text{crash\_point} = \max\!\left(1.00,\ \min\!\left(\text{round}\!\left(\frac{1 - \text{house\_edge}}{1 - r},\ 2\right),\ \text{max\_cap}\right)\right)
+\text{crash point} = \max\left(1.00,\ \min\left(\text{round}\left(\frac{1 - \text{house edge}}{1 - r},\ 2\right),\ \text{max cap}\right)\right)
 $$
 
 4. On crash, `server_seed` is revealed via `GET /api/aviator/round/{round_id}/verify` and over WebSocket, enabling instant independent verification.
@@ -188,7 +188,7 @@ $$
 **Growth curve & broadcast** — the live multiplier
 
 $$
-m(t) = \min\!\left(e^{0.15t},\ \text{crash\_point}\right)
+m(t) = \min\left(e^{0.15t},\ \text{crash point}\right)
 $$
 
 is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_TICK_SECONDS`).
@@ -207,11 +207,11 @@ is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_
 - **Deterministic wall-clock cycle** (`src/services/keno_service.py`) — global round IDs are synchronized to UTC epoch time:
 
 $$
-\text{round\_id} = \left\lfloor \frac{\text{now\_ms}}{\text{cycle\_ms}} \right\rfloor
+\text{round id} = \left\lfloor \frac{\text{now ms}}{\text{cycle ms}} \right\rfloor
 $$
 
 $$
-\text{cycle\_duration} = \underbrace{60\text{s}}_{\text{Betting}} + \underbrace{40\text{s}}_{\text{Draw}} + \underbrace{6\text{s}}_{\text{Result}} = 106\text{s}
+\text{cycle duration} = \underbrace{60\text{s}}_{\text{Betting}} + \underbrace{40\text{s}}_{\text{Draw}} + \underbrace{6\text{s}}_{\text{Result}} = 106\text{s}
 $$
 
 - **Draw mechanics** — once the betting window closes, 20 unique winning numbers from 1–80 are drawn via `secrets.SystemRandom().sample(range(1, 81), 20)`.
