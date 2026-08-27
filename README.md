@@ -46,11 +46,11 @@ Safari Games brings four server-authoritative games, a Telegram bot, a web/TMA c
 Before an Aviator round, the server publishes a hash of its secret seed. After the round, it reveals the seed so the client can verify the commitment and reproduce the round value.
 
 $$
-\mathrm{commitment} = \operatorname{SHA256}(\mathrm{server\_seed})
+\mathrm{commitment} = \mathrm{SHA256}(\mathrm{server\_seed})
 $$
 
 $$
-r = \frac{\operatorname{int}(\mathrm{HMAC\text{-}SHA256}(\mathrm{server\_seed},\ \mathrm{round\_id})[0:13],\ 16)}{2^{52}}
+r = \frac{\mathrm{int}(\mathrm{HMAC-SHA256}(\mathrm{server\_seed},\ \mathrm{round\_id})[0{:}13],\ 16)}{2^{52}}
 $$
 
 The verification endpoint is `GET /api/aviator/round/{round_id}/verify`. See the [API reference](API_REFERENCE.md) for the contract and the implementation in [`src/services/aviator_service.py`](src/services/aviator_service.py).
