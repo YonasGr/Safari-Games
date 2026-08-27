@@ -35,7 +35,8 @@ class PlayerRepository(BaseRepository):
         return [str(row["telegram_id"]) for row in rows if row.get("telegram_id")]
 
     async def count(self) -> int:
-        return await self._fetchval("SELECT COUNT(*) FROM players")
+        val = await self._fetchval("SELECT COUNT(*) FROM players")
+        return int(val or 0)
 
     async def list_by_ids(self, player_ids: Iterable[str]) -> List[Player]:
         """Batch lookup for admin/history views; avoids one query per row."""

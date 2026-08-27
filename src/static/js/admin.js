@@ -825,15 +825,16 @@ function renderUserGrowthBarChart(growthData) {
     const barHeight = Math.max(Math.round((item.count / maxCount) * (chartHeight - 40)), 6);
     const x = gap + idx * (barWidth + gap);
     const y = chartHeight - 25 - barHeight;
-    const dayLabel = item.date ? item.date.slice(5) : `D${idx + 1}`;
+    const dateStr = String(item.day || item.date || "");
+    const dayLabel = dateStr.length >= 5 ? dateStr.slice(5) : `D${idx + 1}`;
 
     barsSvg += `
       <g class="bar-group">
         <!-- Background Track -->
         <rect x="${x}" y="10" width="${barWidth}" height="${chartHeight - 35}" rx="8" ry="8" fill="#f1f5f9" />
         <!-- Value Bar -->
-        <rect class="bar-rect" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="8" ry="8" fill="#0f3e36" data-count="${item.count}" data-date="${item.date}">
-          <title>${item.date}: ${item.count} new users</title>
+        <rect class="bar-rect" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="8" ry="8" fill="#0f3e36" data-count="${item.count}" data-date="${dateStr}">
+          <title>${dateStr}: ${item.count} new users</title>
         </rect>
         <!-- Value Label -->
         <text x="${x + barWidth / 2}" y="${Math.max(y - 6, 12)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${item.count}</text>
@@ -1650,33 +1651,38 @@ document.getElementById("add-admin-form")?.addEventListener("submit", async (e) 
 async function loadSettings() {
   try {
     const s = await api("/api/admin/settings");
-    document.getElementById("s-stake").value = s.stake_amount;
-    document.getElementById("s-bonus").value = s.free_credit_amount;
-    document.getElementById("s-referral-bonus").value = s.referral_bonus;
-    document.getElementById("s-referral-cap").value = s.max_referrals_per_user;
-    document.getElementById("s-countdown").value = s.lobby_countdown_seconds;
-    document.getElementById("s-draw-interval").value = s.draw_interval;
-    document.getElementById("s-min-dep").value = s.min_deposit;
-    document.getElementById("s-max-dep").value = s.max_deposit;
-    document.getElementById("s-min-wd").value = s.min_withdrawal;
-    document.getElementById("s-max-wd").value = s.max_withdrawal;
-    document.getElementById("s-payout").value = s.payout_ratio;
-    document.getElementById("s-cards-per-player").value = s.cards_per_player;
-    document.getElementById("s-min-players").value = s.min_players_to_start;
-    document.getElementById("s-cartela-min").value = s.cartela_min;
-    document.getElementById("s-cartela-max").value = s.cartela_max;
-    document.getElementById("s-timeout").value = s.game_inactivity_timeout_minutes;
-    document.getElementById("s-support-contact").value = s.support_contact || "@safric_support_1";
-    document.getElementById("s-deposits-enabled").checked = s.deposits_enabled !== false;
-    document.getElementById("s-bot-enabled-real-10").checked = !!s.bot_enabled_real_10;
-    document.getElementById("s-bot-enabled-real-50").checked = !!s.bot_enabled_real_50;
-    document.getElementById("s-bot-enabled-bonus").checked = !!s.bot_enabled_bonus;
-    document.getElementById("s-max-bots-real-10").value = s.max_bots_real_10 || 10;
-    document.getElementById("s-max-bots-real-50").value = s.max_bots_real_50 || 10;
-    document.getElementById("s-max-bots-bonus").value = s.max_bots_bonus || 10;
-    document.getElementById("s-stake-real-50").value = s.stake_amount_real_50 || 50;
-    document.getElementById("s-stake-bonus").value = s.stake_amount_bonus || 10;
+    if (!s) return;
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
+
+    setVal("s-stake", s.stake_amount);
+    setVal("s-bonus", s.free_credit_amount);
+    setVal("s-referral-bonus", s.referral_bonus);
+    setVal("s-referral-cap", s.max_referrals_per_user);
+    setVal("s-countdown", s.lobby_countdown_seconds);
+    setVal("s-draw-interval", s.draw_interval);
+    setVal("s-min-dep", s.min_deposit);
+    setVal("s-max-dep", s.max_deposit);
+    setVal("s-min-wd", s.min_withdrawal);
+    setVal("s-max-wd", s.max_withdrawal);
+    setVal("s-payout", s.payout_ratio);
+    setVal("s-cards-per-player", s.cards_per_player);
+    setVal("s-min-players", s.min_players_to_start);
+    setVal("s-cartela-min", s.cartela_min);
+    setVal("s-cartela-max", s.cartela_max);
+    setVal("s-timeout", s.game_inactivity_timeout_minutes);
+    setVal("s-support-contact", s.support_contact || "@safric_support_1");
+    setChk("s-deposits-enabled", s.deposits_enabled !== false);
+    setChk("s-bot-enabled-real-10", !!s.bot_enabled_real_10);
+    setChk("s-bot-enabled-real-50", !!s.bot_enabled_real_50);
+    setChk("s-bot-enabled-bonus", !!s.bot_enabled_bonus);
+    setVal("s-max-bots-real-10", s.max_bots_real_10 || 10);
+    setVal("s-max-bots-real-50", s.max_bots_real_50 || 10);
+    setVal("s-max-bots-bonus", s.max_bots_bonus || 10);
+    setVal("s-stake-real-50", s.stake_amount_real_50 || 50);
+    setVal("s-stake-bonus", s.stake_amount_bonus || 10);
   } catch (err) {
+    console.error("loadSettings error:", err);
     toast("Failed to load System Settings", "error");
   }
 }
@@ -1855,22 +1861,30 @@ function updateEstimatedRtp() {
 async function loadSlotsSettings() {
   try {
     const s = await api("/api/admin/slots/settings");
-    document.getElementById("ss-enabled").checked = s.enabled !== false;
-    document.getElementById("ss-admin-only").checked = s.admin_only_mode !== false;
-    if (document.getElementById("ss-stop-loss-enabled")) document.getElementById("ss-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
-    if (document.getElementById("ss-daily-loss-limit")) document.getElementById("ss-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
-    document.getElementById("ss-coin-bet-options").value = (s.coin_bet_options || []).join(", ");
-    document.getElementById("ss-default-coin-bet").value = s.default_coin_bet;
-    document.getElementById("ss-default-lines").value = s.default_active_lines;
-    document.getElementById("ss-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
-    document.getElementById("ss-deposit-bonus-percent").value = s.deposit_bonus_percent;
-    document.getElementById("slots-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
-    renderSlotsPaytableEditor(s.symbol_weights, s.payouts);
+    if (!s) return;
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.textContent = val; };
+
+    setChk("ss-enabled", s.enabled !== false);
+    setChk("ss-admin-only", s.admin_only_mode !== false);
+    setChk("ss-stop-loss-enabled", s.stop_loss_enabled !== false);
+    setVal("ss-daily-loss-limit", s.daily_loss_limit ?? 5000);
+    setVal("ss-coin-bet-options", (s.coin_bet_options || []).join(", "));
+    setVal("ss-default-coin-bet", s.default_coin_bet);
+    setVal("ss-default-lines", s.default_active_lines);
+    setChk("ss-deposit-bonus-enabled", s.deposit_bonus_enabled !== false);
+    setVal("ss-deposit-bonus-percent", s.deposit_bonus_percent);
+    setTxt("slots-settings-beta-tag", s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC");
+    
+    if (s.symbol_weights && s.payouts && document.getElementById("slots-paytable-editor-rows")) {
+      renderSlotsPaytableEditor(s.symbol_weights, s.payouts);
+    }
     if (typeof s.estimated_rtp === "number") {
-      const rtpEl = document.getElementById("ss-estimated-rtp");
-      rtpEl.textContent = `${s.estimated_rtp}%`;
+      setTxt("ss-estimated-rtp", `${s.estimated_rtp}%`);
     }
   } catch (err) {
+    console.error("loadSlotsSettings error:", err);
     toast("Failed to load Fruit Slots settings", "error");
   }
 }
@@ -2008,24 +2022,33 @@ function updateKenoEstimatedRtp() {
 async function loadKenoSettings() {
   try {
     const s = await api("/api/admin/keno/settings");
-    document.getElementById("ks-enabled").checked = s.enabled !== false;
-    document.getElementById("ks-admin-only").checked = s.admin_only_mode !== false;
-    if (document.getElementById("ks-stop-loss-enabled")) document.getElementById("ks-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
-    if (document.getElementById("ks-daily-loss-limit")) document.getElementById("ks-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
-    document.getElementById("ks-bet-options").value = (s.bet_options || []).join(", ");
-    document.getElementById("ks-default-bet").value = s.default_bet;
-    if (document.getElementById("ks-max-payout")) document.getElementById("ks-max-payout").value = s.max_payout_per_ticket ?? 10000;
-    if (document.getElementById("ks-max-tickets")) document.getElementById("ks-max-tickets").value = s.max_tickets_per_player ?? 5;
-    document.getElementById("ks-bet-window").value = s.bet_window_seconds;
-    document.getElementById("ks-draw-interval").value = s.draw_interval_seconds;
-    document.getElementById("ks-result-pause").value = s.result_pause_seconds;
-    document.getElementById("ks-deposit-bonus-enabled").checked = s.deposit_bonus_enabled !== false;
-    document.getElementById("ks-deposit-bonus-percent").value = s.deposit_bonus_percent;
-    document.getElementById("keno-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+    if (!s) return;
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.textContent = val; };
+
+    setChk("ks-enabled", s.enabled !== false);
+    setChk("ks-admin-only", s.admin_only_mode !== false);
+    setChk("ks-stop-loss-enabled", s.stop_loss_enabled !== false);
+    setVal("ks-daily-loss-limit", s.daily_loss_limit ?? 5000);
+    setVal("ks-bet-options", (s.bet_options || []).join(", "));
+    setVal("ks-default-bet", s.default_bet);
+    setVal("ks-max-payout", s.max_payout_per_ticket ?? 10000);
+    setVal("ks-max-tickets", s.max_tickets_per_player ?? 5);
+    setVal("ks-bet-window", s.bet_window_seconds);
+    setVal("ks-draw-interval", s.draw_interval_seconds);
+    setVal("ks-result-pause", s.result_pause_seconds);
+    setChk("ks-deposit-bonus-enabled", s.deposit_bonus_enabled !== false);
+    setVal("ks-deposit-bonus-percent", s.deposit_bonus_percent);
+    setTxt("keno-settings-beta-tag", s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC");
+    
     _kenoEditorPayouts = JSON.parse(JSON.stringify(s.payouts || {}));
-    renderKenoPaytableTabs();
-    renderKenoPaytableRows();
+    if (document.getElementById("keno-settings-paytable-tabs")) {
+      renderKenoPaytableTabs();
+      renderKenoPaytableRows();
+    }
   } catch (err) {
+    console.error("loadKenoSettings error:", err);
     toast("Failed to load Keno settings", "error");
   }
 }
@@ -2082,19 +2105,25 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
 async function loadAviatorSettings() {
   try {
     const s = await api("/api/admin/aviator/settings");
-    document.getElementById("as-enabled").checked = s.enabled !== false;
-    document.getElementById("as-admin-only").checked = s.admin_only_mode !== false;
-    if (document.getElementById("as-stop-loss-enabled")) document.getElementById("as-stop-loss-enabled").checked = s.stop_loss_enabled !== false;
-    if (document.getElementById("as-daily-loss-limit")) document.getElementById("as-daily-loss-limit").value = s.daily_loss_limit ?? 5000;
-    document.getElementById("as-min-bet").value = s.min_bet;
-    document.getElementById("as-max-bet").value = s.max_bet;
-    document.getElementById("as-house-edge").value = s.house_edge_percent;
-    document.getElementById("as-growth-rate").value = s.growth_rate;
-    document.getElementById("as-betting-window").value = s.betting_window_seconds;
-    document.getElementById("as-crashed-pause").value = s.crashed_pause_seconds;
-    document.getElementById("as-max-cap").value = s.max_multiplier_cap;
-    document.getElementById("aviator-settings-beta-tag").textContent = s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC";
+    if (!s) return;
+    const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.value = val; };
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el && val !== undefined && val !== null) el.textContent = val; };
+
+    setChk("as-enabled", s.enabled !== false);
+    setChk("as-admin-only", s.admin_only_mode !== false);
+    setChk("as-stop-loss-enabled", s.stop_loss_enabled !== false);
+    setVal("as-daily-loss-limit", s.daily_loss_limit ?? 5000);
+    setVal("as-min-bet", s.min_bet);
+    setVal("as-max-bet", s.max_bet);
+    setVal("as-house-edge", s.house_edge_percent);
+    setVal("as-growth-rate", s.growth_rate);
+    setVal("as-betting-window", s.betting_window_seconds);
+    setVal("as-crashed-pause", s.crashed_pause_seconds);
+    setVal("as-max-cap", s.max_multiplier_cap);
+    setTxt("aviator-settings-beta-tag", s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC");
   } catch (e) {
+    console.error("loadAviatorSettings error:", e);
     toast("Failed to load Aviator settings", "error");
   }
 }
@@ -2430,52 +2459,58 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
 async function loadEconomy() {
   try {
     const data = await api("/api/admin/economy");
-    const s = data.summary;
+    const s = data.summary || {};
 
     // Live wallet liabilities cards
-    document.getElementById("economy-wallets").innerHTML = [
-      { label: "Real Cash Pool", value: money(s.total_real_balance), sub: "Player cash liability", accent: "#0f3e36" },
-      { label: "Bonus Balance", value: money(s.total_bonus_balance), sub: "Free promotional credits", accent: "#3b82f6" },
-      { label: "Won Cash Reserves", value: money(s.total_won_balance), sub: "Withdrawable player profit", accent: "#d97706" },
-    ].map((k) => `
-      <div class="kpi-card">
-        <div class="kpi-top">
-          <span class="kpi-label">${k.label}</span>
-          <span class="trend-badge positive">Live</span>
+    const walletsEl = document.getElementById("economy-wallets");
+    if (walletsEl) {
+      walletsEl.innerHTML = [
+        { label: "Real Cash Pool", value: money(s.total_real_balance || 0), sub: "Player cash liability", accent: "#0f3e36" },
+        { label: "Bonus Balance", value: money(s.total_bonus_balance || 0), sub: "Free promotional credits", accent: "#3b82f6" },
+        { label: "Won Cash Reserves", value: money(s.total_won_balance || 0), sub: "Withdrawable player profit", accent: "#d97706" },
+      ].map((k) => `
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">${k.label}</span>
+            <span class="trend-badge positive">Live</span>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-number" style="color:${k.accent};">${k.value}</span>
+          </div>
+          <div class="kpi-footer-note">${k.sub}</div>
         </div>
-        <div class="kpi-value-row">
-          <span class="kpi-number" style="color:${k.accent};">${k.value}</span>
-        </div>
-        <div class="kpi-footer-note">${k.sub}</div>
-      </div>
-    `).join("");
+      `).join("");
+    }
 
     // 30-Day SVG Money Flow Chart
     renderEconomyMoneyFlowChart(data.time_series || []);
 
     // Lifetime totals, grouped logically
-    document.getElementById("economy-summary").innerHTML = [
-      { label: "Total Deposited", value: money(s.total_deposited), accent: "#15803d" },
-      { label: "Total Withdrawn", value: money(s.total_withdrawn), accent: "#dc2626" },
-      { label: "Gross Stakes", value: money(s.total_stakes_collected), accent: "#3b82f6" },
-      { label: "Total Payouts", value: money(s.total_payouts), accent: "#d97706" },
-      { label: "Net House Margin", value: money(s.net_house_margin), accent: s.net_house_margin >= 0 ? "#15803d" : "#dc2626" },
-      { label: "Total Refunds", value: money(s.total_refunds), accent: "#64748b" },
-      { label: "Free Credit Issued", value: money(s.total_free_credit_issued), accent: "#8b5cf6" },
-      { label: "Referral Bonuses", value: money(s.total_referral_bonuses), accent: "#10b981" },
-      { label: "Active Wallets", value: s.active_wallets.toLocaleString(), accent: "#0f172a" },
-      { label: "Deposit Transactions", value: `${s.deposit_count} txns`, accent: "#15803d" },
-      { label: "Withdrawal Transactions", value: `${s.withdrawal_count} txns`, accent: "#dc2626" },
-      { label: "Stake Transactions", value: `${s.stake_count} txns`, accent: "#3b82f6" },
-    ].map((k) => `
-      <div class="kpi-card" style="min-height:90px;padding:0.9rem 1.1rem;">
-        <span class="kpi-label">${k.label}</span>
-        <span class="kpi-number" style="font-size:1.15rem;color:${k.accent};">${k.value}</span>
-      </div>
-    `).join("");
+    const summaryEl = document.getElementById("economy-summary");
+    if (summaryEl) {
+      summaryEl.innerHTML = [
+        { label: "Total Deposited", value: money(s.total_deposited || 0), accent: "#15803d" },
+        { label: "Total Withdrawn", value: money(s.total_withdrawn || 0), accent: "#dc2626" },
+        { label: "Gross Stakes", value: money(s.total_stakes_collected || 0), accent: "#3b82f6" },
+        { label: "Total Payouts", value: money(s.total_payouts || 0), accent: "#d97706" },
+        { label: "Net House Margin", value: money(s.net_house_margin || 0), accent: (s.net_house_margin || 0) >= 0 ? "#15803d" : "#dc2626" },
+        { label: "Total Refunds", value: money(s.total_refunds || 0), accent: "#64748b" },
+        { label: "Free Credit Issued", value: money(s.total_free_credit_issued || 0), accent: "#8b5cf6" },
+        { label: "Referral Bonuses", value: money(s.total_referral_bonuses || 0), accent: "#10b981" },
+        { label: "Active Wallets", value: (s.active_wallets || 0).toLocaleString(), accent: "#0f172a" },
+        { label: "Deposit Transactions", value: `${s.deposit_count || 0} txns`, accent: "#15803d" },
+        { label: "Withdrawal Transactions", value: `${s.withdrawal_count || 0} txns`, accent: "#dc2626" },
+        { label: "Stake Transactions", value: `${s.stake_count || 0} txns`, accent: "#3b82f6" },
+      ].map((k) => `
+        <div class="kpi-card" style="min-height:90px;padding:0.9rem 1.1rem;">
+          <span class="kpi-label">${k.label}</span>
+          <span class="kpi-number" style="font-size:1.15rem;color:${k.accent};">${k.value}</span>
+        </div>
+      `).join("");
+    }
 
-    renderLeaderList("depositors", data.top_depositors);
-    renderLeaderList("winners", data.top_winners);
+    renderLeaderList("depositors", data.top_depositors || []);
+    renderLeaderList("winners", data.top_winners || []);
     wireLeaderToggle();
     wireEconomySearch();
 
