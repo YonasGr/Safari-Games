@@ -1,20 +1,28 @@
-## 2026-08-24T14:02:45Z
-You are Explorer 3 (teamwork_preview_explorer_survey_3).
-Your working directory is: /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3/
-Project root: /home/jonah/Github/bingo
-Requirement file: /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md
+## 2026-08-27T09:30:54Z
 
-MANDATORY FIRST STEP: Read /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md.
+<USER_REQUEST>
+You are teamwork_preview_explorer_survey_3.
+Your working directory is: /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3
+Your original user request file is: /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md
 
-YOUR MISSION:
-Perform a deep technical exploration of the repository's infrastructure, deployment configurations, and documentation ecosystem:
-1. Inspect Dockerfiles, docker-compose configurations, Caddyfile / reverse proxy configs, Cloudflare tunnel setups (`cloudflared/`, etc.).
-2. Inspect startup scripts, management CLI tools, database migration commands, and systemd or process manager configs.
-3. Catalog and verify ALL existing documentation files in the repo (e.g. `DEPLOYMENT.md`, `API_REFERENCE.md`, `ETHIO_BINGO_GUIDE.md`, `FRUIT_REELS_RTP_GUIDE.md`, `PRODUCT.md`, `ARCHITECTURE.md`, etc.), verifying their titles, purposes, and relative paths so we can build a 100% accurate documentation index.
-4. Verify step-by-step local development setup, environment variable requirements (`.env.example`), and production deployment steps.
+You MUST read /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md first.
 
-OUTPUT REQUIREMENTS:
-- Keep an active progress.md in your working directory.
-- Write your comprehensive findings to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3/analysis.md`.
-- Write your final handoff report to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3/handoff.md`.
-- When done, send a message to orchestrator_1 with a summary and the path to your handoff.md.
+Investigate the codebase for:
+R5. Cache-Busting & Automatic Session Resume & Test Suite Baseline
+- Check `src/api/main.py` for `APP_VERSION`, template context / static asset URLs for cache-busting.
+- Check `/api/admin/me` endpoint in backend and how admin session resume is handled upon page load in `admin.js` without requiring redundant TOTP logins.
+- Run `./.venv/bin/pytest` and inspect test files in `tests/` to verify current test suite status across all 170+ tests.
+- Identify any existing test failures or regressions.
+
+Deliver a comprehensive handoff.md in /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3/handoff.md detailing:
+1. Exact file paths examined.
+2. Current implementation status of R5.
+3. Current pytest results (test count, pass/fail breakdown, test execution output).
+4. Specific gaps, bugs, and proposed precise fixes.
+5. Send a message to caller when done.
+
+</USER_REQUEST>
+
+## 2026-08-27T09:34:00Z
+Stream interrupted resume signal received. Continuing exploration and handoff generation.
+

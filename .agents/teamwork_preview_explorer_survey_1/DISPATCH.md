@@ -1,24 +1,21 @@
-## 2026-08-24T14:02:45Z
-You are Explorer 1 (teamwork_preview_explorer_survey_1).
-Your working directory is: /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_1/
-Project root: /home/jonah/Github/bingo
-Requirement file: /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md
+## 2026-08-27T09:30:54Z
+Investigate the codebase for:
+R1. Responsive Mobile & Desktop Layout Architecture
+- Check HTML templates (e.g., in src/templates/ or static files) and CSS stylesheets (e.g., src/static/css/admin.css)
+- Check `.command-sidebar` desktop fixed solid-backgrounded (#ffffff) styling vs mobile (<=860px) hidden from flow.
+- Check topbar and `.bottom-nav` rendering on mobile/tablet (<=860px).
+- Check brand tile "SB" / "Safric Admin" collision with "System Settings" / "Live operations" in topbar.
+- Check fluid card grids and table wrappers for Telegram Mini App mobile view.
 
-MANDATORY FIRST STEP: Read /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md.
+R2. Bankio Color Palette & High-Contrast Typography
+- Canvas background `#f4f6f8`
+- Cards & Surfaces `#ffffff` with subtle borders `#e2e8f0` and soft elevation shadows.
+- Primary Brand: Deep Forest Emerald `#0f3e36`, Hover `#0b2e28`, Accent `#10b981`, Light pill tints `#e6f4f1`.
+- Text & Headings: High-contrast slate and charcoal (`#0f172a` for titles, `#334155` for body, `#64748b` for secondary labels).
+- Check all text, table cells, form inputs, buttons for high contrast and eliminate any white-on-white or low contrast text.
 
-YOUR MISSION:
-Perform a deep technical exploration of the repository's backend, game engines, services, and data models:
-1. Identify all backend services, Python frameworks (FastAPI/Flask/aiohttp/etc.), directory structures, entrypoints, and runtime processes.
-2. Investigate the core game systems:
-   - Ethio Bingo engine, card generation, game loop, caller/numbers drawn, winning patterns.
-   - Fruit Reels slot engine, reels, RNG, RTP configuration, payout tables.
-   - Aviator / crash game engine, multiplier curve, cashout logic, round lifecycle.
-3. Investigate bots, bot engines, background workers, event loops, and WebSocket managers.
-4. Investigate database systems, ORM/models, migrations (Alembic/SQLAlchemy/etc.), and state storage (Redis/PostgreSQL/SQLite).
-5. Document all environment variables, service port mappings, and inter-service communication protocols.
-
-OUTPUT REQUIREMENTS:
-- Keep an active progress.md in your working directory.
-- Write your comprehensive findings to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_1/analysis.md`.
-- Write your final handoff report to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_1/handoff.md`.
-- When done, send a message to orchestrator_1 with a summary and the path to your handoff.md.
+Deliver a comprehensive handoff.md in /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_1/handoff.md detailing:
+1. Exact file paths examined.
+2. Current implementation status vs requirements.
+3. Specific gaps, bugs, and proposed precise fixes.
+4. Send a message to caller when done.

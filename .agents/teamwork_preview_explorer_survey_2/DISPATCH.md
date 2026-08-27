@@ -1,21 +1,20 @@
-## 2026-08-24T14:02:45Z
-You are Explorer 2 (teamwork_preview_explorer_survey_2).
-Your working directory is: /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_2/
-Project root: /home/jonah/Github/bingo
-Requirement file: /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md
+## 2026-08-27T09:30:54Z
 
-MANDATORY FIRST STEP: Read /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md.
+Investigate the codebase for:
+R3. Economy Tab Data Loading & Chart Rendering
+- Examine `src/static/js/admin.js` (and any related JS files)
+- Check `loadEconomy()` function, API response handling, and null safety.
+- Check wallet liabilities, 30-day SVG money flow chart rendering, lifetime transactional metrics, and sub-game breakdowns (Slots, Keno, Aviator).
+- Identify any potential `TypeError`, missing data properties, or toast failure triggers.
 
-YOUR MISSION:
-Perform a deep technical exploration of the repository's frontend, bot user interfaces, admin panels, and player interaction flows:
-1. Identify all frontend applications (React/Vue/vanilla JS/HTML/templates), admin dashboards, operator panels, and cashier interfaces.
-2. Investigate Telegram bots, bot handlers, bot commands, Telegram WebApp / Mini App integrations, and interactive menus.
-3. Investigate the UI/UX player flows for each game (Bingo card selection/purchase, Fruit Reels spin/bet controls, Aviator bet/cashout interface).
-4. Identify all static assets, sound files, WebSockets/APIs used by frontends, and auth/session management mechanisms.
-5. Document the complete client-to-backend data flows and event protocols.
+R4. Configuration & Settings Tab Error Remediation & Permissions
+- Check `loadSettings()`, `loadSlotsSettings()`, `loadKenoSettings()`, `loadAviatorSettings()` in `admin.js`.
+- Check defensive loading of settings values into form controls.
+- Check handling of permission checks (Super Admin vs Admin) so unauthorized endpoints don't trigger cascading error toasts or break UI tab switching.
+- Check paytable editors and sliders DOM synchronization.
 
-OUTPUT REQUIREMENTS:
-- Keep an active progress.md in your working directory.
-- Write your comprehensive findings to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_2/analysis.md`.
-- Write your final handoff report to `/home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_2/handoff.md`.
-- When done, send a message to orchestrator_1 with a summary and the path to your handoff.md.
+Deliver a comprehensive handoff.md in /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_2/handoff.md detailing:
+1. Exact file paths and line ranges examined.
+2. Current implementation status vs requirements.
+3. Specific gaps, bugs, and proposed precise fixes.
+4. Send a message to caller when done.

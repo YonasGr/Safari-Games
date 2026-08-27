@@ -1,77 +1,84 @@
-# BRIEFING — 2026-08-24T14:44:24Z
+# BRIEFING — 2026-08-27T10:17:00Z
 
 ## Mission
-Analyze the entire repository and rewrite the root README.md from scratch into a modern, polished, high-level documentation portal that accurately reflects all services, games, bots, architecture, deployment, and doc links.
+Execute the Safric Admin Panel design overhaul, responsiveness hardening, and error remediation per ORIGINAL_REQUEST.md.
 
 ## 🔒 My Identity
 - Archetype: orchestrator
-- Roles: orchestrator, user_liaison, human_reporter, successor
+- Roles: [orchestrator, user_liaison, human_reporter, successor]
 - Working directory: /home/jonah/Github/bingo/.agents/orchestrator_1
 - Original parent: parent
-- Original parent conversation ID: 73f5771c-8963-4416-85db-82fa93ded760
+- Original parent conversation ID: 87daf39b-205c-4e38-9489-607c6eec3279
 
 ## 🔒 My Workflow
-- **Pattern**: Project
-- **Scope document**: /home/jonah/Github/bingo/PROJECT.md
-1. **Decompose**: Assess scope, run Survey phase with 3 Explorers, create PROJECT.md with architecture, inventory, and milestones.
+- **Pattern**: Project Pattern
+- **Scope document**: /home/jonah/Github/bingo/.agents/PROJECT.md
+1. **Decompose**: Survey codebase with 3 Explorers, decompose into milestones (R1-R5 & E2E Testing).
 2. **Dispatch & Execute**:
-   - Direct iteration loop: Explorer (3) -> Worker (1) -> Reviewer (2) -> Challenger (2) -> Auditor (1) -> Gate.
-3. **On failure**: Retry -> Replace -> Skip -> Redistribute -> Redesign -> Escalate.
-4. **Succession**: Self-succeed at 16 spawns.
+   - **Direct (iteration loop)**: Explorer -> Worker -> Reviewer -> Challenger -> Auditor -> Gate
+3. **On failure** (in this order): Retry, Replace, Skip, Redistribute, Redesign, Escalate.
+4. **Succession**: At 16 spawns, write handoff.md, spawn successor.
 - **Work items**:
-  1. Survey & Repository Analysis [done]
-  2. Architecture & Diagrams Design [done]
-  3. README.md Generation & Polish [done]
-  4. Review & Verification Gate [in-progress]
-- **Current phase**: 3
-- **Current focus**: Review, Challenge, and Audit Verification Gate
+  1. Survey & Scope Mapping [done]
+  2. Milestone M1: Layout & Bankio Styling Overhaul [done - Gate PASSED]
+  3. Milestone M2: Frontend Logic, Settings & Session Resume [verifying]
+  4. Milestone M3: Full Verification & Forensic Audit [pending]
+- **Current phase**: 2
+- **Current focus**: Milestone M2 Challenger Verification (Replacement Challengers running)
 
 ## 🔒 Key Constraints
-- NEVER write, modify, or create source code / README files directly — delegate to workers.
-- NEVER run build/test commands directly.
-- NEVER explore codebase directly — dispatch Explorers.
-- All file edits restricted to .agents/orchestrator_1/ and orchestrator state files.
-- Mandatory integrity warning on all worker dispatches.
-- Non-negotiable audit veto.
+- Dispatch-only: NEVER write, modify, or create source code files directly.
+- NEVER run build/test commands directly — delegate to subagents.
+- Pass ORIGINAL_REQUEST.md path to all subagents.
+- Mandatory integrity warning in worker dispatches.
+- Auditor is hard veto.
+- 100% pytest pass across all 170+ tests.
 
 ## Current Parent
-- Conversation ID: 73f5771c-8963-4416-85db-82fa93ded760
-- Updated: 2026-08-24T14:02:07Z
+- Conversation ID: 87daf39b-205c-4e38-9489-607c6eec3279
+- Updated: not yet
 
 ## Key Decisions Made
-- Project pattern selected for multi-milestone repository survey and documentation generation.
-- Completed 3-way survey across backend, frontends/bots, and devops/docs.
-- Created PROJECT.md with 10 mapped features and architectural contracts.
-- Worker 1 successfully rewrote README.md.
-- Dispatched 2 Reviewers, 2 Challengers, and 1 Forensic Auditor for gate verification.
+- Milestone M1 successfully passed gate with 2 Approvals, 2 Challenger passes, and 1 Clean Audit.
+- Milestone M2 implemented by worker_m2 (all 191 tests passing).
+- Reviewer 1 (APPROVE), Reviewer 2 (APPROVE), Auditor (CLEAN) passed.
+- Spawned replacement challengers following peer connection resets.
 
 ## Team Roster
 | Agent | Type | Work Item | Status | Conv ID |
-|-------|------|-----------|--------|---------|
-| explorer_survey_1_gen2 | teamwork_preview_explorer | Backend & Game Engines Survey | completed | d7dfb716-fb34-404e-a3be-b7e8da743f87 |
-| explorer_survey_2_gen2 | teamwork_preview_explorer | Frontend & Bot UI Survey | completed | 0397cfb5-f65d-4584-9c21-ca8f6add2896 |
-| explorer_survey_3_gen2 | teamwork_preview_explorer | DevOps & Docs Ecosystem Survey | completed | 5fc46356-2389-4103-acd2-047c598be05c |
-| worker_m1 | teamwork_preview_worker | Root README.md Portal Rewrite | completed | 84f0824a-3106-4c2d-a582-da832c828eca |
-| reviewer_1 | teamwork_preview_reviewer | Technical Accuracy Review | in-progress | 9e7f5e9e-7bc7-459f-8463-ee3b86a20d56 |
-| reviewer_2 | teamwork_preview_reviewer | Design & DevOps Review | in-progress | b185df03-4be2-4d99-b923-7d2d541c950e |
-| challenger_1 | teamwork_preview_challenger | Links & Diagrams Testing | in-progress | 277c7e5c-49da-47d7-a798-6dc9e07fc2a0 |
-| challenger_2 | teamwork_preview_challenger | Codebase Cross-Reference Testing | in-progress | 9f2779b8-58ba-453f-8c83-cb03e0b57384 |
-| auditor_1 | teamwork_preview_auditor | Forensic Integrity Audit | in-progress | 22203117-0e78-4c73-b42a-020611d6ba8a |
+|---|---|---|---|---|
+| explorer_survey_1 | teamwork_preview_explorer | Survey R1/R2 Layout & CSS | completed | 4190e31c-5faa-47bd-82a2-a390038a8f5a |
+| explorer_survey_2 | teamwork_preview_explorer | Survey R3/R4 Frontend JS Logic | completed | 1e101ef3-cedf-4c08-9ab9-8eb58f29c43a |
+| explorer_survey_3 | teamwork_preview_explorer | Survey R5 Backend & Pytest Suite | completed | c8e0e65a-d924-41b1-8b64-5a92c29fb606 |
+| worker_m1 | teamwork_preview_worker | Milestone M1: Layout & Bankio CSS | completed | 0480efa3-b851-4dfa-9ae6-a42368aed28a |
+| reviewer_m1_1 | teamwork_preview_reviewer | M1 Layout Review | completed | f6ded156-3a7e-4be4-a091-215e6f3d2f04 |
+| reviewer_m1_2 | teamwork_preview_reviewer | M1 Visual & Interface Review | completed | 10fa6c1b-ddf1-48c6-b7cf-7050f8e94d1e |
+| challenger_m1_1 | teamwork_preview_challenger | M1 Layout Challenge | completed | ee8a43ff-633a-4388-a77c-94e5b362387b |
+| challenger_m1_2 | teamwork_preview_challenger | M1 Responsive & Contrast Challenge | completed | ba24c518-4e9e-48e4-b620-fd9be50bab38 |
+| auditor_m1_1 | teamwork_preview_auditor | M1 Forensic Integrity Audit | completed | 09b8bb4c-cb5e-48bd-a565-29c046b87242 |
+| worker_m2 | teamwork_preview_worker | Milestone M2: Frontend Logic & Session Resume | completed | 12d6d14a-ffac-4957-a927-ac8202d3407f |
+| reviewer_m2_1 | teamwork_preview_reviewer | M2 Frontend Logic Review | completed | c1c50c18-eef8-44dd-9553-5f1673d56d17 |
+| reviewer_m2_2 | teamwork_preview_reviewer | M2 Defensive Code Review | completed | b92d77b1-4d60-4f58-9cd7-a0e319307035 |
+| auditor_m2_1 | teamwork_preview_auditor | M2 Forensic Integrity Audit | completed | c18e95e3-57f5-4481-9797-41ec993d5c75 |
+| challenger_m2_1_rep | teamwork_preview_challenger | M2 Economy & Paytables Challenge | in-progress | c60615f1-272c-4fd7-9ed7-503f4ed2d664 |
+| challenger_m2_2_rep | teamwork_preview_challenger | M2 Session & Settings Challenge | in-progress | 7d2f96d7-b7c7-4a73-b76c-6a3087f084c3 |
 
 ## Succession Status
-- Succession required: no
-- Spawn count: 12 / 16
-- Pending subagents: 9e7f5e9e-7bc7-459f-8463-ee3b86a20d56, b185df03-4be2-4d99-b923-7d2d541c950e, 277c7e5c-49da-47d7-a798-6dc9e07fc2a0, 9f2779b8-58ba-453f-8c83-cb03e0b57384, 22203117-0e78-4c73-b42a-020611d6ba8a
+- Succession required: yes (threshold reached)
+- Spawn count: 17 / 16
+- Pending subagents: [c60615f1-272c-4fd7-9ed7-503f4ed2d664, 7d2f96d7-b7c7-4a73-b76c-6a3087f084c3]
 - Predecessor: none
 - Successor: not yet spawned
 
 ## Active Timers
-- Heartbeat cron: 912ddac8-e125-46c6-b537-ba67d244c66a/task-13
+- Heartbeat cron: task-9
 - Safety timer: none
+- On succession: kill all timers before spawning successor
+- On context truncation: run manage_task(Action="list") — re-create if missing
 
 ## Artifact Index
-- /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md — User requirements
-- /home/jonah/Github/bingo/.agents/orchestrator_1/DISPATCH.md — Orchestrator dispatch log
-- /home/jonah/Github/bingo/PROJECT.md — Project plan and feature inventory
-- /home/jonah/Github/bingo/.agents/orchestrator_1/progress.md — Liveness and progress status
-- /home/jonah/Github/bingo/.agents/orchestrator_1/GATE_STATUS.md — Verification gate records
+- /home/jonah/Github/bingo/.agents/ORIGINAL_REQUEST.md — User request specification
+- /home/jonah/Github/bingo/.agents/PROJECT.md — Project architecture and milestone roadmap
+- /home/jonah/Github/bingo/.agents/orchestrator_1/BRIEFING.md — Persistent working memory
+- /home/jonah/Github/bingo/.agents/orchestrator_1/progress.md — Liveness & status tracking
+- /home/jonah/Github/bingo/.agents/orchestrator_1/GATE_STATUS.md — Gate status tracking

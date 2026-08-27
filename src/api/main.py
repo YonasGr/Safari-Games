@@ -132,7 +132,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": detail})
 
 
-APP_VERSION = "11"
+APP_VERSION = "12"
 
 
 class CacheStaticFiles(StaticFiles):

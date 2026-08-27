@@ -1,36 +1,40 @@
-# BRIEFING — 2026-08-24T14:03:00Z
+# BRIEFING — 2026-08-27T09:35:00Z
 
 ## Mission
-Deep technical exploration of infrastructure, deployment configurations, scripts/tooling, and documentation ecosystem.
+Investigate R5 (Cache-Busting, Admin Session Resume, and Test Suite Baseline) across the codebase, identify gaps/failures, and produce a comprehensive handoff report.
 
 ## 🔒 My Identity
 - Archetype: explorer
-- Roles: explorer, analyst
+- Roles: investigation, synthesis
 - Working directory: /home/jonah/Github/bingo/.agents/teamwork_preview_explorer_survey_3
-- Original parent: 912ddac8-e125-46c6-b537-ba67d244c66a (orchestrator_1)
-- Milestone: survey
+- Original parent: 8ee2fdfa-9002-4eb0-aafd-a49b5dba8e3c
+- Milestone: Preview Explorer Survey R5
 
 ## 🔒 Key Constraints
-- Read-only investigation — do NOT implement / modify project code
-- Keep active progress.md heartbeat
-- Follow 5-component handoff report standard
-- Write comprehensive findings to analysis.md and handoff to handoff.md
+- Read-only investigation — do NOT implement changes in source code
+- Produce structured 5-component handoff report in .agents/teamwork_preview_explorer_survey_3/handoff.md
+- Verify all findings with exact line numbers, commands, and code traces
 
 ## Current Parent
-- Conversation ID: 912ddac8-e125-46c6-b537-ba67d244c66a
-- Updated: 2026-08-24T14:03:00Z
+- Conversation ID: 8ee2fdfa-9002-4eb0-aafd-a49b5dba8e3c
+- Updated: 2026-08-27T09:35:00Z
 
 ## Investigation State
-- **Explored paths**: [TBD]
-- **Key findings**: [TBD]
-- **Unexplored areas**: Dockerfiles, docker-compose, Caddy/Cloudflare, startup/CLI scripts, migration commands, process management, docs catalog, env vars/local dev setup
+- **Explored paths**: `src/api/main.py`, `src/api/routers/admin.py`, `src/api/dependencies.py`, `src/core/admin_auth.py`, `src/static/js/admin.js`, `src/templates/*.html`, all 21 test files in `src/tests/`.
+- **Key findings**:
+  - `pytest` baseline is 100% passing: 170 passed, 0 failed in 114s.
+  - `APP_VERSION = "11"` in `src/api/main.py:135`; cache headers are set to 1 year immutable (`max-age=31536000, immutable`). Version bumping to `"12"` is required upon deploying UI/JS updates.
+  - Backend `/api/admin/me` endpoint in `src/api/routers/admin.py:91` is fully functional and uses `require_admin_dep`.
+  - Frontend `src/static/js/admin.js:3170` lacks `/api/admin/me` probe in `main()`, forcing unnecessary TOTP logins on reload.
+- **Unexplored areas**: None for R5. Full investigation completed.
 
 ## Key Decisions Made
-- Starting with reading ORIGINAL_REQUEST.md
+- Executed pytest across all test files to verify full baseline integrity.
+- Designed modular `establishAdminSession(me)` and startup probe for `src/static/js/admin.js:main()`.
+- Authored 5-component handoff report in `.agents/teamwork_preview_explorer_survey_3/handoff.md`.
 
 ## Artifact Index
-- DISPATCH.md — Dispatch log
-- BRIEFING.md — Persistent working memory
-- progress.md — Heartbeat and task tracking
-- analysis.md — Detailed technical analysis
-- handoff.md — Final handoff report
+- DISPATCH.md — incoming task log
+- BRIEFING.md — persistent state memory
+- progress.md — liveness heartbeat
+- handoff.md — final 5-component report

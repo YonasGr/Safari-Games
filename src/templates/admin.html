@@ -1348,7 +1348,13 @@
         <div class="receipt-sidebar-panel">
           <div class="receipt-info-card">
             <h4>Transaction Details</h4>
-            <div id="receipt-txn-meta" class="receipt-meta-grid"></div>
+            <div id="receipt-txn-meta" class="receipt-meta-grid">
+              <div class="receipt-meta-row"><span class="k">Player:</span><span id="receipt-modal-player" class="v">—</span></div>
+              <div class="receipt-meta-row"><span class="k">Amount:</span><span id="receipt-modal-amount" class="v">—</span></div>
+              <div class="receipt-meta-row"><span class="k">Method:</span><span id="receipt-modal-method" class="v">—</span></div>
+              <div class="receipt-meta-row"><span class="k">Submitted:</span><span id="receipt-modal-date" class="v">—</span></div>
+              <div class="receipt-meta-row"><span class="k">SMS Payload:</span><span id="receipt-modal-sms" class="v">—</span></div>
+            </div>
           </div>
           
           <div class="receipt-quick-reject-section">
@@ -1364,7 +1370,7 @@
             </div>
           </div>
 
-          <div class="receipt-modal-actions">
+          <div id="receipt-modal-actions-wrap" class="receipt-modal-actions">
             <button id="receipt-approve-btn" type="button" class="btn-approve-lg">✓ Approve & Credit Wallet</button>
             <button id="receipt-reject-btn" type="button" class="btn-reject-lg">✕ Reject Payment</button>
           </div>

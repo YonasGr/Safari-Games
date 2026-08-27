@@ -124,22 +124,20 @@ function tgCopyChip(tgId) {
 /* ===========================================================================
    Login
    =========================================================================== */
-async function login(totpCode) {
-  if (!state.inTelegram || !tg?.initData) throw new Error("The admin panel can only be opened from Telegram.");
-  const me = await api("/api/admin/login", {
-    method: "POST",
-    headers: { "X-Telegram-Init-Data": tg.initData },
-    body: JSON.stringify({ totp_code: totpCode }),
-  });
-  state.isSuperAdmin = me.is_super_admin;
-  document.getElementById("login-screen").classList.add("hidden");
-  document.getElementById("admin-shell").classList.remove("hidden");
+async function establishAdminSession(me) {
+  state.isSuperAdmin = !!me?.is_super_admin;
+  document.getElementById("login-screen")?.classList.add("hidden");
+  document.getElementById("admin-shell")?.classList.remove("hidden");
 
   const badge = document.getElementById("role-badge");
-  badge.textContent = state.isSuperAdmin ? "👑 Super Admin" : "Admin";
-  badge.classList.toggle("is-super", state.isSuperAdmin);
+  if (badge) {
+    badge.textContent = state.isSuperAdmin ? "👑 Super Admin" : "Admin";
+    badge.classList.toggle("is-super", state.isSuperAdmin);
+  }
   const sidebarRole = document.getElementById("sidebar-role");
-  if (sidebarRole) sidebarRole.textContent = state.isSuperAdmin ? "Super administrator" : "Administrator";
+  if (sidebarRole) {
+    sidebarRole.textContent = state.isSuperAdmin ? "Super administrator" : "Administrator";
+  }
 
   document.querySelectorAll(".super-only").forEach((el) => el.classList.toggle("hidden", !state.isSuperAdmin));
 
@@ -148,6 +146,16 @@ async function login(totpCode) {
   // games for the same API process.
   await loadOverviewStats();
   startLiveTabPolling();
+}
+
+async function login(totpCode) {
+  if (!state.inTelegram || !tg?.initData) throw new Error("The admin panel can only be opened from Telegram.");
+  const me = await api("/api/admin/login", {
+    method: "POST",
+    headers: { "X-Telegram-Init-Data": tg.initData },
+    body: JSON.stringify({ totp_code: totpCode }),
+  });
+  await establishAdminSession(me);
 }
 
 async function logout() {
@@ -466,7 +474,7 @@ function closeReceiptLightbox() {
   activeLightboxDeposit = null;
 }
 
-document.getElementById("close-receipt-modal-btn")?.addEventListener("click", closeReceiptLightbox);
+(document.getElementById("receipt-modal-close") || document.getElementById("close-receipt-modal-btn"))?.addEventListener("click", closeReceiptLightbox);
 document.getElementById("receipt-lightbox-modal")?.addEventListener("click", (e) => {
   if (e.target.id === "receipt-lightbox-modal") closeReceiptLightbox();
 });
@@ -492,7 +500,7 @@ document.querySelectorAll(".reject-chip").forEach((chip) => {
 });
 
 // Modal Approve & Reject buttons
-document.getElementById("receipt-modal-approve-btn")?.addEventListener("click", async () => {
+(document.getElementById("receipt-approve-btn") || document.getElementById("receipt-modal-approve-btn"))?.addEventListener("click", async () => {
   if (!activeLightboxDeposit) return;
   if (!confirm(`Approve deposit #${activeLightboxDeposit.id} for ${money(activeLightboxDeposit.amount)}?`)) return;
   try {
@@ -505,7 +513,7 @@ document.getElementById("receipt-modal-approve-btn")?.addEventListener("click", 
   }
 });
 
-document.getElementById("receipt-modal-reject-btn")?.addEventListener("click", async () => {
+(document.getElementById("receipt-reject-btn") || document.getElementById("receipt-modal-reject-btn"))?.addEventListener("click", async () => {
   if (!activeLightboxDeposit) return;
   const reason = prompt("Enter rejection reason:", "Invalid payment proof");
   if (reason === null) return;
@@ -1648,6 +1656,10 @@ document.getElementById("add-admin-form")?.addEventListener("submit", async (e) 
 /* ===========================================================================
    Settings
    =========================================================================== */
+const getVal = (id, def = 0) => { const el = document.getElementById(id); return el ? Number(el.value) : def; };
+const getChk = (id, def = false) => { const el = document.getElementById(id); return el ? el.checked : def; };
+const getStr = (id, def = "") => { const el = document.getElementById(id); return el ? el.value.trim() : def; };
+
 async function loadSettings() {
   try {
     const s = await api("/api/admin/settings");
@@ -1683,7 +1695,6 @@ async function loadSettings() {
     setVal("s-stake-bonus", s.stake_amount_bonus || 10);
   } catch (err) {
     console.error("loadSettings error:", err);
-    toast("Failed to load System Settings", "error");
   }
 }
 
@@ -1693,33 +1704,33 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
     await api("/api/admin/settings", {
       method: "PUT",
       body: JSON.stringify({
-        stake_amount: Number(document.getElementById("s-stake").value),
-        stake_amount_real_10: Number(document.getElementById("s-stake").value),
-        stake_amount_real_50: Number(document.getElementById("s-stake-real-50").value),
-        stake_amount_bonus: Number(document.getElementById("s-stake-bonus").value),
-        free_credit_amount: Number(document.getElementById("s-bonus").value),
-        referral_bonus: Number(document.getElementById("s-referral-bonus").value),
-        max_referrals_per_user: Number(document.getElementById("s-referral-cap").value),
-        lobby_countdown_seconds: Number(document.getElementById("s-countdown").value),
-        draw_interval: Number(document.getElementById("s-draw-interval").value),
-        min_deposit: Number(document.getElementById("s-min-dep").value),
-        max_deposit: Number(document.getElementById("s-max-dep").value),
-        min_withdrawal: Number(document.getElementById("s-min-wd").value),
-        max_withdrawal: Number(document.getElementById("s-max-wd").value),
-        payout_ratio: Number(document.getElementById("s-payout").value),
-        cards_per_player: Number(document.getElementById("s-cards-per-player").value),
-        min_players_to_start: Number(document.getElementById("s-min-players").value),
-        cartela_min: Number(document.getElementById("s-cartela-min").value),
-        cartela_max: Number(document.getElementById("s-cartela-max").value),
-        game_inactivity_timeout_minutes: Number(document.getElementById("s-timeout").value),
-        support_contact: document.getElementById("s-support-contact").value.trim(),
-        deposits_enabled: document.getElementById("s-deposits-enabled").checked,
-        bot_enabled_real_10: document.getElementById("s-bot-enabled-real-10").checked,
-        bot_enabled_real_50: document.getElementById("s-bot-enabled-real-50").checked,
-        bot_enabled_bonus: document.getElementById("s-bot-enabled-bonus").checked,
-        max_bots_real_10: Number(document.getElementById("s-max-bots-real-10").value),
-        max_bots_real_50: Number(document.getElementById("s-max-bots-real-50").value),
-        max_bots_bonus: Number(document.getElementById("s-max-bots-bonus").value),
+        stake_amount: getVal("s-stake"),
+        stake_amount_real_10: getVal("s-stake"),
+        stake_amount_real_50: getVal("s-stake-real-50", 50),
+        stake_amount_bonus: getVal("s-stake-bonus", 10),
+        free_credit_amount: getVal("s-bonus"),
+        referral_bonus: getVal("s-referral-bonus"),
+        max_referrals_per_user: getVal("s-referral-cap"),
+        lobby_countdown_seconds: getVal("s-countdown"),
+        draw_interval: getVal("s-draw-interval"),
+        min_deposit: getVal("s-min-dep"),
+        max_deposit: getVal("s-max-dep"),
+        min_withdrawal: getVal("s-min-wd"),
+        max_withdrawal: getVal("s-max-wd"),
+        payout_ratio: getVal("s-payout"),
+        cards_per_player: getVal("s-cards-per-player"),
+        min_players_to_start: getVal("s-min-players"),
+        cartela_min: getVal("s-cartela-min"),
+        cartela_max: getVal("s-cartela-max"),
+        game_inactivity_timeout_minutes: getVal("s-timeout"),
+        support_contact: getStr("s-support-contact", "@safric_support_1"),
+        deposits_enabled: getChk("s-deposits-enabled", true),
+        bot_enabled_real_10: getChk("s-bot-enabled-real-10"),
+        bot_enabled_real_50: getChk("s-bot-enabled-real-50"),
+        bot_enabled_bonus: getChk("s-bot-enabled-bonus"),
+        max_bots_real_10: getVal("s-max-bots-real-10", 10),
+        max_bots_real_50: getVal("s-max-bots-real-50", 10),
+        max_bots_bonus: getVal("s-max-bots-bonus", 10),
       }),
     });
     toast("Settings saved", "success");
@@ -1731,13 +1742,6 @@ document.getElementById("settings-form")?.addEventListener("submit", async (e) =
 
 /* ---------------------------------------------------------------------
    Fruit Slots settings - a completely separate form/endpoint from Bingo's
-   above. The paytable editor renders one row per symbol (weight + payout
-   inputs) and recomputes the estimated RTP live as the admin types,
-   using the exact same formula the backend uses in SlotsService.estimate_rtp,
-   so what's shown here always matches what saving will actually produce.
-   --------------------------------------------------------------------- */
-/* ---------------------------------------------------------------------
-   Fruit Reels settings - a completely separate form/endpoint from Bingo's
    above. The paytable editor renders one row per symbol (weight + payout
    inputs, with an extra "1x/2x" pair for the partial-match symbol) and
    recomputes the estimated RTP live as the admin types, using the exact
@@ -1755,11 +1759,12 @@ const SLOTS_SYMBOL_LABEL = {
 };
 function slotsSymbolImg(sym) { return `/static/img/slots/${sym === "wheel" ? "steeringwheel" : sym}.png`; }
 
-function renderSlotsPaytableEditor(weights, payouts) {
+function renderSlotsPaytableEditor(weights = {}, payouts = {}) {
   const container = document.getElementById("slots-paytable-editor-rows");
+  if (!container) return;
   container.innerHTML = SLOTS_SYMBOLS.map((sym) => {
     const isPartial = SLOTS_PARTIAL_MATCH_SYMBOLS.includes(sym);
-    const counts = payouts[sym] || {};
+    const counts = (payouts && payouts[sym]) || {};
     const payoutInputs = isPartial
       ? `
         <div class="spe-partial-payouts">
@@ -1776,7 +1781,7 @@ function renderSlotsPaytableEditor(weights, payouts) {
         ${sym === SLOTS_WILD_SYMBOL ? '<span class="slots-beta-tag">WILD</span>' : ""}
         ${isPartial ? '<span class="slots-beta-tag">1-2-3</span>' : ""}
       </div>
-      <input type="number" min="0" class="spe-weight" value="${weights[sym] ?? 0}" />
+      <input type="number" min="0" class="spe-weight" value="${(weights && weights[sym]) ?? 0}" />
       ${payoutInputs}
     </div>
   `;
@@ -1791,11 +1796,12 @@ function readSlotsPaytableEditor() {
   const weights = {}, payouts = {};
   document.querySelectorAll("#slots-paytable-editor-rows .slots-paytable-editor-row").forEach((row) => {
     const sym = row.dataset.symbol;
-    weights[sym] = Math.max(0, Number(row.querySelector(".spe-weight").value) || 0);
-    const counts = { "3": Math.max(0, Number(row.querySelector(".spe-payout-3").value) || 0) };
+    if (!sym) return;
+    weights[sym] = Math.max(0, Number(row.querySelector(".spe-weight")?.value) || 0);
+    const counts = { "3": Math.max(0, Number(row.querySelector(".spe-payout-3")?.value) || 0) };
     if (SLOTS_PARTIAL_MATCH_SYMBOLS.includes(sym)) {
-      counts["1"] = Math.max(0, Number(row.querySelector(".spe-payout-1").value) || 0);
-      counts["2"] = Math.max(0, Number(row.querySelector(".spe-payout-2").value) || 0);
+      counts["1"] = Math.max(0, Number(row.querySelector(".spe-payout-1")?.value) || 0);
+      counts["2"] = Math.max(0, Number(row.querySelector(".spe-payout-2")?.value) || 0);
     }
     payouts[sym] = counts;
   });
@@ -1808,10 +1814,11 @@ function readSlotsPaytableEditor() {
 // response - this is a live preview, not the source of truth.
 function updateEstimatedRtp() {
   const { weights, payouts } = readSlotsPaytableEditor();
-  const totalWeight = SLOTS_SYMBOLS.reduce((sum, s) => sum + weights[s], 0);
+  const totalWeight = SLOTS_SYMBOLS.reduce((sum, s) => sum + (weights[s] || 0), 0);
   const rtpEl = document.getElementById("ss-estimated-rtp");
+  if (!rtpEl) return;
   if (totalWeight <= 0) { rtpEl.textContent = "—"; return; }
-  const symbols = SLOTS_SYMBOLS.filter((s) => weights[s] > 0);
+  const symbols = SLOTS_SYMBOLS.filter((s) => (weights[s] || 0) > 0);
   const w = symbols.map((s) => weights[s]);
   const paylines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 4, 8], [6, 4, 2]];
   const trials = 4000;
@@ -1885,7 +1892,6 @@ async function loadSlotsSettings() {
     }
   } catch (err) {
     console.error("loadSlotsSettings error:", err);
-    toast("Failed to load Fruit Slots settings", "error");
   }
 }
 
@@ -1906,7 +1912,7 @@ document.getElementById("ss-preset-high-margin")?.addEventListener("click", () =
 document.getElementById("slots-settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const { weights, payouts } = readSlotsPaytableEditor();
-  const coinBetOptions = document.getElementById("ss-coin-bet-options").value
+  const coinBetOptions = getStr("ss-coin-bet-options")
     .split(",").map((v) => Number(v.trim())).filter((v) => Number.isFinite(v) && v > 0);
   if (!coinBetOptions.length) {
     toast("Enter at least one valid coin bet option", "error");
@@ -1916,20 +1922,20 @@ document.getElementById("slots-settings-form")?.addEventListener("submit", async
     const saved = await api("/api/admin/slots/settings", {
       method: "PUT",
       body: JSON.stringify({
-        enabled: document.getElementById("ss-enabled").checked,
-        admin_only_mode: document.getElementById("ss-admin-only").checked,
-        stop_loss_enabled: document.getElementById("ss-stop-loss-enabled")?.checked ?? true,
-        daily_loss_limit: Number(document.getElementById("ss-daily-loss-limit")?.value || 5000),
+        enabled: getChk("ss-enabled", true),
+        admin_only_mode: getChk("ss-admin-only", false),
+        stop_loss_enabled: getChk("ss-stop-loss-enabled", true),
+        daily_loss_limit: getVal("ss-daily-loss-limit", 5000),
         coin_bet_options: coinBetOptions,
-        default_coin_bet: Number(document.getElementById("ss-default-coin-bet").value),
-        default_active_lines: Number(document.getElementById("ss-default-lines").value),
-        deposit_bonus_enabled: document.getElementById("ss-deposit-bonus-enabled").checked,
-        deposit_bonus_percent: Number(document.getElementById("ss-deposit-bonus-percent").value),
+        default_coin_bet: getVal("ss-default-coin-bet", 10),
+        default_active_lines: getVal("ss-default-lines", 5),
+        deposit_bonus_enabled: getChk("ss-deposit-bonus-enabled", false),
+        deposit_bonus_percent: getVal("ss-deposit-bonus-percent", 0),
         symbol_weights: weights,
         payouts: payouts,
       }),
     });
-    toast("Fruit Reels settings saved", "success");
+    toast("Fruit Slots settings saved", "success");
     await loadSlotsSettings();
   } catch (err) {
     toast(err.message, "error");
@@ -1956,7 +1962,7 @@ function kenoHyperPmf(total, drawn, picks, hits) {
   return Math.exp(logP);
 }
 function kenoExactRtp(payouts, picksCount) {
-  const counts = payouts[String(picksCount)] || {};
+  const counts = (payouts && payouts[String(picksCount)]) || {};
   let total = 0;
   Object.entries(counts).forEach(([hitsStr, mult]) => {
     const hits = Number(hitsStr);
@@ -1967,6 +1973,7 @@ function kenoExactRtp(payouts, picksCount) {
 
 function renderKenoPaytableTabs() {
   const tabs = document.getElementById("keno-settings-paytable-tabs");
+  if (!tabs) return;
   tabs.innerHTML = "";
   for (let n = 1; n <= KENO_MAX_PICKS; n++) {
     const btn = document.createElement("button");
@@ -1985,8 +1992,9 @@ function renderKenoPaytableTabs() {
 
 function renderKenoPaytableRows() {
   const container = document.getElementById("keno-paytable-editor-rows");
+  if (!container) return;
   const picks = _kenoActivePicks;
-  const counts = _kenoEditorPayouts[String(picks)] || {};
+  const counts = (_kenoEditorPayouts && _kenoEditorPayouts[String(picks)]) || {};
   const rows = [];
   for (let hits = picks; hits >= 1; hits--) {
     rows.push(`
@@ -2049,7 +2057,6 @@ async function loadKenoSettings() {
     }
   } catch (err) {
     console.error("loadKenoSettings error:", err);
-    toast("Failed to load Keno settings", "error");
   }
 }
 
@@ -2069,7 +2076,7 @@ document.getElementById("ks-preset-high-margin")?.addEventListener("click", () =
 
 document.getElementById("keno-settings-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const betOptions = document.getElementById("ks-bet-options").value
+  const betOptions = getStr("ks-bet-options")
     .split(",").map((v) => Number(v.trim())).filter((v) => Number.isFinite(v) && v > 0);
   if (!betOptions.length) {
     toast("Enter at least one valid bet option", "error");
@@ -2079,19 +2086,19 @@ document.getElementById("keno-settings-form")?.addEventListener("submit", async 
     const saved = await api("/api/admin/keno/settings", {
       method: "PUT",
       body: JSON.stringify({
-        enabled: document.getElementById("ks-enabled").checked,
-        admin_only_mode: document.getElementById("ks-admin-only").checked,
-        stop_loss_enabled: document.getElementById("ks-stop-loss-enabled")?.checked ?? true,
-        daily_loss_limit: Number(document.getElementById("ks-daily-loss-limit")?.value || 5000),
+        enabled: getChk("ks-enabled", true),
+        admin_only_mode: getChk("ks-admin-only", false),
+        stop_loss_enabled: getChk("ks-stop-loss-enabled", true),
+        daily_loss_limit: getVal("ks-daily-loss-limit", 5000),
         bet_options: betOptions,
-        default_bet: Number(document.getElementById("ks-default-bet").value),
-        max_payout_per_ticket: Number(document.getElementById("ks-max-payout")?.value || 10000),
-        max_tickets_per_player: Number(document.getElementById("ks-max-tickets")?.value || 5),
-        bet_window_seconds: Number(document.getElementById("ks-bet-window").value),
-        draw_interval_seconds: Number(document.getElementById("ks-draw-interval").value),
-        result_pause_seconds: Number(document.getElementById("ks-result-pause").value),
-        deposit_bonus_enabled: document.getElementById("ks-deposit-bonus-enabled").checked,
-        deposit_bonus_percent: Number(document.getElementById("ks-deposit-bonus-percent").value),
+        default_bet: getVal("ks-default-bet", 10),
+        max_payout_per_ticket: getVal("ks-max-payout", 10000),
+        max_tickets_per_player: getVal("ks-max-tickets", 5),
+        bet_window_seconds: getVal("ks-bet-window", 15),
+        draw_interval_seconds: getVal("ks-draw-interval", 1),
+        result_pause_seconds: getVal("ks-result-pause", 5),
+        deposit_bonus_enabled: getChk("ks-deposit-bonus-enabled", false),
+        deposit_bonus_percent: getVal("ks-deposit-bonus-percent", 0),
         payouts: _kenoEditorPayouts,
       }),
     });
@@ -2124,7 +2131,6 @@ async function loadAviatorSettings() {
     setTxt("aviator-settings-beta-tag", s.admin_only_mode ? "ADMIN-ONLY" : "PUBLIC");
   } catch (e) {
     console.error("loadAviatorSettings error:", e);
-    toast("Failed to load Aviator settings", "error");
   }
 }
 
@@ -2148,17 +2154,17 @@ document.getElementById("aviator-settings-form")?.addEventListener("submit", asy
     const saved = await api("/api/admin/aviator/settings", {
       method: "PUT",
       body: JSON.stringify({
-        enabled: document.getElementById("as-enabled").checked,
-        admin_only_mode: document.getElementById("as-admin-only").checked,
-        stop_loss_enabled: document.getElementById("as-stop-loss-enabled")?.checked ?? true,
-        daily_loss_limit: Number(document.getElementById("as-daily-loss-limit")?.value || 5000),
-        min_bet: Number(document.getElementById("as-min-bet").value),
-        max_bet: Number(document.getElementById("as-max-bet").value),
-        house_edge_percent: Number(document.getElementById("as-house-edge").value),
-        growth_rate: Number(document.getElementById("as-growth-rate").value),
-        betting_window_seconds: Number(document.getElementById("as-betting-window").value),
-        crashed_pause_seconds: Number(document.getElementById("as-crashed-pause").value),
-        max_multiplier_cap: Number(document.getElementById("as-max-cap").value),
+        enabled: getChk("as-enabled", true),
+        admin_only_mode: getChk("as-admin-only", false),
+        stop_loss_enabled: getChk("as-stop-loss-enabled", true),
+        daily_loss_limit: getVal("as-daily-loss-limit", 5000),
+        min_bet: getVal("as-min-bet", 10),
+        max_bet: getVal("as-max-bet", 5000),
+        house_edge_percent: getVal("as-house-edge", 4),
+        growth_rate: getVal("as-growth-rate", 0.06),
+        betting_window_seconds: getVal("as-betting-window", 8),
+        crashed_pause_seconds: getVal("as-crashed-pause", 3),
+        max_multiplier_cap: getVal("as-max-cap", 1000),
       }),
     });
     toast("Aviator settings saved", "success");
@@ -2188,7 +2194,7 @@ BOT_TRACKS.forEach(({ track, toggleId, maxBotsId, saveBtnId, label }) => {
   });
 
   document.getElementById(saveBtnId)?.addEventListener("click", async () => {
-    const val = Number(document.getElementById(maxBotsId).value);
+    const val = getVal(maxBotsId, 0);
     if (!val || val < 1 || val > 50) { toast("Enter a valid number of bots between 1 and 50", "error"); return; }
     const fieldMap = { real_10: "max_bots_real_10", real_50: "max_bots_real_50", bonus: "max_bots_bonus" };
     try {
@@ -2458,7 +2464,8 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
    =========================================================================== */
 async function loadEconomy() {
   try {
-    const data = await api("/api/admin/economy");
+    const rawData = await api("/api/admin/economy");
+    const data = rawData || {};
     const s = data.summary || {};
 
     // Live wallet liabilities cards
@@ -2514,9 +2521,11 @@ async function loadEconomy() {
     wireLeaderToggle();
     wireEconomySearch();
 
-    await loadSlotsEconomy();
-    await loadKenoEconomy();
-    await loadAviatorEconomy();
+    await Promise.allSettled([
+      loadSlotsEconomy(),
+      loadKenoEconomy(),
+      loadAviatorEconomy(),
+    ]);
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
   }
@@ -2544,7 +2553,7 @@ function renderEconomyMoneyFlowChart(timeSeries) {
     const depH = Math.max(Math.round(((d.deposited || 0) / maxVal) * (chartHeight - 40)), 3);
     const stakeH = Math.max(Math.round(((d.stakes || 0) / maxVal) * (chartHeight - 40)), 3);
     const payH = Math.max(Math.round(((d.payouts || 0) / maxVal) * (chartHeight - 40)), 3);
-    const dayLabel = d.day ? d.day.slice(5) : `D${idx + 1}`;
+    const dayLabel = (d && d.day) ? String(d.day).slice(5) : `D${idx + 1}`;
 
     const yDep = chartHeight - 25 - depH;
     const yStake = chartHeight - 25 - stakeH;
@@ -2588,22 +2597,29 @@ function renderEconomyMoneyFlowChart(timeSeries) {
 }
 
 async function loadAviatorEconomy() {
+  const el = document.getElementById("economy-aviator-stats");
+  if (!el) return;
   try {
     const stats = await api("/api/admin/aviator/stats");
-    const life = stats.lifetime, today = stats.today;
-    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
-    document.getElementById("economy-aviator-stats").innerHTML = [
-      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
-      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+    const life = (stats && stats.lifetime) || {};
+    const today = (stats && stats.today) || {};
+    const netMargin = Number(life.total_wagered || 0) - Number(life.total_paid_out || 0);
+    const betCount = Number(life.bet_count || 0);
+    const winCount = Number(life.win_count || 0);
+    const winRate = betCount > 0 ? `${((winCount / betCount) * 100).toFixed(1)}%` : "—";
+
+    el.innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered || 0), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out || 0), accent: "var(--gold)" },
       { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
-      { label: "Lifetime bets", value: `${life.bet_count}`, accent: "var(--text)" },
-      { label: "Win rate", value: life.bet_count ? `${((life.win_count / life.bet_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
-      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
-      { label: "House Edge", value: `${stats.house_edge_percent}%`, accent: "var(--gold)" },
-      { label: "Bets today", value: `${today.bet_count}`, accent: "var(--info)" },
-      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
-      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
-      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+      { label: "Lifetime bets", value: `${betCount}`, accent: "var(--text)" },
+      { label: "Win rate", value: winRate, accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players || 0}`, accent: "var(--text)" },
+      { label: "House Edge", value: `${stats?.house_edge_percent ?? 4}%`, accent: "var(--gold)" },
+      { label: "Bets today", value: `${today.bet_count || 0}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered || 0), accent: "var(--info)" },
+      { label: "Access", value: stats?.admin_only_mode ? "Admin-only" : "Public", accent: stats?.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats?.enabled !== false ? "Enabled" : "Disabled", accent: stats?.enabled !== false ? "var(--pos)" : "var(--neg)" },
     ].map((k) => `
       <div class="stat-card" style="border-left-color:${k.accent};">
         <div class="stat-label">${k.label}</div>
@@ -2611,29 +2627,35 @@ async function loadAviatorEconomy() {
       </div>
     `).join("");
   } catch (e) {
-    document.getElementById("economy-aviator-stats").innerHTML = emptyState("✈️", "Couldn't load Aviator stats.");
+    if (el) el.innerHTML = emptyState("✈️", "Couldn't load Aviator stats.");
   }
 }
 
-
 async function loadSlotsEconomy() {
+  const el = document.getElementById("economy-slots-stats");
+  if (!el) return;
   try {
     const stats = await api("/api/admin/slots/stats");
-    const life = stats.lifetime, today = stats.today;
-    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
-    document.getElementById("economy-slots-stats").innerHTML = [
-      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
-      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+    const life = (stats && stats.lifetime) || {};
+    const today = (stats && stats.today) || {};
+    const netMargin = Number(life.total_wagered || 0) - Number(life.total_paid_out || 0);
+    const spinCount = Number(life.spin_count || 0);
+    const winCount = Number(life.win_count || 0);
+    const winRate = spinCount > 0 ? `${((winCount / spinCount) * 100).toFixed(1)}%` : "—";
+
+    el.innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered || 0), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out || 0), accent: "var(--gold)" },
       { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
-      { label: "Outstanding bonus liability", value: money(stats.total_bonus_liability), accent: "var(--accent)" },
-      { label: "Lifetime spins", value: `${life.spin_count}`, accent: "var(--text)" },
-      { label: "Win rate", value: life.spin_count ? `${((life.win_count / life.spin_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
-      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
-      { label: "Estimated RTP", value: `${stats.estimated_rtp}%`, accent: "var(--gold)" },
-      { label: "Spins today", value: `${today.spin_count}`, accent: "var(--info)" },
-      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
-      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
-      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+      { label: "Outstanding bonus liability", value: money(stats?.total_bonus_liability || 0), accent: "var(--accent)" },
+      { label: "Lifetime spins", value: `${spinCount}`, accent: "var(--text)" },
+      { label: "Win rate", value: winRate, accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players || 0}`, accent: "var(--text)" },
+      { label: "Estimated RTP", value: `${stats?.estimated_rtp ?? "—"}%`, accent: "var(--gold)" },
+      { label: "Spins today", value: `${today.spin_count || 0}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered || 0), accent: "var(--info)" },
+      { label: "Access", value: stats?.admin_only_mode ? "Admin-only" : "Public", accent: stats?.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats?.enabled !== false ? "Enabled" : "Disabled", accent: stats?.enabled !== false ? "var(--pos)" : "var(--neg)" },
     ].map((k) => `
       <div class="stat-card" style="border-left-color:${k.accent};">
         <div class="stat-label">${k.label}</div>
@@ -2641,29 +2663,36 @@ async function loadSlotsEconomy() {
       </div>
     `).join("");
   } catch (e) {
-    document.getElementById("economy-slots-stats").innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
+    if (el) el.innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
   }
 }
 
 async function loadKenoEconomy() {
+  const el = document.getElementById("economy-keno-stats");
+  if (!el) return;
   try {
     const stats = await api("/api/admin/keno/stats");
-    const life = stats.lifetime, today = stats.today;
-    const netMargin = Number(life.total_wagered) - Number(life.total_paid_out);
-    const avgRtp = kenoAverageRtp(stats.estimated_rtp);
-    document.getElementById("economy-keno-stats").innerHTML = [
-      { label: "Total wagered", value: money(life.total_wagered), accent: "var(--info)" },
-      { label: "Total paid out", value: money(life.total_paid_out), accent: "var(--gold)" },
+    const life = (stats && stats.lifetime) || {};
+    const today = (stats && stats.today) || {};
+    const netMargin = Number(life.total_wagered || 0) - Number(life.total_paid_out || 0);
+    const ticketCount = Number(life.ticket_count || 0);
+    const winCount = Number(life.win_count || 0);
+    const winRate = ticketCount > 0 ? `${((winCount / ticketCount) * 100).toFixed(1)}%` : "—";
+    const avgRtp = kenoAverageRtp(stats?.estimated_rtp);
+
+    el.innerHTML = [
+      { label: "Total wagered", value: money(life.total_wagered || 0), accent: "var(--info)" },
+      { label: "Total paid out", value: money(life.total_paid_out || 0), accent: "var(--gold)" },
       { label: "Net house margin", value: money(netMargin), accent: netMargin >= 0 ? "var(--pos)" : "var(--neg)" },
-      { label: "Outstanding bonus liability", value: money(stats.total_bonus_liability), accent: "var(--accent)" },
-      { label: "Lifetime tickets", value: `${life.ticket_count}`, accent: "var(--text)" },
-      { label: "Win rate", value: life.ticket_count ? `${((life.win_count / life.ticket_count) * 100).toFixed(1)}%` : "—", accent: "var(--pos)" },
-      { label: "Unique players", value: `${life.unique_players}`, accent: "var(--text)" },
+      { label: "Outstanding bonus liability", value: money(stats?.total_bonus_liability || 0), accent: "var(--accent)" },
+      { label: "Lifetime tickets", value: `${ticketCount}`, accent: "var(--text)" },
+      { label: "Win rate", value: winRate, accent: "var(--pos)" },
+      { label: "Unique players", value: `${life.unique_players || 0}`, accent: "var(--text)" },
       { label: "Avg. estimated RTP", value: `${avgRtp}%`, accent: "var(--gold)" },
-      { label: "Tickets today", value: `${today.ticket_count}`, accent: "var(--info)" },
-      { label: "Wagered today", value: money(today.total_wagered), accent: "var(--info)" },
-      { label: "Access", value: stats.admin_only_mode ? "Admin-only" : "Public", accent: stats.admin_only_mode ? "var(--warn)" : "var(--pos)" },
-      { label: "Status", value: stats.enabled ? "Enabled" : "Disabled", accent: stats.enabled ? "var(--pos)" : "var(--neg)" },
+      { label: "Tickets today", value: `${today.ticket_count || 0}`, accent: "var(--info)" },
+      { label: "Wagered today", value: money(today.total_wagered || 0), accent: "var(--info)" },
+      { label: "Access", value: stats?.admin_only_mode ? "Admin-only" : "Public", accent: stats?.admin_only_mode ? "var(--warn)" : "var(--pos)" },
+      { label: "Status", value: stats?.enabled !== false ? "Enabled" : "Disabled", accent: stats?.enabled !== false ? "var(--pos)" : "var(--neg)" },
     ].map((k) => `
       <div class="stat-card" style="border-left-color:${k.accent};">
         <div class="stat-label">${k.label}</div>
@@ -2671,14 +2700,14 @@ async function loadKenoEconomy() {
       </div>
     `).join("");
   } catch (e) {
-    document.getElementById("economy-keno-stats").innerHTML = emptyState("🎱", "Couldn't load Keno Master stats.");
+    if (el) el.innerHTML = emptyState("🎱", "Couldn't load Keno Master stats.");
   }
 }
 
 function renderLeaderList(kind, rows) {
   const el = document.getElementById(`economy-top-${kind}`);
   if (!el) return;
-  if (!rows.length) { el.innerHTML = emptyState(kind === "depositors" ? "💳" : "🏆", `No ${kind === "depositors" ? "deposit" : "win"} data yet.`); return; }
+  if (!rows || !rows.length) { el.innerHTML = emptyState(kind === "depositors" ? "💳" : "🏆", `No ${kind === "depositors" ? "deposit" : "win"} data yet.`); return; }
   el.innerHTML = rows.map((p, i) => {
     const isDep = kind === "depositors";
     const amount = isDep ? p.total_deposited : p.total_won;
@@ -3175,6 +3204,16 @@ async function main() {
   wireCommandCenter();
   document.getElementById("logout-btn")?.addEventListener("click", logout);
   document.getElementById("sidebar-logout-btn")?.addEventListener("click", logout);
+
+  try {
+    const me = await api("/api/admin/me");
+    if (me && me.is_admin) {
+      await establishAdminSession(me);
+      return;
+    }
+  } catch (err) {
+    // Active session does not exist or expired; proceed to show MFA login form
+  }
 
   renderModernMfaLogin();
 }
