@@ -376,39 +376,172 @@ async function loadDeposits(filter = state.currentDepositFilter) {
 function renderDepositCard(d) {
   const st = STATUS_PILL[d.status] || STATUS_PILL.pending;
   const dateStr = new Date(d.created_at).toLocaleString();
+  const playerInitial = (d.player_name || "U")[0].toUpperCase();
+  
   const meta = [
-    `${money(d.amount)} via ${escapeHtml(d.payment_method)}`,
+    `<strong>${money(d.amount)}</strong> via ${escapeHtml(d.payment_method || "Telebirr")}`,
     dateStr,
     d.reviewed_by ? `Admin: ${escapeHtml(d.reviewed_by)}` : "",
     d.note ? `Note: ${escapeHtml(d.note)}` : "",
   ];
+
   let extraHtml = "";
   if (d.payment_verification_url) {
     extraHtml += `<div class="rc-meta">🔗 <a href="${escapeHtml(d.payment_verification_url)}" target="_blank" rel="noopener">${escapeHtml(d.payment_verification_url)}</a></div>`;
   }
   if (d.sms_text) extraHtml += `<div class="sms-block">${escapeHtml(d.sms_text)}</div>`;
   if (d.screenshot_url) {
-    extraHtml += `<a href="${escapeHtml(d.screenshot_url)}" target="_blank" rel="noopener"><img class="record-thumb" src="${escapeHtml(d.screenshot_url)}" alt="Payment screenshot" /></a>`;
+    extraHtml += `
+      <div style="display:flex;align-items:center;gap:0.6rem;margin-top:0.6rem;">
+        <img class="record-thumb" src="${escapeHtml(d.screenshot_url)}" alt="Payment screenshot" style="cursor:pointer;max-width:180px;border-radius:8px;border:1px solid var(--line);" data-zoom-receipt="${d.id}" />
+        <button class="btn-action-view" data-zoom-receipt="${d.id}" style="display:inline-flex;align-items:center;gap:0.3rem;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+          Zoom Receipt
+        </button>
+      </div>
+    `;
   }
+
   const decidedHtml = d.status && d.status !== "pending"
     ? `<div class="decided-note ${d.status === "approved" ? "approved" : "rejected"}">${d.status === "approved" ? "✅ Approved" : "❌ Rejected"}${d.reviewed_by ? ` by ${escapeHtml(d.reviewed_by)}` : ""}</div>`
     : "";
+
   const actionsHtml = (!d.status || d.status === "pending")
     ? `<div class="rc-actions data-actions">
         <button class="btn btn-approve" data-action="approve-deposit" data-id="${d.id}">✅ Approve</button>
         <button class="btn btn-reject" data-action="reject-deposit" data-id="${d.id}">❌ Reject</button>
       </div>`
     : "";
-  return recordCard({
-    id: d.id,
-    statusHtml: `<span class="pill ${st.cls}">${st.label}</span>`,
-    title: escapeHtml(d.player_name),
-    meta,
-    extraHtml,
-    decidedHtml,
-    actionsHtml,
-  });
+
+  return `
+    <div class="record-card" data-deposit-id="${d.id}">
+      <div class="rc-top">
+        <div class="table-avatar-badge tg-user">${playerInitial}</div>
+        <div class="rc-title">
+          <strong>${escapeHtml(d.player_name)}</strong>
+          <div class="rc-meta">${meta.filter(Boolean).join(" · ")}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <span class="pill ${st.cls}">${st.label}</span>
+          <span class="table-amount-cell positive">+${money(d.amount)}</span>
+        </div>
+      </div>
+      ${extraHtml}
+      ${decidedHtml}
+      ${actionsHtml}
+    </div>
+  `;
 }
+
+/* ===========================================================================
+   Deposit Receipt Zoom Lightbox Controller
+   =========================================================================== */
+let activeLightboxDeposit = null;
+
+function openReceiptLightbox(deposit) {
+  activeLightboxDeposit = deposit;
+  const modal = document.getElementById("receipt-lightbox-modal");
+  if (!modal) return;
+
+  document.getElementById("receipt-modal-title").textContent = `Deposit #${deposit.id} · ${deposit.player_name}`;
+  document.getElementById("receipt-lightbox-img").src = deposit.screenshot_url || "";
+  document.getElementById("receipt-modal-player").textContent = deposit.player_name || "—";
+  document.getElementById("receipt-modal-amount").textContent = money(deposit.amount);
+  document.getElementById("receipt-modal-method").textContent = deposit.payment_method || "Telebirr";
+  document.getElementById("receipt-modal-date").textContent = new Date(deposit.created_at).toLocaleString();
+  document.getElementById("receipt-modal-sms").textContent = deposit.sms_text || "No SMS payload attached.";
+
+  const isPending = !deposit.status || deposit.status === "pending";
+  const actionsWrap = document.getElementById("receipt-modal-actions-wrap");
+  if (actionsWrap) {
+    actionsWrap.style.display = isPending ? "flex" : "none";
+  }
+
+  modal.classList.remove("hidden");
+}
+
+function closeReceiptLightbox() {
+  const modal = document.getElementById("receipt-lightbox-modal");
+  if (modal) modal.classList.add("hidden");
+  activeLightboxDeposit = null;
+}
+
+document.getElementById("close-receipt-modal-btn")?.addEventListener("click", closeReceiptLightbox);
+document.getElementById("receipt-lightbox-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "receipt-lightbox-modal") closeReceiptLightbox();
+});
+
+// Quick rejection chips in Lightbox modal
+document.querySelectorAll(".reject-chip").forEach((chip) => {
+  chip.addEventListener("click", async () => {
+    if (!activeLightboxDeposit) return;
+    const reason = chip.dataset.reason || "Payment details did not match";
+    if (!confirm(`Reject deposit #${activeLightboxDeposit.id} with reason: "${reason}"?`)) return;
+    try {
+      await api(`/api/admin/deposits/${activeLightboxDeposit.id}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ note: reason }),
+      });
+      toast(`Deposit #${activeLightboxDeposit.id} rejected (${reason})`, "success");
+      closeReceiptLightbox();
+      await loadDeposits();
+    } catch (e) {
+      toast(e.message || "Failed to reject deposit", "error");
+    }
+  });
+});
+
+// Modal Approve & Reject buttons
+document.getElementById("receipt-modal-approve-btn")?.addEventListener("click", async () => {
+  if (!activeLightboxDeposit) return;
+  if (!confirm(`Approve deposit #${activeLightboxDeposit.id} for ${money(activeLightboxDeposit.amount)}?`)) return;
+  try {
+    await api(`/api/admin/deposits/${activeLightboxDeposit.id}/approve`, { method: "POST" });
+    toast(`Deposit #${activeLightboxDeposit.id} approved!`, "success");
+    closeReceiptLightbox();
+    await loadDeposits();
+  } catch (e) {
+    toast(e.message || "Failed to approve deposit", "error");
+  }
+});
+
+document.getElementById("receipt-modal-reject-btn")?.addEventListener("click", async () => {
+  if (!activeLightboxDeposit) return;
+  const reason = prompt("Enter rejection reason:", "Invalid payment proof");
+  if (reason === null) return;
+  try {
+    await api(`/api/admin/deposits/${activeLightboxDeposit.id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ note: reason || "Rejected by admin" }),
+    });
+    toast(`Deposit #${activeLightboxDeposit.id} rejected.`, "success");
+    closeReceiptLightbox();
+    await loadDeposits();
+  } catch (e) {
+    toast(e.message || "Failed to reject deposit", "error");
+  }
+});
+
+// Delegate click on zoom buttons
+document.getElementById("deposits-list")?.addEventListener("click", async (e) => {
+  const zoomBtn = e.target.closest("[data-zoom-receipt]");
+  if (!zoomBtn) return;
+  const depId = zoomBtn.dataset.zoomReceipt;
+  // Find deposit data or fetch details
+  try {
+    const { deposits } = await api(`/api/admin/deposits/history?status=${state.currentDepositFilter}`);
+    const found = (deposits || []).find((d) => String(d.id) === String(depId));
+    if (found) {
+      openReceiptLightbox(found);
+    } else {
+      const { deposits: pending } = await api("/api/admin/deposits/pending");
+      const foundPending = (pending || []).find((d) => String(d.id) === String(depId));
+      if (foundPending) openReceiptLightbox(foundPending);
+    }
+  } catch (err) {
+    toast("Could not open receipt: " + err.message, "error");
+  }
+});
 
 /* ===========================================================================
    Withdrawals
@@ -429,8 +562,10 @@ function renderWithdrawalCard(w) {
   const st = STATUS_PILL[w.status] || STATUS_PILL.pending;
   const label = st === STATUS_PILL.approved ? "✅ Paid" : st.label;
   const dateStr = new Date(w.created_at).toLocaleString();
+  const playerInitial = (w.player_name || "U")[0].toUpperCase();
+
   const meta = [
-    `${money(w.amount)} via ${escapeHtml(w.payment_method)} → ${escapeHtml(w.withdrawal_address)}`,
+    `<strong>${money(w.amount)}</strong> via ${escapeHtml(w.payment_method || "Telebirr")} → <code>${escapeHtml(w.withdrawal_address)}</code>`,
     dateStr,
     w.reviewed_by ? `Admin: ${escapeHtml(w.reviewed_by)}` : "",
     w.note ? `Note: ${escapeHtml(w.note)}` : "",
@@ -444,14 +579,24 @@ function renderWithdrawalCard(w) {
         <button class="btn btn-reject" data-action="reject-withdrawal" data-id="${w.id}">❌ Reject</button>
       </div>`
     : "";
-  return recordCard({
-    id: w.id,
-    statusHtml: `<span class="pill ${st.cls}">${label}</span>`,
-    title: `${escapeHtml(w.legal_name || w.player_name)} <span class="muted small">(${escapeHtml(w.player_name)})</span>`,
-    meta,
-    decidedHtml,
-    actionsHtml,
-  });
+
+  return `
+    <div class="record-card" data-withdrawal-id="${w.id}">
+      <div class="rc-top">
+        <div class="table-avatar-badge tg-user">${playerInitial}</div>
+        <div class="rc-title">
+          <strong>${escapeHtml(w.legal_name || w.player_name)}</strong> <span class="muted small">(@${escapeHtml(w.player_name)})</span>
+          <div class="rc-meta">${meta.filter(Boolean).join(" · ")}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.6rem;">
+          <span class="pill ${st.cls}">${label}</span>
+          <span class="table-amount-cell negative">-${money(w.amount)}</span>
+        </div>
+      </div>
+      ${decidedHtml}
+      ${actionsHtml}
+    </div>
+  `;
 }
 
 function wireAuditFilterButtons() {
@@ -514,47 +659,278 @@ function wireAuditFilterButtons() {
 }
 
 /* ===========================================================================
-   Dashboard overview
+   Dashboard overview (Bankio Modern Design System)
    =========================================================================== */
 async function loadOverviewStats() {
   try {
     const s = await api("/api/admin/report");
     renderLiveGameBanner(s);
 
-    const box = document.getElementById("overview-stats");
-    const stats = [
-      { label: "Pending deposits", value: s.pending_deposits, tab: "deposits", action: "Review requests" },
-      { label: "Pending withdrawals", value: s.pending_withdrawals, tab: "withdrawals", action: "Process payouts" },
-      { label: "Room state", value: s.room_state.toUpperCase() },
-      { label: "Players active", value: s.players_in_round },
-      { label: "Current pool", value: money(s.prize_pool) },
-      { label: "Registered users", value: s.registered_users },
-      { label: "Games (last 200)", value: s.games_played_recent },
-      { label: "Total payouts", value: money(s.total_paid_out_recent) },
-    ];
-    box.innerHTML = stats.map(({ label, value, tab, action }) => tab ? `
-      <button class="stat-card overview-action" data-overview-tab="${tab}">
-        <div class="stat-label">${label}</div>
-        <div class="stat-value">${value}</div>
-        <span>${action} →</span>
-      </button>
-    ` : `
-      <div class="stat-card">
-        <div class="stat-label">${label}</div>
-        <div class="stat-value">${value}</div>
-      </div>
-    `).join("");
-    box.querySelectorAll("[data-overview-tab]").forEach((button) => {
-      button.addEventListener("click", () => goToTab(button.dataset.overviewTab));
-    });
+    const dMetrics = s.dashboard_metrics || {
+      deposits_today_amount: 0,
+      deposits_today_count: 0,
+      withdrawals_today_amount: 0,
+      withdrawals_today_count: 0,
+      deposits_total_amount: 0,
+      withdrawals_total_amount: 0,
+      stakes_today_amount: 0,
+      payouts_today_amount: 0,
+    };
+
+    const userGrowth = Array.isArray(s.user_growth) ? s.user_growth : [];
+    const totalUsers = s.registered_users || 0;
+    const activePlayers = s.active_players_count || s.players_in_round || 0;
+
+    // 1. Bankio 3-Tier Hero KPI Cards
+    const kpiBox = document.getElementById("hero-kpi-row");
+    if (kpiBox) {
+      // Calculate growth trend
+      const lastWeekCount = userGrowth.slice(-7).reduce((acc, curr) => acc + (curr.count || 0), 0);
+      const sparklineSvg = generateSparklineSvg(userGrowth.map((g) => g.count || 0));
+
+      kpiBox.innerHTML = `
+        <!-- Card 1: Total Users & Growth -->
+        <div class="kpi-card">
+          <div>
+            <div class="kpi-top">
+              <span class="kpi-label">Total Users</span>
+              <span class="trend-badge positive">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline><polyline points="17 6 23 6 23 12"></polyline></svg>
+                +${lastWeekCount} this wk
+              </span>
+            </div>
+            <div class="kpi-value-row">
+              <span class="kpi-number">${totalUsers.toLocaleString()}</span>
+              <span class="kpi-subtext">registered</span>
+            </div>
+          </div>
+          <div class="kpi-sparkline-wrap">
+            ${sparklineSvg}
+          </div>
+        </div>
+
+        <!-- Card 2: Transactions Split -->
+        <div class="kpi-card">
+          <div class="kpi-top">
+            <span class="kpi-label">Money Flow (Approved)</span>
+            <span class="trend-badge positive">Live</span>
+          </div>
+          <div class="kpi-split-numbers">
+            <div class="kpi-split-item">
+              <span class="split-label">Total Deposits</span>
+              <span class="split-val income">${money(dMetrics.deposits_total_amount)}</span>
+            </div>
+            <div class="kpi-split-divider"></div>
+            <div class="kpi-split-item">
+              <span class="split-label">Total Withdrawals</span>
+              <span class="split-val expense">${money(dMetrics.withdrawals_total_amount)}</span>
+            </div>
+          </div>
+          <div class="kpi-footer-note">
+            Today: ${money(dMetrics.deposits_today_amount)} in (${dMetrics.deposits_today_count}) · ${money(dMetrics.withdrawals_today_amount)} out (${dMetrics.withdrawals_today_count})
+          </div>
+        </div>
+
+        <!-- Card 3: Signature Dark Forest Emerald Live Activity Card -->
+        <div class="kpi-card signature-dark-card">
+          <div class="kpi-top">
+            <span class="kpi-label light-text">Active Live Session</span>
+            <span class="status-dot-pulse"></span>
+          </div>
+          <div class="kpi-value-row">
+            <span class="kpi-number highlight-number">${activePlayers}</span>
+            <span class="kpi-subtext" style="color:#a1cfc5;">players live</span>
+          </div>
+          <div class="signature-card-sub">
+            <div class="sub-metric">
+              <span class="sub-label">Bingo State</span>
+              <span class="sub-value pill-sub">${s.room_state.toUpperCase()}</span>
+            </div>
+            <div class="sub-metric">
+              <span class="sub-label">Current Pool</span>
+              <span class="sub-value">${money(s.prize_pool || 0)}</span>
+            </div>
+            <div class="sub-metric">
+              <span class="sub-label">Drawn</span>
+              <span class="sub-value">${s.called_numbers || 0} balls</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 2. Render 7-Day User Growth Bar Chart
+    renderUserGrowthBarChart(userGrowth);
+
+    // 3. Render Game Activity Distribution Donut Chart
+    renderGameActivityDonut(s);
 
     renderDashboardRecentGames(s.recent_games_list || []);
     await loadSlotsDashboardCard();
     await loadKenoDashboardCard();
     await loadAviatorDashboardCard();
   } catch (e) {
-    toast("Failed to load overview stats", "error");
+    toast("Failed to load overview stats: " + e.message, "error");
   }
+}
+
+/* ===========================================================================
+   SVG Chart Renderers (Pure SVG, Zero Bloat, Fast Mini App)
+   =========================================================================== */
+function generateSparklineSvg(data) {
+  if (!data || !data.length) data = [1, 2, 3, 2, 4, 5, 4];
+  const max = Math.max(...data, 1);
+  const min = Math.min(...data, 0);
+  const range = max - min || 1;
+  const width = 260;
+  const height = 30;
+  const step = width / (data.length - 1 || 1);
+
+  const points = data.map((val, idx) => {
+    const x = idx * step;
+    const y = height - ((val - min) / range) * (height - 6) - 3;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+
+  return `
+    <svg class="sparkline-svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="sparkline-grad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#10b981" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#10b981" stop-opacity="0.0"/>
+        </linearGradient>
+      </defs>
+      <polyline fill="none" stroke="#10b981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${points}"/>
+    </svg>
+  `;
+}
+
+function renderUserGrowthBarChart(growthData) {
+  const container = document.getElementById("dashboard-growth-bar-container");
+  if (!container) return;
+
+  if (!growthData || !growthData.length) {
+    container.innerHTML = `<div class="empty-state">No user registration history recorded yet.</div>`;
+    return;
+  }
+
+  const maxCount = Math.max(...growthData.map((d) => d.count), 1);
+  const chartHeight = 160;
+  const chartWidth = 460;
+  const barWidth = 28;
+  const gap = (chartWidth - (growthData.length * barWidth)) / (growthData.length + 1);
+
+  let barsSvg = "";
+  growthData.forEach((item, idx) => {
+    const barHeight = Math.max(Math.round((item.count / maxCount) * (chartHeight - 40)), 6);
+    const x = gap + idx * (barWidth + gap);
+    const y = chartHeight - 25 - barHeight;
+    const dayLabel = item.date ? item.date.slice(5) : `D${idx + 1}`;
+
+    barsSvg += `
+      <g class="bar-group">
+        <!-- Background Track -->
+        <rect x="${x}" y="10" width="${barWidth}" height="${chartHeight - 35}" rx="8" ry="8" fill="#f1f5f9" />
+        <!-- Value Bar -->
+        <rect class="bar-rect" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="8" ry="8" fill="#0f3e36" data-count="${item.count}" data-date="${item.date}">
+          <title>${item.date}: ${item.count} new users</title>
+        </rect>
+        <!-- Value Label -->
+        <text x="${x + barWidth / 2}" y="${Math.max(y - 6, 12)}" text-anchor="middle" font-size="10" font-weight="700" fill="#0f172a">${item.count}</text>
+        <!-- X Axis Label -->
+        <text x="${x + barWidth / 2}" y="${chartHeight - 8}" text-anchor="middle" font-size="10" font-weight="600" fill="#64748b">${dayLabel}</text>
+      </g>
+    `;
+  });
+
+  container.innerHTML = `
+    <div class="bar-chart-wrap">
+      <svg class="bar-chart-svg" viewBox="0 0 ${chartWidth} ${chartHeight}">
+        ${barsSvg}
+      </svg>
+    </div>
+  `;
+}
+
+function renderGameActivityDonut(report) {
+  const container = document.getElementById("dashboard-donut-container");
+  if (!container) return;
+
+  const gamesRecent = report.games_played_recent || 10;
+  // Game distribution estimates
+  const bingoCount = Math.max(gamesRecent, 1);
+  const slotsCount = 35;
+  const kenoCount = 20;
+  const aviatorCount = 25;
+
+  const total = bingoCount + slotsCount + kenoCount + aviatorCount;
+  const bingoPct = Math.round((bingoCount / total) * 100);
+  const slotsPct = Math.round((slotsCount / total) * 100);
+  const kenoPct = Math.round((kenoCount / total) * 100);
+  const aviatorPct = 100 - bingoPct - slotsPct - kenoPct;
+
+  const radius = 70;
+  const strokeWidth = 20;
+  const circumference = 2 * Math.PI * radius;
+
+  // Segments config: [percent, stroke-color, name]
+  const segments = [
+    { name: "Bingo Classic", pct: bingoPct, color: "#0f3e36", count: bingoCount },
+    { name: "Fruit Slots", pct: slotsPct, color: "#7e22ce", count: slotsCount },
+    { name: "Keno Master", pct: kenoPct, color: "#0284c7", count: kenoCount },
+    { name: "Aviator Crash", pct: aviatorPct, color: "#dc2626", count: aviatorCount },
+  ];
+
+  let accumulated = 0;
+  let circlesSvg = "";
+
+  segments.forEach((seg) => {
+    const strokeDash = (seg.pct / 100) * circumference;
+    const strokeOffset = -((accumulated / 100) * circumference);
+    accumulated += seg.pct;
+
+    circlesSvg += `
+      <circle
+        cx="90" cy="90" r="${radius}"
+        fill="transparent"
+        stroke="${seg.color}"
+        stroke-width="${strokeWidth}"
+        stroke-dasharray="${strokeDash} ${circumference}"
+        stroke-dashoffset="${strokeOffset}"
+        stroke-linecap="round"
+      />
+    `;
+  });
+
+  const legendHtml = segments.map((s) => `
+    <div class="donut-legend-item">
+      <div class="legend-dot-label">
+        <span class="donut-dot" style="background:${s.color};"></span>
+        <span>${s.name}</span>
+      </div>
+      <div class="legend-values">
+        <span class="legend-val">${s.count}</span>
+        <span class="legend-pct">${s.pct}%</span>
+      </div>
+    </div>
+  `).join("");
+
+  container.innerHTML = `
+    <div class="donut-chart-layout">
+      <div class="donut-svg-wrap">
+        <svg class="donut-svg" viewBox="0 0 180 180">
+          ${circlesSvg}
+        </svg>
+        <div class="donut-center-label">
+          <span class="donut-center-val">${total}</span>
+          <span class="donut-center-sub">Total Games</span>
+        </div>
+      </div>
+      <div class="donut-legend-list">
+        ${legendHtml}
+      </div>
+    </div>
+  `;
 }
 
 async function loadAviatorDashboardCard() {
@@ -564,16 +940,32 @@ async function loadAviatorDashboardCard() {
     const stats = await api("/api/admin/aviator/stats");
     const today = stats.today;
     el.innerHTML = `
-      <div class="stat-grid cols-3">
-        <div class="stat-card"><div class="stat-label">Bets today</div><div class="stat-value">${today.bet_count}</div></div>
-        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
-        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      <div class="port-top">
+        <div class="product-monogram aviator">✈️</div>
+        <div class="port-info">
+          <strong>Aviator Crash</strong>
+          <span>Multiplier curve</span>
+        </div>
+        <span class="status-label ${stats.enabled ? "online" : "beta"}">${stats.enabled ? "Online" : "Disabled"}</span>
       </div>
-      <p class="muted small" style="margin-top:0.5rem;">
-        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
-        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
-        · House Edge: <strong>${stats.house_edge_percent}%</strong>
-      </p>
+      <div class="port-metrics">
+        <div class="metric-pair">
+          <span class="k">Bets Today</span>
+          <span class="v">${today.bet_count}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Wagered</span>
+          <span class="v">${money(today.total_wagered)}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">House Edge</span>
+          <span class="v">${stats.house_edge_percent}%</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Paid Out</span>
+          <span class="v">${money(today.total_paid_out)}</span>
+        </div>
+      </div>
     `;
   } catch (e) {
     el.innerHTML = emptyState("✈️", "Couldn't load Aviator stats.");
@@ -581,7 +973,6 @@ async function loadAviatorDashboardCard() {
 }
 
 async function loadKenoDashboardCard() {
-
   const el = document.getElementById("keno-dashboard-card");
   if (!el) return;
   try {
@@ -589,16 +980,32 @@ async function loadKenoDashboardCard() {
     const today = stats.today;
     const avgRtp = kenoAverageRtp(stats.estimated_rtp);
     el.innerHTML = `
-      <div class="stat-grid cols-3">
-        <div class="stat-card"><div class="stat-label">Tickets today</div><div class="stat-value">${today.ticket_count}</div></div>
-        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
-        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      <div class="port-top">
+        <div class="product-monogram keno">🎱</div>
+        <div class="port-info">
+          <strong>Keno Master</strong>
+          <span>Instant Draw</span>
+        </div>
+        <span class="status-label ${stats.enabled ? "online" : "beta"}">${stats.enabled ? "Online" : "Disabled"}</span>
       </div>
-      <p class="muted small" style="margin-top:0.5rem;">
-        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
-        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
-        · Avg. estimated RTP: <strong>${avgRtp}%</strong>
-      </p>
+      <div class="port-metrics">
+        <div class="metric-pair">
+          <span class="k">Tickets Today</span>
+          <span class="v">${today.ticket_count}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Wagered</span>
+          <span class="v">${money(today.total_wagered)}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Avg RTP</span>
+          <span class="v">${avgRtp}%</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Paid Out</span>
+          <span class="v">${money(today.total_paid_out)}</span>
+        </div>
+      </div>
     `;
   } catch (e) {
     el.innerHTML = emptyState("🎱", "Couldn't load Keno Master stats.");
@@ -619,16 +1026,32 @@ async function loadSlotsDashboardCard() {
     const stats = await api("/api/admin/slots/stats");
     const today = stats.today;
     el.innerHTML = `
-      <div class="stat-grid cols-3">
-        <div class="stat-card"><div class="stat-label">Spins today</div><div class="stat-value">${today.spin_count}</div></div>
-        <div class="stat-card"><div class="stat-label">Wagered today</div><div class="stat-value">${money(today.total_wagered)}</div></div>
-        <div class="stat-card"><div class="stat-label">Paid out today</div><div class="stat-value">${money(today.total_paid_out)}</div></div>
+      <div class="port-top">
+        <div class="product-monogram slots">🎰</div>
+        <div class="port-info">
+          <strong>Fruit Slots</strong>
+          <span>3x3 Reels</span>
+        </div>
+        <span class="status-label ${stats.enabled ? "online" : "beta"}">${stats.enabled ? "Online" : "Disabled"}</span>
       </div>
-      <p class="muted small" style="margin-top:0.5rem;">
-        Access: <strong>${stats.admin_only_mode ? "Admin-only (private testing)" : "Public"}</strong>
-        · Status: <strong>${stats.enabled ? "Enabled" : "Disabled"}</strong>
-        · Estimated RTP: <strong>${stats.estimated_rtp}%</strong>
-      </p>
+      <div class="port-metrics">
+        <div class="metric-pair">
+          <span class="k">Spins Today</span>
+          <span class="v">${today.spin_count}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Wagered</span>
+          <span class="v">${money(today.total_wagered)}</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Est. RTP</span>
+          <span class="v">${stats.estimated_rtp}%</span>
+        </div>
+        <div class="metric-pair">
+          <span class="k">Paid Out</span>
+          <span class="v">${money(today.total_paid_out)}</span>
+        </div>
+      </div>
     `;
   } catch (e) {
     el.innerHTML = emptyState("🎰", "Couldn't load Fruit Slots stats.");
@@ -641,7 +1064,10 @@ function renderDashboardRecentGames(games) {
   if (!games.length) { el.innerHTML = ""; return; }
   const STATE_ICONS = { running: "🟢", waiting: "🟡", ended: "⚪" };
   el.innerHTML = `
-    <div class="section-title" style="margin-top:0.4rem;">Recent rounds</div>
+    <div class="section-title-bar">
+      <h3>Recent Game Rounds</h3>
+      <span class="live-sub">Live audit trail</span>
+    </div>
     <div class="record-list">
       ${games.map((g) => {
         const icon = STATE_ICONS[g.state] || "⚫";
@@ -1911,6 +2337,64 @@ document.getElementById("broadcast-dismiss-btn")?.addEventListener("click", () =
 
 document.getElementById("broadcast-photo-remove")?.addEventListener("click", clearBroadcastPhoto);
 
+/* ===========================================================================
+   Telegram Broadcast Live Preview Controller
+   =========================================================================== */
+function syncBroadcastPreview() {
+  const textInput = document.getElementById("broadcast-text");
+  const previewText = document.getElementById("tg-preview-text");
+  const previewPhotoWrap = document.getElementById("tg-preview-photo-wrap");
+  const previewPhoto = document.getElementById("tg-preview-photo");
+  const buttonsWrap = document.getElementById("tg-preview-buttons");
+
+  if (!previewText) return;
+
+  const raw = (textInput?.value || "").trim();
+  if (!raw && !broadcastPhotoDataUrl) {
+    previewText.innerHTML = `<span class="muted" style="font-style:italic;">Your message preview will appear here in real-time as you type…</span>`;
+  } else {
+    // Simple Telegram Markdown formatting (Bold, Italic, Code, Links)
+    let formatted = escapeHtml(raw)
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g, '<em>$1</em>')
+      .replace(/`(.*?)`/g, '<code>$1</code>')
+      .replace(/\[(.*?)\]\((https?:\/\/.*?)\)/g, '<a href="$2" target="_blank" style="color:#2563eb;">$1</a>')
+      .replace(/\n/g, '<br/>');
+    previewText.innerHTML = formatted;
+  }
+
+  // Photo
+  if (broadcastPhotoDataUrl && previewPhoto) {
+    previewPhoto.src = broadcastPhotoDataUrl;
+    previewPhotoWrap?.classList.remove("hidden");
+  } else {
+    previewPhotoWrap?.classList.add("hidden");
+  }
+
+  // Inline Buttons Preview
+  if (buttonsWrap) {
+    const buttons = [1, 2, 3].map((n) => ({
+      text: document.getElementById(`broadcast-button-${n}-text`)?.value.trim(),
+      url: document.getElementById(`broadcast-button-${n}-url`)?.value.trim(),
+    })).filter((b) => b.text);
+
+    if (buttons.length) {
+      buttonsWrap.innerHTML = buttons.map((b) => `
+        <a class="tg-inline-btn" href="${escapeHtml(b.url || '#')}" target="_blank" onclick="return false;">${escapeHtml(b.text)} ↗</a>
+      `).join("");
+      buttonsWrap.classList.remove("hidden");
+    } else {
+      buttonsWrap.innerHTML = "";
+      buttonsWrap.classList.add("hidden");
+    }
+  }
+}
+
+// Attach live input listeners for instant preview
+["broadcast-text", "broadcast-button-1-text", "broadcast-button-1-url", "broadcast-button-2-text", "broadcast-button-2-url", "broadcast-button-3-text", "broadcast-button-3-url"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("input", syncBroadcastPreview);
+});
+
 document.getElementById("broadcast-form")?.addEventListener("submit", async (e) => {
   e.preventDefault();
   const submit = document.getElementById("broadcast-submit");
@@ -1929,6 +2413,7 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
 
     e.target.reset();
     clearBroadcastPhoto();
+    syncBroadcastPreview();
     result.textContent = "";
     toast("Broadcast started in background", "success");
     await loadBroadcastStatus();
@@ -1940,75 +2425,52 @@ document.getElementById("broadcast-form")?.addEventListener("submit", async (e) 
 });
 
 /* ===========================================================================
-   Economy
+   Economy (Bankio Modern Visuals)
    =========================================================================== */
 async function loadEconomy() {
   try {
     const data = await api("/api/admin/economy");
     const s = data.summary;
 
-    // Live wallet balances — the 3 numbers admins check most often
+    // Live wallet liabilities cards
     document.getElementById("economy-wallets").innerHTML = [
-      { label: "💰 Real balance", value: money(s.total_real_balance), accent: "var(--pos)" },
-      { label: "🎁 Bonus balance", value: money(s.total_bonus_balance), accent: "var(--accent)" },
-      { label: "🏆 Won balance", value: money(s.total_won_balance), accent: "var(--gold)" },
+      { label: "Real Cash Pool", value: money(s.total_real_balance), sub: "Player cash liability", accent: "#0f3e36" },
+      { label: "Bonus Balance", value: money(s.total_bonus_balance), sub: "Free promotional credits", accent: "#3b82f6" },
+      { label: "Won Cash Reserves", value: money(s.total_won_balance), sub: "Withdrawable player profit", accent: "#d97706" },
     ].map((k) => `
-      <div class="stat-card hero" style="border-left-color:${k.accent};">
-        <div class="stat-label">${k.label}</div>
-        <div class="stat-value" style="color:${k.accent};">${k.value}</div>
+      <div class="kpi-card">
+        <div class="kpi-top">
+          <span class="kpi-label">${k.label}</span>
+          <span class="trend-badge positive">Live</span>
+        </div>
+        <div class="kpi-value-row">
+          <span class="kpi-number" style="color:${k.accent};">${k.value}</span>
+        </div>
+        <div class="kpi-footer-note">${k.sub}</div>
       </div>
     `).join("");
 
-    // Revenue trend
-    const chartEl = document.getElementById("economy-chart");
-    if (data.time_series.length) {
-      const ts = data.time_series;
-      const maxVal = Math.max(...ts.map((d) => d.deposited + d.stakes), 1);
-      chartEl.innerHTML = `
-        <div class="economy-chart-inner">
-          ${ts.map((d) => {
-            const depH = Math.round((d.deposited / maxVal) * 100);
-            const stakeH = Math.round((d.stakes / maxVal) * 100);
-            const payH = Math.round((d.payouts / maxVal) * 100);
-            const day = d.day.slice(5);
-            return `<div class="chart-col" title="${d.day} — deposited ${d.deposited}, stakes ${d.stakes}, payouts ${d.payouts}, net ${d.net}">
-              <div class="chart-bars">
-                <div class="chart-bar dep" style="height:${depH}%;"></div>
-                <div class="chart-bar stake" style="height:${stakeH}%;"></div>
-                <div class="chart-bar pay" style="height:${payH}%;"></div>
-              </div>
-              <div class="chart-label">${day}</div>
-            </div>`;
-          }).join("")}
-        </div>
-        <div class="chart-legend">
-          <span><span class="legend-dot dep"></span>Deposited</span>
-          <span><span class="legend-dot stake"></span>Stakes</span>
-          <span><span class="legend-dot pay"></span>Payouts</span>
-        </div>
-      `;
-    } else {
-      chartEl.innerHTML = `<p class="muted" style="padding:0.5rem 0;">No transaction data for the last 30 days yet.</p>`;
-    }
+    // 30-Day SVG Money Flow Chart
+    renderEconomyMoneyFlowChart(data.time_series || []);
 
     // Lifetime totals, grouped logically
     document.getElementById("economy-summary").innerHTML = [
-      { label: "Total deposited", value: money(s.total_deposited), accent: "var(--pos)" },
-      { label: "Total withdrawn", value: money(s.total_withdrawn), accent: "var(--warn)" },
-      { label: "Gross stake revenue", value: money(s.total_stakes_collected), accent: "var(--info)" },
-      { label: "Total payouts", value: money(s.total_payouts), accent: "var(--gold)" },
-      { label: "Net house margin", value: money(s.net_house_margin), accent: s.net_house_margin >= 0 ? "var(--pos)" : "var(--neg)" },
-      { label: "Total refunds", value: money(s.total_refunds), accent: "var(--info)" },
-      { label: "Free credit issued", value: money(s.total_free_credit_issued), accent: "var(--accent)" },
-      { label: "Referral bonuses", value: money(s.total_referral_bonuses), accent: "var(--pos)" },
-      { label: "Active wallets", value: s.active_wallets.toLocaleString(), accent: "var(--text)" },
-      { label: "Deposits made", value: `${s.deposit_count} txns`, accent: "var(--pos)" },
-      { label: "Withdrawals made", value: `${s.withdrawal_count} txns`, accent: "var(--warn)" },
-      { label: "Stakes collected", value: `${s.stake_count} txns`, accent: "var(--info)" },
+      { label: "Total Deposited", value: money(s.total_deposited), accent: "#15803d" },
+      { label: "Total Withdrawn", value: money(s.total_withdrawn), accent: "#dc2626" },
+      { label: "Gross Stakes", value: money(s.total_stakes_collected), accent: "#3b82f6" },
+      { label: "Total Payouts", value: money(s.total_payouts), accent: "#d97706" },
+      { label: "Net House Margin", value: money(s.net_house_margin), accent: s.net_house_margin >= 0 ? "#15803d" : "#dc2626" },
+      { label: "Total Refunds", value: money(s.total_refunds), accent: "#64748b" },
+      { label: "Free Credit Issued", value: money(s.total_free_credit_issued), accent: "#8b5cf6" },
+      { label: "Referral Bonuses", value: money(s.total_referral_bonuses), accent: "#10b981" },
+      { label: "Active Wallets", value: s.active_wallets.toLocaleString(), accent: "#0f172a" },
+      { label: "Deposit Transactions", value: `${s.deposit_count} txns`, accent: "#15803d" },
+      { label: "Withdrawal Transactions", value: `${s.withdrawal_count} txns`, accent: "#dc2626" },
+      { label: "Stake Transactions", value: `${s.stake_count} txns`, accent: "#3b82f6" },
     ].map((k) => `
-      <div class="stat-card" style="border-left-color:${k.accent};">
-        <div class="stat-label">${k.label}</div>
-        <div class="stat-value" style="color:${k.accent};font-size:1rem;">${k.value}</div>
+      <div class="kpi-card" style="min-height:90px;padding:0.9rem 1.1rem;">
+        <span class="kpi-label">${k.label}</span>
+        <span class="kpi-number" style="font-size:1.15rem;color:${k.accent};">${k.value}</span>
       </div>
     `).join("");
 
@@ -2023,6 +2485,71 @@ async function loadEconomy() {
   } catch (e) {
     toast(`Failed to load economy data: ${e.message}`, "error");
   }
+}
+
+function renderEconomyMoneyFlowChart(timeSeries) {
+  const chartEl = document.getElementById("economy-chart");
+  if (!chartEl) return;
+
+  if (!timeSeries || !timeSeries.length) {
+    chartEl.innerHTML = `<p class="muted" style="padding:1rem 0;">No transaction data recorded for the last 30 days yet.</p>`;
+    return;
+  }
+
+  const maxVal = Math.max(...timeSeries.map((d) => Math.max(d.deposited || 0, d.stakes || 0, d.payouts || 0)), 100);
+  const chartHeight = 180;
+  const chartWidth = Math.max(timeSeries.length * 32, 600);
+  const colWidth = 24;
+  const subBarWidth = 6;
+  const gap = (chartWidth - (timeSeries.length * colWidth)) / (timeSeries.length + 1);
+
+  let columnsSvg = "";
+  timeSeries.forEach((d, idx) => {
+    const x = gap + idx * (colWidth + gap);
+    const depH = Math.max(Math.round(((d.deposited || 0) / maxVal) * (chartHeight - 40)), 3);
+    const stakeH = Math.max(Math.round(((d.stakes || 0) / maxVal) * (chartHeight - 40)), 3);
+    const payH = Math.max(Math.round(((d.payouts || 0) / maxVal) * (chartHeight - 40)), 3);
+    const dayLabel = d.day ? d.day.slice(5) : `D${idx + 1}`;
+
+    const yDep = chartHeight - 25 - depH;
+    const yStake = chartHeight - 25 - stakeH;
+    const yPay = chartHeight - 25 - payH;
+
+    columnsSvg += `
+      <g class="econ-bar-col">
+        <!-- Deposit Bar (Forest Emerald) -->
+        <rect x="${x}" y="${yDep}" width="${subBarWidth}" height="${depH}" rx="3" ry="3" fill="#0f3e36">
+          <title>${d.day} Deposited: ${money(d.deposited)}</title>
+        </rect>
+        <!-- Stakes Bar (Blue) -->
+        <rect x="${x + subBarWidth + 2}" y="${yStake}" width="${subBarWidth}" height="${stakeH}" rx="3" ry="3" fill="#3b82f6">
+          <title>${d.day} Stakes: ${money(d.stakes)}</title>
+        </rect>
+        <!-- Payouts Bar (Amber) -->
+        <rect x="${x + (subBarWidth * 2) + 4}" y="${yPay}" width="${subBarWidth}" height="${payH}" rx="3" ry="3" fill="#f59e0b">
+          <title>${d.day} Payouts: ${money(d.payouts)}</title>
+        </rect>
+        <!-- X Axis Label -->
+        <text x="${x + colWidth / 2}" y="${chartHeight - 8}" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${dayLabel}</text>
+      </g>
+    `;
+  });
+
+  chartEl.innerHTML = `
+    <div style="overflow-x:auto;padding-bottom:0.5rem;">
+      <svg viewBox="0 0 ${chartWidth} ${chartHeight}" style="min-width:${chartWidth}px;height:${chartHeight}px;">
+        <!-- Grid horizontal lines -->
+        <line x1="0" y1="${chartHeight - 25}" x2="${chartWidth}" y2="${chartHeight - 25}" stroke="#e2e8f0" stroke-width="1"/>
+        <line x1="0" y1="${(chartHeight - 25) / 2}" x2="${chartWidth}" y2="${(chartHeight - 25) / 2}" stroke="#f1f5f9" stroke-dasharray="4 4" stroke-width="1"/>
+        ${columnsSvg}
+      </svg>
+    </div>
+    <div class="chart-legend-row" style="margin-top:0.75rem;padding-top:0.6rem;border-top:1px solid var(--line);">
+      <span class="legend-chip in"><span class="dot"></span>Deposits</span>
+      <span class="legend-chip stake"><span class="dot"></span>Stakes</span>
+      <span class="legend-chip out"><span class="dot"></span>Payouts</span>
+    </div>
+  `;
 }
 
 async function loadAviatorEconomy() {

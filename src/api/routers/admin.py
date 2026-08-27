@@ -671,14 +671,22 @@ async def admin_delete_game(
 
 @router.get("/report")
 async def admin_report(admin_id: str = Depends(require_admin_dep)):
+    from src.repositories.transaction_repository import TransactionRepository as TR
+    from src.repositories.player_repository import PlayerRepository as PR
     room_service = get_room_service()
+    txn_repo = TR()
+    pr_repo = PR()
+
     tracks = {}
+    total_active_players = 0
     for t in RoomService.TRACKS:
         r = await room_service.get_or_create_waiting_session(t)
+        p_count = len(r.taken_cartelas)
+        total_active_players += p_count
         tracks[t] = {
             "room_id": r.id,
             "room_state": r.state,
-            "players_in_round": len(r.taken_cartelas),
+            "players_in_round": p_count,
             "prize_pool": r.prize_pool,
             "called_numbers": len(r.called_numbers),
         }
@@ -688,6 +696,13 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
     recent_games = await get_room_service().rooms.list_recent(limit=200)
     finished_games = [r for r in recent_games if r.state == "ended"]
     total_paid_out = sum(w.get("payout", 0) for r in finished_games for w in r.winners)
+    
+    dashboard_metrics, user_growth, registered_users_count = await asyncio.gather(
+        txn_repo.get_dashboard_metrics(),
+        pr_repo.get_user_growth_stats(days=7),
+        pr_repo.count(),
+    )
+
     recent_list = []
     for r in recent_games[:10]:
         recent_list.append({
@@ -710,10 +725,13 @@ async def admin_report(admin_id: str = Depends(require_admin_dep)):
         "called_numbers": len(room.called_numbers),
         "pending_deposits": len(pending_deposits),
         "pending_withdrawals": len(pending_withdrawals),
-        "registered_users": await PlayerRepository().count(),
+        "registered_users": registered_users_count,
         "games_played_recent": len(finished_games),
         "total_paid_out_recent": total_paid_out,
         "recent_games_list": recent_list,
+        "active_players_count": total_active_players,
+        "dashboard_metrics": dashboard_metrics,
+        "user_growth": user_growth,
     }
 
 

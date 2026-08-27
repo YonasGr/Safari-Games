@@ -183,3 +183,17 @@ class PlayerRepository(BaseRepository):
         `require_admin_dep`'s sibling check in the API and the bot's
         per-message ban check)."""
         await self.update(player_id, {"is_banned": banned, "ban_reason": reason if banned else None})
+
+    async def get_user_growth_stats(self, days: int = 7) -> list[dict]:
+        """Daily new user registrations for the last N days."""
+        rows = await self._fetch("""
+            SELECT
+                DATE(created_at AT TIME ZONE 'UTC') AS day,
+                COUNT(*) AS count
+            FROM players
+            WHERE created_at >= (NOW() AT TIME ZONE 'UTC')::date - INTERVAL '1 day' * $1
+            GROUP BY day
+            ORDER BY day ASC
+        """, days)
+        return [dict(r) for r in rows]
+

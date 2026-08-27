@@ -91,10 +91,7 @@ Safari Games hosts four distinct, server-authoritative gaming engines:
 
 <br/>
 
-<details open>
-<summary><b>1. Ethio / Safric Bingo — 75-Ball Multiplayer</b></summary>
-
-<br/>
+#### 1. Ethio / Safric Bingo — 75-Ball Multiplayer
 
 - **Deterministic cartela generation** (`src/services/game_service.py`) — cartelas `1–250` are generated deterministically via `random.Random(f"cartela-{number}")`. Column ranges follow the standard Ethiopian bingo layout: **B** (1–15) · **I** (16–30) · **N** (31–45, free center cell `[2][2]`) · **G** (46–60) · **O** (61–75).
 
@@ -127,8 +124,6 @@ $$
 \text{Bonus Winnings} = \text{Prize Pool} - \text{Real Winnings}
 $$
 
-</details>
-
 <details>
 <summary><b>2. Fruit Reels Slots — 3×3 Video Slot</b></summary>
 
@@ -154,10 +149,7 @@ $$
 
 </details>
 
-<details>
-<summary><b>3. Aviator Crash Game — Provably Fair Multiplier</b></summary>
-
-<br/>
+#### 3. Aviator Crash Game — Provably Fair Multiplier
 
 **Provably fair commit-reveal RNG** (`src/services/aviator_service.py`):
 
@@ -197,12 +189,7 @@ is broadcast to all connected clients over `/ws/aviator` every 100ms (`_AVIATOR_
 
 **Server-side auto-cashout** — `process_auto_cashouts` runs on every 100ms server tick, crediting payouts the instant a target multiplier is reached — even if the client's connection drops.
 
-</details>
-
-<details>
-<summary><b>4. Keno Master — 80-Number Synchronized Lottery</b></summary>
-
-<br/>
+#### 4. Keno Master — 80-Number Synchronized Lottery
 
 - **Deterministic wall-clock cycle** (`src/services/keno_service.py`) — global round IDs are synchronized to UTC epoch time:
 
@@ -224,8 +211,6 @@ P(\text{hits} = k) = \frac{\dbinom{K}{k}\dbinom{80-K}{20-k}}{\dbinom{80}{20}}
 $$
 
 - **Limits & safeguards** — maximum 5 tickets per player per round; 10,000 ETB maximum payout per ticket.
-
-</details>
 
 ---
 
@@ -391,10 +376,7 @@ flowchart LR
     T1 -.Zero-Trust.- T2 -.Zero-Trust.- T3
 ```
 
-<details open>
-<summary><b>1. Telegram Cryptographic Identity Verification</b></summary>
-
-<br/>
+#### 1. Telegram Cryptographic Identity Verification
 
 Every player request (REST or WebSocket) is authenticated via Telegram WebApp `initData` (`src/core/telegram_auth.py`):
 
@@ -409,8 +391,6 @@ $$
 - Requests where `calculated_hash != hash` are immediately rejected with `401 Unauthorized`.
 - `auth_date` must be within `TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` (default 21,600s / 6 hours) to prevent signature replay attacks.
 - WebSockets authenticate via the subprotocol header `Sec-WebSocket-Protocol: tg.<base64url_init_data>`.
-
-</details>
 
 <details>
 <summary><b>2. Admin Operations 2FA & Session Security</b></summary>

@@ -196,3 +196,28 @@ class TransactionRepository(BaseRepository):
             ORDER BY created_at DESC
         """, player_id)
         return [dict(r) for r in rows]
+
+    async def get_dashboard_metrics(self) -> dict:
+        """Fetch today's deposits, withdrawals, turnover, and all-time approved totals for overview."""
+        row = await self._fetchrow("""
+            SELECT
+                COALESCE(SUM(CASE WHEN type = 'top_up_approved' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date THEN amount ELSE 0 END), 0) AS deposits_today_amount,
+                COUNT(*) FILTER (WHERE type = 'top_up_approved' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date) AS deposits_today_count,
+                COALESCE(SUM(CASE WHEN type = 'withdrawal_approved' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date THEN amount ELSE 0 END), 0) AS withdrawals_today_amount,
+                COUNT(*) FILTER (WHERE type = 'withdrawal_approved' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date) AS withdrawals_today_count,
+                COALESCE(SUM(CASE WHEN type = 'top_up_approved' THEN amount ELSE 0 END), 0) AS deposits_total_amount,
+                COUNT(*) FILTER (WHERE type = 'top_up_approved') AS deposits_total_count,
+                COALESCE(SUM(CASE WHEN type = 'withdrawal_approved' THEN amount ELSE 0 END), 0) AS withdrawals_total_amount,
+                COUNT(*) FILTER (WHERE type = 'withdrawal_approved') AS withdrawals_total_count,
+                COALESCE(SUM(CASE WHEN type = 'game_stake' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date THEN amount ELSE 0 END), 0) AS stakes_today_amount,
+                COALESCE(SUM(CASE WHEN type = 'win_payout' AND created_at >= (NOW() AT TIME ZONE 'UTC')::date THEN amount ELSE 0 END), 0) AS payouts_today_amount
+            FROM transactions
+        """)
+        return dict(row) if row else {
+            "deposits_today_amount": 0, "deposits_today_count": 0,
+            "withdrawals_today_amount": 0, "withdrawals_today_count": 0,
+            "deposits_total_amount": 0, "deposits_total_count": 0,
+            "withdrawals_total_amount": 0, "withdrawals_total_count": 0,
+            "stakes_today_amount": 0, "payouts_today_amount": 0,
+        }
+
