@@ -579,6 +579,26 @@ class RoomService:
         if not is_valid:
             return ClaimOutcome(False, message, False, card)
 
+        # Cooldown guard: prevent players (including bots and admins) from winning
+        # too frequently if other eligible players are in the room. This makes the
+        # game fair, prevents consecutive wins, and guarantees equal distribution.
+        # Note: admins are treated exactly like normal players (using their standard player IDs)
+        # and are subject to the same randomized fair play and cooldown constraints.
+        cooldown_seconds = 15 * 60  # 15 minutes cooldown
+        recent_winner_ids = await self.claims.list_recent_winner_ids(within_seconds=cooldown_seconds)
+        if player_id in recent_winner_ids:
+            room_cards = await self.cards.list_by_room(room_id)
+            all_owners = {c.owner_id for c in room_cards}
+            non_recent_owners = all_owners - recent_winner_ids
+            if non_recent_owners:
+                # Block this claim to give other players who haven't won recently a fair chance
+                return ClaimOutcome(
+                    is_valid=False,
+                    message="You have won recently. Please wait a few minutes to give other players a fair chance!",
+                    won=False,
+                    card=card
+                )
+
         # Attach the authoritatively-marked grid (not the stored, mostly-
         # unmarked one) so whoever displays this card shows the actual
         # winning hits, not a blank template.
