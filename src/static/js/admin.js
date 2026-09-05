@@ -1208,12 +1208,14 @@ async function loadSlotSpins(winsOnly = false) {
     const list = document.getElementById("slot-spins-list");
     if (!spins || !spins.length) { list.innerHTML = emptyState("🎰", "No spins yet."); return; }
     list.innerHTML = spins.map((s) => {
-      const gridImgs = s.grid.map((sym) => `<img src="${slotsSymbolImg(sym)}" alt="" class="slots-spin-grid-mini-img">`).join("");
+      const gridSymbols = Array.isArray(s.grid) ? s.grid : [];
+      const gridImgs = gridSymbols.map((sym) => `<img src="${slotsSymbolImg(sym)}" alt="${escapeHtml(sym)}" class="slots-spin-grid-mini-img" title="${escapeHtml(sym)}">`).join("");
+      const inlinePreview = gridSymbols.slice(0, 3).map((sym) => `<img src="${slotsSymbolImg(sym)}" alt="">`).join("");
       const detailRows = [
         ["Player", escapeHtml(s.player_name)],
         ["Bet", `${s.coin_bet} × ${s.active_lines} lines = ${money(s.bet_amount)}`],
         ["Funded by", escapeHtml(s.funded_by)],
-        ["Grid", `<span class="slots-spin-grid-mini">${gridImgs}</span>`],
+        ["Reels (3×3)", `<div class="slots-spin-grid-mini">${gridImgs}</div>`],
         ["Winning lines", s.win_lines.length ? s.win_lines.map((wl) => escapeHtml(`${wl.line} (${wl.symbol} x${wl.count}, ${wl.multiplier}×)`)).join(", ") : "None"],
         ["Real balance after", money(s.real_balance_after)],
         ["Bonus balance after", money(s.bonus_balance_after)],
@@ -1223,7 +1225,7 @@ async function loadSlotSpins(winsOnly = false) {
         statusHtml: `<span class="pill ${s.is_win ? "approved" : "waiting"}">${s.is_win ? "🏆 Win" : "Spin"}</span>`,
         title: `${escapeHtml(s.player_name)} · bet ${money(s.bet_amount)}`,
         amountHtml: s.is_win ? `<span class="rc-amount pos">+${money(s.payout_amount)}</span>` : "",
-        meta: [`<span class="slots-spin-grid-mini">${gridImgs}</span>`, new Date(s.created_at).toLocaleString()],
+        meta: [`<span class="slots-spin-preview-inline" title="First row preview">${inlinePreview}</span>`, new Date(s.created_at).toLocaleString()],
         detailRows,
       });
     }).join("");
@@ -2804,38 +2806,151 @@ async function loadUserEconomy(playerIdOrName) {
   }
 }
 
+function wireReferralToolbar() {
+  const btn = document.getElementById("referrals-toggle-all-btn");
+  if (!btn || btn.dataset.wired) return;
+  btn.dataset.wired = "true";
+  btn.addEventListener("click", () => {
+    const isCollapsed = btn.dataset.state !== "expanded";
+    document.querySelectorAll(".referral-tree-container").forEach((el) => {
+      el.classList.toggle("hidden", !isCollapsed);
+    });
+    document.querySelectorAll(".btn-expand-ref").forEach((b) => {
+      b.classList.toggle("expanded", isCollapsed);
+      b.setAttribute("aria-expanded", isCollapsed ? "true" : "false");
+    });
+    btn.dataset.state = isCollapsed ? "expanded" : "collapsed";
+    const txt = document.getElementById("referrals-toggle-all-txt");
+    if (txt) txt.textContent = isCollapsed ? "Collapse All" : "Expand All";
+  });
+}
+
 /* ===========================================================================
    Referrals
    =========================================================================== */
 async function loadReferrals() {
   try {
     const data = await api("/api/admin/referrals");
-    document.getElementById("referrals-summary").innerHTML = [
-      { label: "Total referrers", value: data.total_referrers },
-      { label: "Total referred", value: data.total_referred_users },
-      { label: "Bonus per invite", value: money(data.bonus_per_referral) },
-      { label: "Max per user", value: data.max_referrals_per_user },
-    ].map((s) => `<div class="stat-card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.value}</div></div>`).join("");
+    const summaryEl = document.getElementById("referrals-summary");
+    if (summaryEl) {
+      summaryEl.innerHTML = [
+        { label: "Total referrers", value: data.total_referrers ?? 0 },
+        { label: "Total referred", value: data.total_referred_users ?? 0 },
+        { label: "Bonus per invite", value: money(data.bonus_per_referral || 0) },
+        { label: "Max per user", value: data.max_referrals_per_user ?? 10 },
+      ].map((s) => `<div class="stat-card"><div class="stat-label">${s.label}</div><div class="stat-value">${s.value}</div></div>`).join("");
+    }
+
+    const badge = document.getElementById("referrals-count-badge");
+    if (badge) {
+      badge.textContent = `${(data.referrals || []).length} Referrers · ${data.total_referred_users || 0} Referees`;
+    }
+
+    wireReferralToolbar();
 
     const list = document.getElementById("referrals-list");
-    if (!data.referrals.length) { list.innerHTML = emptyState("🤝", "No referrals yet."); return; }
+    if (!data.referrals || !data.referrals.length) {
+      list.innerHTML = emptyState("🤝", "No referrals registered yet.");
+      return;
+    }
+
     list.innerHTML = data.referrals.map((r) => {
-      const subList = (r.referred_users || []).length
-        ? `<ul class="referral-sub-list">${r.referred_users.map((u) => {
-            const status = u.awarded ? `✅ +${u.bonus_amount} ETB` : "⏳ over cap — not paid";
-            return `<li>${escapeHtml(u.display_name)} — joined ${new Date(u.joined_at).toLocaleDateString()} (${status})</li>`;
-          }).join("")}</ul>`
-        : "";
-      return recordCard({
-        title: `${escapeHtml(r.referrer_name)} <span class="muted small">(ID ${escapeHtml(r.referrer_telegram_id)})</span>`,
-        meta: [`${r.total_referrals}/${data.max_referrals_per_user} referrals made`],
-        extraHtml: subList,
-      });
+      const users = Array.isArray(r.referred_users) ? r.referred_users : [];
+      const awardedCount = users.filter((u) => u.awarded).length;
+      const overCapCount = users.length - awardedCount;
+      const totalBonus = users.filter((u) => u.awarded).reduce((acc, u) => acc + (u.bonus_amount || 0), 0);
+      const refKey = escapeHtml(String(r.referrer_id || r.referrer_telegram_id || Math.random()));
+      const initial = escapeHtml((r.referrer_name || "U")[0].toUpperCase());
+
+      const treeMesh = users.length ? `
+        <div id="ref-tree-${refKey}" class="referral-tree-container hidden">
+          <div class="referral-tree-header">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+            <span>Referral Network Hierarchy · ${users.length} direct referee${users.length === 1 ? "" : "s"}</span>
+          </div>
+          <div class="referral-tree-root">
+            <span>👑 Root Inviter: ${escapeHtml(r.referrer_name)}</span>
+            <span class="muted small">(TG ${escapeHtml(String(r.referrer_telegram_id || "—"))})</span>
+          </div>
+          <div class="referral-tree-stem"></div>
+          <div class="referral-tree-mesh">
+            ${users.map((u) => {
+              const uInitial = escapeHtml((u.display_name || "P")[0].toUpperCase());
+              const dateStr = u.joined_at ? new Date(u.joined_at).toLocaleDateString() : "—";
+              return `
+                <div class="ref-child-card">
+                  <div class="ref-child-left">
+                    <div class="ref-child-avatar">${uInitial}</div>
+                    <div class="ref-child-details">
+                      <strong title="${escapeHtml(u.display_name)}">${escapeHtml(u.display_name)}</strong>
+                      <span>Joined ${dateStr}</span>
+                    </div>
+                  </div>
+                  <div class="ref-child-status">
+                    <span class="pill ${u.awarded ? "approved" : "waiting"}" style="font-size:0.65rem;">
+                      ${u.awarded ? `+${money(u.bonus_amount || 0)}` : "Over Cap"}
+                    </span>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      ` : `
+        <div id="ref-tree-${refKey}" class="referral-tree-container hidden">
+          <p class="muted small" style="margin:0.25rem 0;">No joined referees registered under this link yet.</p>
+        </div>
+      `;
+
+      return `
+        <div class="record-card" data-ref-card="${refKey}">
+          <div class="referral-card-summary">
+            <div class="referral-user-meta">
+              <div class="referral-avatar-root">${initial}</div>
+              <div class="referral-user-info">
+                <strong>${escapeHtml(r.referrer_name)}</strong>
+                <span>${tgCopyChip(r.referrer_telegram_id)} · ${r.total_referrals}/${data.max_referrals_per_user || 10} invites</span>
+              </div>
+            </div>
+            <div class="referral-card-actions">
+              <span class="pill approved">${awardedCount} Awarded</span>
+              ${overCapCount > 0 ? `<span class="pill warning">${overCapCount} Over Cap</span>` : ""}
+              <span class="rc-amount pos">+${money(totalBonus)}</span>
+              <button type="button" class="btn-expand-ref" data-ref-toggle="${refKey}" aria-expanded="false">
+                <span>View (${users.length})</span>
+                <span class="chevron">▼</span>
+              </button>
+            </div>
+          </div>
+          ${treeMesh}
+        </div>
+      `;
     }).join("");
   } catch (err) {
     document.getElementById("referrals-list").innerHTML = `<p class="muted">Could not load referrals: ${escapeHtml(err.message)}</p>`;
   }
 }
+
+document.addEventListener("click", (e) => {
+  const toggleBtn = e.target.closest("[data-ref-toggle]");
+  if (toggleBtn) {
+    e.stopPropagation();
+    const key = toggleBtn.dataset.refToggle;
+    const tree = document.getElementById(`ref-tree-${key}`);
+    if (tree) {
+      const isHidden = tree.classList.contains("hidden");
+      tree.classList.toggle("hidden", !isHidden);
+      toggleBtn.classList.toggle("expanded", isHidden);
+      toggleBtn.setAttribute("aria-expanded", isHidden ? "true" : "false");
+    }
+    return;
+  }
+  const refCardSummary = e.target.closest(".referral-card-summary");
+  if (refCardSummary && !e.target.closest("button") && !e.target.closest(".tg-copy")) {
+    const toggleBtnInCard = refCardSummary.querySelector("[data-ref-toggle]");
+    if (toggleBtnInCard) toggleBtnInCard.click();
+  }
+});
 
 /* ===========================================================================
    Row action delegation — one listener for every card button in the app

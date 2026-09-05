@@ -284,3 +284,53 @@ class TestDOMAndAccessibilityConformance:
     def test_cache_busting_asset_versioning(self):
         assert 'href="/static/css/admin.css?v={{ APP_VERSION }}"' in self.html
         assert 'src="/static/js/admin.js?v={{ APP_VERSION }}"' in self.html
+
+    def test_referral_toolbar_in_dom(self):
+        assert 'class="referral-toolbar"' in self.html
+        assert 'id="referrals-toggle-all-btn"' in self.html
+        assert 'id="referrals-count-badge"' in self.html
+
+
+class TestRefinedComponentsConformance:
+    """Verification for Fruit Slots mini reels, Economy & Referral grids, and toggle switch alignment."""
+
+    @pytest.fixture(autouse=True)
+    def setup_css(self):
+        assert ADMIN_CSS_PATH.exists()
+        self.css = ADMIN_CSS_PATH.read_text(encoding="utf-8")
+
+    def test_fruit_slots_spin_grid_styles(self):
+        assert ".slots-spin-grid-mini" in self.css
+        assert ".slots-spin-grid-mini-img" in self.css
+        # Must constrain images to compact dimensions
+        assert re.search(r"\.slots-spin-grid-mini-img\s*\{[^}]*width:\s*26px", self.css)
+        assert re.search(r"\.slots-spin-grid-mini-img\s*\{[^}]*height:\s*26px", self.css)
+
+    def test_economy_and_referral_grid_styles(self):
+        assert ".stat-grid.wallet-grid" in self.css
+        assert ".stat-grid.report-grid" in self.css
+        assert ".stat-grid.referral-grid" in self.css
+        # Wallet grid should have repeat(3, 1fr) for 3-in-a-row layout
+        assert re.search(r"\.stat-grid\.wallet-grid\s*\{[^}]*grid-template-columns:\s*repeat\(3,\s*1fr\)", self.css)
+        # Referral grid should have repeat(4, 1fr) on desktop
+        assert re.search(r"\.stat-grid\.referral-grid\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*1fr\)", self.css)
+
+    def test_referral_tree_mesh_hierarchy_styles(self):
+        assert ".referral-tree-container" in self.css
+        assert ".referral-tree-mesh" in self.css
+        assert ".ref-child-card" in self.css
+        assert ".btn-expand-ref" in self.css
+        assert ".btn-toggle-all-ref" in self.css
+
+    def test_toggle_switch_alignment_and_dimensions(self):
+        # Must be inline-flex or flex to enforce explicit height and prevent baseline misalignment
+        assert re.search(r"\.toggle-switch\s*\{[^}]*display:\s*inline-flex", self.css)
+        assert re.search(r"\.toggle-switch\s*\{[^}]*width:\s*44px", self.css)
+        assert re.search(r"\.toggle-switch\s*\{[^}]*height:\s*24px", self.css)
+        # Thumb must be 20px with 2px margins and 20px translation for perfect centering
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*top:\s*2px", self.css)
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*left:\s*2px", self.css)
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*width:\s*20px", self.css)
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*height:\s*20px", self.css)
+        assert re.search(r"\.toggle-switch input:checked ~ \.toggle-track \.toggle-thumb\s*\{[^}]*transform:\s*translateX\(20px\)", self.css)
+

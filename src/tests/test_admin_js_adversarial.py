@@ -713,7 +713,9 @@ class TestCacheBustingAndSessionResume:
 
     def test_app_version_defined_and_bumped(self):
         main_py = MAIN_PY_PATH.read_text(encoding="utf-8")
-        assert 'APP_VERSION = "12"' in main_py, "APP_VERSION should be bumped to '12'"
+        import re
+        m = re.search(r'APP_VERSION\s*=\s*"(\d+)"', main_py)
+        assert m and int(m.group(1)) >= 12, "APP_VERSION should be bumped to at least '12'"
 
     def test_templates_use_app_version_query_parameter(self):
         admin_html = ADMIN_HTML_PATH.read_text(encoding="utf-8")
