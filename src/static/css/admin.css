@@ -824,20 +824,30 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   margin-bottom: 1.5rem;
 }
 
+.chart-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
 /* Donut Chart Layout */
 .donut-chart-layout {
   display: grid;
-  grid-template-columns: 190px 1fr;
+  grid-template-columns: 180px 1fr;
   align-items: center;
-  gap: 1.5rem;
-  padding: 0.5rem 0;
+  gap: 1.25rem;
+  padding: 0.25rem 0;
+  width: 100%;
+  flex: 1;
 }
 .donut-svg-wrap {
-  width: 190px;
-  height: 190px;
+  width: 180px;
+  height: 180px;
   position: relative;
   display: grid;
   place-items: center;
+  flex-shrink: 0;
 }
 .donut-svg {
   transform: rotate(-90deg);
@@ -850,32 +860,34 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   pointer-events: none;
 }
 .donut-center-val {
-  font-size: 1.45rem;
+  font-size: 1.4rem;
   font-weight: 850;
   color: var(--ink-950);
   display: block;
 }
 .donut-center-sub {
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   color: var(--ink-600);
   text-transform: uppercase;
   font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .donut-legend-list {
   display: flex;
   flex-direction: column;
-  gap: 0.65rem;
+  gap: 0.45rem;
+  width: 100%;
 }
 .donut-legend-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.55rem 0.75rem;
-  border-radius: 10px;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-sm);
   background: var(--surface-alt);
   border: 1px solid var(--line);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   transition: background 0.15s ease;
 }
 .donut-legend-item:hover { background: var(--surface-hover); }
@@ -1529,13 +1541,37 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .referral-tree-header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.65rem;
   margin-bottom: 0.85rem;
-  font-size: 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--ink-700);
+}
+.referral-tree-header svg {
+  width: 14px;
+  height: 14px;
+  min-width: 14px;
+  max-width: 14px;
+  flex-shrink: 0;
+  stroke: var(--ink-600);
+}
+.ref-tree-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--brand-primary);
   font-weight: 850;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--ink-600);
+  font-size: 0.72rem;
+  box-shadow: var(--shadow-sm);
+}
+.ref-tree-count {
+  color: var(--ink-500);
+  font-weight: 700;
+  font-size: 0.72rem;
 }
 .referral-tree-root {
   display: inline-flex;
@@ -1778,16 +1814,21 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
 .toggle-row strong { display: block; font-size: 0.82rem; font-weight: 800; color: var(--ink-950); }
 .toggle-row span { display: block; margin-top: 0.15rem; color: var(--ink-600); font-size: 0.7rem; font-weight: 500; }
 
+/* ===========================================================================
+   Global Form Toggle Switch Component (Modern Executive Bankio System)
+   =========================================================================== */
 .toggle-switch {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 44px;
-  height: 24px;
-  flex: 0 0 44px;
+  width: 38px;
+  height: 22px;
+  flex: 0 0 38px;
   cursor: pointer;
   user-select: none;
   vertical-align: middle;
+  padding: 0;
+  margin: 0;
 }
 .toggle-switch input {
   position: absolute;
@@ -1802,32 +1843,48 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
 .toggle-track {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
-  background: #cbd5e1;
-  transition: background 0.2s ease;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  transition: background-color 0.2s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   box-sizing: border-box;
 }
 .toggle-thumb {
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2), 0 1px 2px rgba(15, 23, 42, 0.1);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18), 0 1px 2px rgba(15, 23, 42, 0.1);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   box-sizing: border-box;
+  pointer-events: none;
 }
+/* Checked State: Emerald Brand Glow */
 .toggle-switch input:checked ~ .toggle-track {
   background: var(--brand-primary);
+  border-color: var(--brand-primary);
 }
 .toggle-switch input:checked ~ .toggle-track .toggle-thumb {
-  transform: translateX(20px);
+  transform: translateX(16px);
 }
+/* Hover State */
+.toggle-switch:hover .toggle-track {
+  background: #cbd5e1;
+}
+.toggle-switch:hover input:checked ~ .toggle-track {
+  background: var(--brand-primary-hover, #0b2e28);
+  border-color: var(--brand-primary-hover, #0b2e28);
+}
+/* Focus & Accessibility */
 .toggle-switch input:focus-visible ~ .toggle-track {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px var(--brand-primary);
+}
+.toggle-switch input:disabled ~ .toggle-track {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ===========================================================================
@@ -2108,7 +2165,13 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
   padding: 1.1rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--surface-alt);
+  background: #ffffff;
+  box-shadow: var(--shadow-sm);
+}
+.room-setting .toggle-row {
+  background: transparent;
+  padding: 0 0 0.85rem;
+  border-bottom: 1px solid var(--line);
 }
 .inline-setting {
   display: grid;
@@ -2123,8 +2186,9 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
   margin-top: 1.1rem;
   padding: 0.95rem 1.1rem;
   border-radius: var(--radius-md);
-  background: var(--gold-100);
-  border: 1px solid rgba(217, 119, 6, 0.2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
 }
 
 .settings-fields { grid-template-columns: repeat(4, 1fr); }

@@ -323,14 +323,27 @@ class TestRefinedComponentsConformance:
         assert ".btn-toggle-all-ref" in self.css
 
     def test_toggle_switch_alignment_and_dimensions(self):
-        # Must be inline-flex or flex to enforce explicit height and prevent baseline misalignment
+        # Modern executive Bankio system: 38x22px pill track with 16px thumb
         assert re.search(r"\.toggle-switch\s*\{[^}]*display:\s*inline-flex", self.css)
-        assert re.search(r"\.toggle-switch\s*\{[^}]*width:\s*44px", self.css)
-        assert re.search(r"\.toggle-switch\s*\{[^}]*height:\s*24px", self.css)
-        # Thumb must be 20px with 2px margins and 20px translation for perfect centering
+        assert re.search(r"\.toggle-switch\s*\{[^}]*width:\s*38px", self.css)
+        assert re.search(r"\.toggle-switch\s*\{[^}]*height:\s*22px", self.css)
+        # Thumb must be 16px with 2px margins and 16px translation for mathematically perfect 2px symmetry
         assert re.search(r"\.toggle-thumb\s*\{[^}]*top:\s*2px", self.css)
         assert re.search(r"\.toggle-thumb\s*\{[^}]*left:\s*2px", self.css)
-        assert re.search(r"\.toggle-thumb\s*\{[^}]*width:\s*20px", self.css)
-        assert re.search(r"\.toggle-thumb\s*\{[^}]*height:\s*20px", self.css)
-        assert re.search(r"\.toggle-switch input:checked ~ \.toggle-track \.toggle-thumb\s*\{[^}]*transform:\s*translateX\(20px\)", self.css)
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*width:\s*16px", self.css)
+        assert re.search(r"\.toggle-thumb\s*\{[^}]*height:\s*16px", self.css)
+        assert re.search(r"\.toggle-switch input:checked ~ \.toggle-track \.toggle-thumb\s*\{[^}]*transform:\s*translateX\(16px\)", self.css)
+
+    def test_donut_chart_and_referral_header_conformance(self):
+        # Donut chart layout should have grid structure and card enclosing
+        assert ".donut-chart-layout" in self.css
+        assert ".donut-svg-wrap" in self.css
+        assert ".donut-legend-list" in self.css
+        assert ".donut-legend-item" in self.css
+        assert ".chart-card" in self.css
+        # Referral tree header safety rules and clean tags
+        assert ".ref-tree-tag" in self.css
+        assert ".ref-tree-count" in self.css
+        assert re.search(r"\.referral-tree-header svg\s*\{[^}]*max-width:\s*14px", self.css)
+
 

@@ -925,21 +925,19 @@ function renderGameActivityDonut(report) {
   `).join("");
 
   container.innerHTML = `
-    <div class="donut-chart-layout">
-      <div class="donut-svg-wrap">
-        <svg class="donut-svg" viewBox="0 0 180 180">
-          ${circlesSvg}
-        </svg>
-        <div class="donut-center-label">
-          <span class="donut-center-val">${total}</span>
-          <span class="donut-center-sub">Total Games</span>
-        </div>
-      </div>
-      <div class="donut-legend-list">
-        ${legendHtml}
-      </div>
+    <svg class="donut-svg" viewBox="0 0 180 180">
+      ${circlesSvg}
+    </svg>
+    <div class="donut-center-label">
+      <span class="donut-center-val">${total}</span>
+      <span class="donut-center-sub">Total Games</span>
     </div>
   `;
+
+  const legendContainer = document.getElementById("dashboard-donut-legend");
+  if (legendContainer) {
+    legendContainer.innerHTML = legendHtml;
+  }
 }
 
 async function loadAviatorDashboardCard() {
@@ -2865,8 +2863,8 @@ async function loadReferrals() {
       const treeMesh = users.length ? `
         <div id="ref-tree-${refKey}" class="referral-tree-container hidden">
           <div class="referral-tree-header">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-            <span>Referral Network Hierarchy · ${users.length} direct referee${users.length === 1 ? "" : "s"}</span>
+            <span class="ref-tree-tag">🌱 Referral Network</span>
+            <span class="ref-tree-count">${users.length} direct referee${users.length === 1 ? "" : "s"}</span>
           </div>
           <div class="referral-tree-root">
             <span>👑 Root Inviter: ${escapeHtml(r.referrer_name)}</span>
