@@ -529,7 +529,7 @@ The repository maintains **23 verified Markdown documents** covering engineering
 | [`MIGRATING_TO_SUPABASE.md`](MIGRATING_TO_SUPABASE.md) | Database | Firestore → PostgreSQL migration architecture, connection pooling, JSONB codecs | DBAs, Backend Developers |
 | [`AZURE_STORAGE_SETUP.md`](AZURE_STORAGE_SETUP.md) | Cloud Storage | Provisioning Azure Blob Storage for persistent cashier receipt uploads | DevOps, Cloud Engineers |
 | [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) | Security | Audit findings: CORS lockdown, initData replay protection, rate limiting | Security Engineers |
-| [`INCIDENT_RESPONSE.md`](INCIDENT_RESPONSE.md) | Security | Emergency containment runbook and mandatory TOTP 2FA setup guide | Sysadmins, Operators |
+| [`ADMIN_TOTP_SETUP.md`](ADMIN_TOTP_SETUP.md) | Security | Base32 seed generation, Google Authenticator QR enrollment, and GitHub Actions secret setup | Sysadmins, Operators |
 | [`IMPECCABLE_AUDIT.md`](IMPECCABLE_AUDIT.md) | Quality | Frontend audit: ARIA attributes, DOM optimization, tactile touch states, performance | Frontend Engineers |
 | [`PROJECT_SUMMARY.md`](PROJECT_SUMMARY.md) | Historical | Summary of the initial development phase and original Firestore prototype | Historical Reference |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Governance | Contribution guidelines, code standards, PEP 8, Git branching, test requirements | Open Source Contributors |
