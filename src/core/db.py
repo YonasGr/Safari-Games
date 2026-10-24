@@ -16,8 +16,11 @@ rather than any provider-specific REST client, so that:
 The production connection is direct AWS RDS PostgreSQL. If a pooler is added
 later, disable prepared statements through configuration.
 """
+import hashlib
 import json
 import logging
+import os
+from contextlib import asynccontextmanager
 from typing import Optional
 
 import asyncpg
@@ -27,6 +30,43 @@ from src.core.config import settings
 logger = logging.getLogger(__name__)
 
 _pool: Optional[asyncpg.Pool] = None
+
+
+def _advisory_lock_key(name: str) -> int:
+    """Convert a stable task name into PostgreSQL's signed BIGINT range."""
+    value = int.from_bytes(hashlib.sha256(name.encode("utf-8")).digest()[:8], "big")
+    return value - (1 << 64) if value >= (1 << 63) else value
+
+
+@asynccontextmanager
+async def advisory_task_lock(name: str):
+    """Hold a PostgreSQL advisory lock for one background task instance.
+
+    The connection remains checked out for the lifetime of the lock because
+    advisory locks are scoped to the PostgreSQL session. If another worker
+    owns the lock, the context yields False without running the task.
+    """
+    if os.environ.get("MOCK_DB") == "1":
+        yield True
+        return
+    if not _pool:
+        raise RuntimeError("Database pool must be initialized before acquiring a task lock")
+
+    async with _pool.acquire() as connection:
+        acquired = await connection.fetchval(
+            "SELECT pg_try_advisory_lock($1::bigint)",
+            _advisory_lock_key(name),
+        )
+        if not acquired:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            await connection.execute(
+                "SELECT pg_advisory_unlock($1::bigint)",
+                _advisory_lock_key(name),
+            )
 
 
 async def _init_connection(conn: asyncpg.Connection) -> None:

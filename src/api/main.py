@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from src.core.config import settings
-from src.core.db import close_db, init_db
+from src.core.db import advisory_task_lock, close_db, init_db
 from src.services import InvalidStateError, RoomNotFoundError, RoomService
 from src.api.dependencies import (
     RECENT_WINNER_DEPRIORITIZE_SECONDS,
@@ -216,6 +216,14 @@ app.include_router(slots.router)
 # ---------------------------------------------------------------------------
 
 async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
+    async with advisory_task_lock(f"bingo:lobby:{room_id}") as owns_task:
+        if not owns_task:
+            _active_lobby_timers.discard(room_id)
+            return
+        await _run_lobby_countdown_task(room_id, initial_wait)
+
+
+async def _run_lobby_countdown_task(room_id: str, initial_wait: float | None = None):
     try:
         room = await get_room_service().get_room(room_id)
     except RoomNotFoundError:
@@ -273,6 +281,14 @@ async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
 
 
 async def auto_draw_task(room_id: str):
+    async with advisory_task_lock(f"bingo:draw:{room_id}") as owns_task:
+        if not owns_task:
+            _active_draw_loops.discard(room_id)
+            return
+        await _run_auto_draw_task(room_id)
+
+
+async def _run_auto_draw_task(room_id: str):
     from src.repositories.player_repository import PlayerRepository as _PR
     try:
         while True:
@@ -390,6 +406,14 @@ _AVIATOR_TICK_SECONDS = 0.1
 
 
 async def aviator_round_task():
+    async with advisory_task_lock("aviator:round-loop") as owns_task:
+        if not owns_task:
+            logger.info("Aviator round loop is owned by another API worker")
+            return
+        await _run_aviator_round_task()
+
+
+async def _run_aviator_round_task():
     svc = get_aviator_service()
 
     while True:
