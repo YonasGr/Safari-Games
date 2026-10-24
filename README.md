@@ -12,7 +12,7 @@
 
 [![Python](https://img.shields.io/badge/Python-3.11%20%7C%203.12+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-4.0.0-009688?style=for-the-badge&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://supabase.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Telegram](https://img.shields.io/badge/Telegram_Bot_API-v20%2Fv21-2CA5E0?style=for-the-badge&logo=telegram&logoColor=white)](https://core.telegram.org/bots)
 [![Docker](https://img.shields.io/badge/Docker-Multi--Stage-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://docker.com)
 [![Caddy](https://img.shields.io/badge/Caddy_2-Auto--HTTPS-22B573?style=for-the-badge&logo=caddy&logoColor=white)](https://caddyserver.com)
@@ -267,8 +267,7 @@ flowchart TB
 
     subgraph Persistence["Persistence & External Cloud Services"]
         PG[("PostgreSQL 16<br/>asyncpg Pool: 2-30 conns / JSONB")]
-        AZURE[("Azure Blob Storage<br/>receipts / screenshots")]
-        LOCAL_DISK[("Local Disk Fallback<br/>/app/uploads/deposits")]
+        LOCAL_DISK[("EC2 Upload Volume<br/>/app/uploads/deposits")]
         TG_API["Telegram Bot API<br/>Cashier Decision Push Alerts"]
     end
 
@@ -518,7 +517,7 @@ The repository maintains **23 verified Markdown documents** covering engineering
 |:--|:--|:--|:--|
 | [`README.md`](README.md) | Portal | Root documentation portal, system topology, engine matrices, deployment guide | All Developers & Operators |
 | [`API_REFERENCE.md`](API_REFERENCE.md) | Technical Spec | Full REST API & WebSocket specification for sessions, wallets, cartelas, admin endpoints | Backend Developers, Integrators |
-| [`DEPLOYMENT.md`](DEPLOYMENT.md) | DevOps | Production hosting: Docker Compose, AWS EC2, Caddy SSL, cloud providers | DevOps, Sysadmins |
+| [`DEPLOYMENT.md`](DEPLOYMENT.md) | DevOps | Current production: Docker Compose, AWS EC2, RDS PostgreSQL, Caddy SSL | DevOps, Sysadmins |
 | [`ETHIO_BINGO_GUIDE.md`](ETHIO_BINGO_GUIDE.md) | Gameplay | 75-ball rules, 250-cartela layout, winning patterns, hosting instructions | Players, Operators |
 | [`SAFRIC_BINGO_GUIDE.md`](SAFRIC_BINGO_GUIDE.md) | Gameplay | Player/operator manual under the Safric Bingo brand identity | Players, Operators |
 | [`PRODUCT.md`](PRODUCT.md) | Strategy | Product requirements, Ethiopian user persona, mobile constraints, WCAG AA rules | Product Managers, Designers |
@@ -526,12 +525,11 @@ The repository maintains **23 verified Markdown documents** covering engineering
 | [`GAME_SYSTEM_ANALYSIS.md`](GAME_SYSTEM_ANALYSIS.md) | Engineering | Deterministic cartela generation math, seeded Fisher-Yates draw loops, concurrency locks | Architects, Security Auditors |
 | [`FRUIT_REELS_RTP_GUIDE.md`](FRUIT_REELS_RTP_GUIDE.md) | Math / Economics | 3×3 slot model: paytables, wild substitution, Monte Carlo simulations, presets | Economists, Operators |
 | [`FRUIT_REELS_TEST_DATA_CLEANUP.md`](FRUIT_REELS_TEST_DATA_CLEANUP.md) | Runbook | SQL runbook for purging test spins, resetting admin wallets, verifying clean metrics | DBAs, Operators |
-| [`MIGRATING_TO_SUPABASE.md`](MIGRATING_TO_SUPABASE.md) | Database | Firestore → PostgreSQL migration architecture, connection pooling, JSONB codecs | DBAs, Backend Developers |
-| [`AZURE_STORAGE_SETUP.md`](AZURE_STORAGE_SETUP.md) | Cloud Storage | Provisioning Azure Blob Storage for persistent cashier receipt uploads | DevOps, Cloud Engineers |
+| [`docs/archive/README.md`](docs/archive/README.md) | Historical | Previous Firestore, Supabase, and Azure infrastructure phases | Maintainers, Auditors |
 | [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) | Security | Audit findings: CORS lockdown, initData replay protection, rate limiting | Security Engineers |
 | [`ADMIN_TOTP_SETUP.md`](ADMIN_TOTP_SETUP.md) | Security | Base32 seed generation, Google Authenticator QR enrollment, and GitHub Actions secret setup | Sysadmins, Operators |
 | [`IMPECCABLE_AUDIT.md`](IMPECCABLE_AUDIT.md) | Quality | Frontend audit: ARIA attributes, DOM optimization, tactile touch states, performance | Frontend Engineers |
-| [`PROJECT_SUMMARY.md`](PROJECT_SUMMARY.md) | Historical | Summary of the initial development phase and original Firestore prototype | Historical Reference |
+| [`docs/archive/PROJECT_SUMMARY.md`](docs/archive/PROJECT_SUMMARY.md) | Historical | Summary of the initial development phase and original Firestore prototype | Historical Reference |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Governance | Contribution guidelines, code standards, PEP 8, Git branching, test requirements | Open Source Contributors |
 | [`aviator-bot/ReadMe.md`](aviator-bot/ReadMe.md) | Automation | Standalone Puppeteer/Node.js automated betting harness and strategy evaluator | Test Engineers |
 | [`slot-game/readme.md`](slot-game/readme.md) | Prototyping | Standalone TypeScript / PixiJS Fruit Reels prototype and Jest test harness | Game Developers |
@@ -557,7 +555,7 @@ The repository maintains **23 verified Markdown documents** covering engineering
 |:--|:--|
 | 🐍 Python 3.11+ | Core application runtime |
 | 🟢 Node.js 20+ | Asset minification via `esbuild` |
-| 🐘 PostgreSQL 16 | Local instance or hosted [Supabase](https://supabase.com) |
+| 🐘 PostgreSQL 16 | Local development database or AWS RDS in production |
 | 🤖 Telegram Bot Token | Issued by [@BotFather](https://t.me/botfather) |
 
 **Setup**
@@ -576,7 +574,7 @@ pip install --upgrade pip
 pip install -r requirements.txt
 
 # 4. Configure local environment variables
-cp .env.example .env
+cp env.example .env
 # Edit .env with your TELEGRAM_BOT_TOKEN, DATABASE_URL, and SECRET_KEY
 
 # 5. Apply the baseline schema and incremental migrations
@@ -586,10 +584,7 @@ for file in supabase/migrations/*.sql; do
 done
 
 # 6. Verify the live database connection & repositories
-python scripts/verify_supabase_repositories.py
-python scripts/verify_supabase_e2e.py
-
-# 7. Start the local development server (dual mode: bot + FastAPI)
+# 6. Start the local development server (dual mode: bot + FastAPI)
 python main.py
 ```
 
@@ -609,7 +604,7 @@ cd ~/bingo
 
 # 2. Prepare upload directories and environment file
 mkdir -p uploads/deposits
-cp .env.example .env
+cp env.example .env
 nano .env
 
 # 3. Build and launch production containers in detached mode
@@ -639,17 +634,15 @@ Run `./scripts/rebuild.sh` for a **zero-downtime rolling reload** — it injects
 
 <br/>
 
-The platform manages database DDL through an idempotent baseline schema and 14 sequential SQL migrations:
+The platform manages database DDL through an idempotent baseline schema and sequential SQL migrations:
 
 ```bash
-# Export / migrate database from source to target
-SOURCE_DB_URL="postgresql://..." LOCAL_URL="postgresql://..." ./scripts/migrate_db.sh
-
-# Run an automated compressed backup with 14-day rotation
+# Run the local backup helper when a local PostgreSQL backup is needed.
 ./scripts/backup_local_db.sh
 ```
 
-**Migration registry** — `supabase/migrations/`
+**Migration registry** — `supabase/migrations/` (the directory name is retained
+for historical continuity; the files are standard PostgreSQL SQL migrations).
 
 | # | Migration | Purpose |
 |:--|:--|:--|
@@ -677,7 +670,7 @@ SOURCE_DB_URL="postgresql://..." LOCAL_URL="postgresql://..." ./scripts/migrate_
 
 | Variable | Type | Default | Required | Purpose & Production Notes |
 |:--|:--|:--|:--|:--|
-| `DATABASE_URL` | String | *none* | **Yes** | PostgreSQL connection URI (e.g. Supabase pooler on port `6543`) |
+| `DATABASE_URL` | String | *none* | **Yes** | Direct AWS RDS PostgreSQL URI on port `5432` with SSL |
 | `TELEGRAM_BOT_TOKEN` | String | *none* | **Yes** | Telegram Bot API token issued by `@BotFather` |
 | `TELEGRAM_BOT_USERNAME` | String | `""` | No | Bot username without `@` (e.g. `safari_bingo_bot`) for deep links |
 | `PUBLIC_BASE_URL` | String | `http://localhost:8000` | **Yes** | Public HTTPS root domain (e.g. `https://safari.yonasgr.me`) |
@@ -688,11 +681,9 @@ SOURCE_DB_URL="postgresql://..." LOCAL_URL="postgresql://..." ./scripts/migrate_
 | `DB_POOL_MIN_SIZE` | Integer | `2` | No | Minimum asyncpg database connections in the pool |
 | `DB_POOL_MAX_SIZE` | Integer | `30` | No | Maximum asyncpg database connections in the pool |
 | `DB_COMMAND_TIMEOUT_SECONDS` | Float | `15.0` | No | Query execution timeout, in seconds |
-| `DB_USE_PREPARED_STATEMENTS` | Boolean | `False` | No | `False` for PgBouncer / Supabase pooler; `True` for direct Postgres |
+| `DB_USE_PREPARED_STATEMENTS` | Boolean | `True` | No | Enabled for direct RDS; disable only if a pooler is introduced |
 | `APP_ENV` | String | `"development"` | No | Environment mode (`development` or `production`) |
 | `DEBUG` | Boolean | `False` | No | Enables FastAPI auto-reload and verbose logging |
-| `AZURE_STORAGE_CONNECTION_STRING` | String | `None` | No | Azure Blob Storage connection string for payment receipt screenshots |
-| `AZURE_STORAGE_CONTAINER_NAME` | String | `"screenshots"` | No | Blob container name in the Azure Storage account |
 
 </details>
 
@@ -709,11 +700,9 @@ pytest --cov=src --cov-report=term-missing
 
 # 3. Execute live repository integration tests against PostgreSQL
 DATABASE_URL="postgresql://user:pass@localhost:5432/bingo_test" \
-  python scripts/verify_supabase_repositories.py
 
 # 4. Execute an end-to-end game simulation test against PostgreSQL
 DATABASE_URL="postgresql://user:pass@localhost:5432/bingo_test" \
-  python scripts/verify_supabase_e2e.py
 
 # 5. Execute the slot engine tests in the standalone submodule
 cd slot-game && npm test && cd ..

@@ -1,10 +1,10 @@
 """
 Data schemas for Ethio Bingo.
 
-These are plain Pydantic models (not an ORM). Firestore is schemaless, so
+These are plain Pydantic models (not an ORM). The persistence layer stores JSON-compatible values, so
 these classes exist purely to give the rest of the codebase typed,
 validated objects to work with; `src/repositories` is responsible for
-converting to/from the dictionaries Firestore actually stores.
+converting to/from the JSON-compatible values stored by PostgreSQL.
 """
 import uuid
 from datetime import datetime, timezone
@@ -102,7 +102,7 @@ class GameRoom(BaseModel):
     # Why an "ended" round ended - purely informational/for transparency
     # (e.g. shown in the winner/round-summary screen and admin reports).
     end_reason: Optional[str] = None  # "winner" | "no_winner_pool_exhausted" | "no_winner_inactivity" | None
-    # Deprecated, no longer written - kept only so older Firestore
+    # Deprecated, no longer written - kept only for older persisted
     # documents from before this field was retired still deserialize.
     pending_winner: Optional[Dict[str, Any]] = None
     # Once an "ended" round has been explicitly acknowledged (a player
@@ -292,7 +292,7 @@ class SystemSettings(BaseModel):
     # Currently unused. Base rule as of this version: a round only ever
     # ends because a player won it - never on a timer, regardless of how
     # long it's been idle. Field kept (rather than removed) purely so
-    # existing Firestore documents and the admin settings form don't need
+    # existing persisted settings and the admin settings form don't need
     # a migration; the draw loop no longer reads it.
     game_inactivity_timeout_minutes: int = 0
     support_contact: str = "@safari_support_1"

@@ -141,7 +141,7 @@ Examples:
 src/
 ├── api/            # FastAPI application (REST + WebSocket)
 ├── bot/            # Telegram bot (commands, Mini App links)
-├── core/           # Config and the Postgres (Supabase) connection pool
+├── core/           # Config and the AWS RDS PostgreSQL connection pool
 ├── models/         # Pydantic schemas (Player, GameRoom, Card, Claim, DrawLog)
 ├── repositories/   # Postgres read/write layer, one class per table
 ├── services/       # Business logic: card generation, RNG, pattern

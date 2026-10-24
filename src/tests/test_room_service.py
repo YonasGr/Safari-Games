@@ -1,7 +1,7 @@
 """
 Tests for RoomService (the live global session).
 
-These use simple in-memory fakes instead of real Firestore repositories,
+These use simple in-memory fakes instead of real database repositories,
 so the full flow (reserve cartela -> charge & start -> draw -> claim ->
 payout) can be tested offline without any cloud credentials.
 """
@@ -871,10 +871,10 @@ async def test_cancelled_round_auto_rotates_without_advance(service, wallet_serv
 
 @pytest.mark.asyncio
 async def test_winner_grid_is_stored_as_normal_nested_grid(service, wallet_service):
-    """Post-Supabase-migration: the winning card's grid is stored as a
+    """The winning card's grid is stored as a
     normal nested 5x5 array directly on the winner record. (Historically,
-    on Firestore, this had to be flattened to a single 25-entry array
-    since Firestore disallows an array directly containing another array
+    in the previous document store, this had to be flattened to a single 25-entry array
+    because nested arrays were not supported
     - Postgres JSONB has no such restriction, so that workaround is gone.)"""
     await service.settings_repo.update({"min_players_to_start": 1})
     room = await service.get_or_create_waiting_session()

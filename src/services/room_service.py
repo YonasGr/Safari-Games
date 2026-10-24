@@ -313,7 +313,7 @@ class RoomService:
         lock = self._get_player_lock(player_id)
         async with lock:
             # These three reads are independent of each other - fire them
-            # together instead of one-at-a-time. Each Firestore round
+            # together instead of one-at-a-time. Each database round
             # trip is real, felt latency on a "tap a number" interaction
             # that needs to feel instant; running them concurrently cuts
             # that wait roughly to the slowest single call instead of the
@@ -633,7 +633,7 @@ class RoomService:
                 "player_name": player_name or player_id,
                 "card_id": card_id,
                 "cartela_number": card.cartela_number,
-                # Stored as a normal nested 5x5 array - unlike Firestore,
+                # Stored as a normal nested 5x5 array - unlike the old document store,
                 # Postgres JSONB has no restriction on arrays containing
                 # arrays, so no flattening workaround is needed here.
                 "grid": card.grid,

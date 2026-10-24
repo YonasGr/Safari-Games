@@ -5,7 +5,7 @@ A real-time multiplayer Bingo game delivered as a Telegram Mini App, with
 
 ![Python](https://img.shields.io/badge/python-3.11+-blue.svg)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.109+-green.svg)
-![Postgres](https://img.shields.io/badge/database-Postgres%20(Supabase)-336791.svg)
+![Postgres](https://img.shields.io/badge/database-Postgres%20(AWS%20RDS)-336791.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
 > Looking for developer setup, architecture, or the API? See

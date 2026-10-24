@@ -3,7 +3,7 @@ Shared admin-notification pipeline.
 
 The bot process and the API process run as separate containers, so they
 can't share in-memory state - but they share the same Telegram bot token
-and the same Firestore-backed services. This module is the SINGLE place
+and the same PostgreSQL-backed services. This module is the SINGLE place
 that knows how to alert admins about a pending deposit or withdrawal,
 using a lightweight `telegram.Bot` client (not the polling `Application`)
 that either process can call directly.

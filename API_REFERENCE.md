@@ -12,7 +12,7 @@ Telegram-provided `player_id`). Future versions will include JWT tokens.
 
 ## Data store
 
-All endpoints below are backed by Postgres, via Supabase (see
+All endpoints below are backed by AWS RDS PostgreSQL (see
 [README.md](README.md) and [DEPLOYMENT.md](DEPLOYMENT.md)). This is purely
 an implementation detail - the request/response shapes documented here
 haven't changed.
@@ -414,8 +414,7 @@ const claimResponse = await fetch(
 ## Changelog
 
 ### Version 2.0.0
-- Persistence migrated from PostgreSQL + Redis to Cloud Firestore
-  (endpoint contracts below are unchanged)
+- Persistence consolidated on PostgreSQL
 - Added a per-room audit log (seed + draw sequence + final hash)
 - Business logic extracted into `RoomService` for reuse/testability
 

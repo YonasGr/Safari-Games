@@ -65,7 +65,7 @@ class SettingsRepository(BaseRepository):
         )
         # Someone else may have created it in a race between the check
         # above and this insert - fetch back the authoritative row either
-        # way, exactly like Firestore's set(merge=True) round trip did.
+        # way, exactly like the previous settings merge round trip did.
         result = await self.get()
         _cached_settings, _cached_at = result, now
         return result

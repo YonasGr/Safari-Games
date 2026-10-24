@@ -7,7 +7,7 @@ name: Deploy to AWS EC2
 # This avoids:
 #   - a separate container registry (no ECR costs, no image push time)
 #   - delete-and-recreate downtime (containers restart in seconds, not minutes)
-#   - per-second-billed serverless containers (the Azure trap)
+#   - legacy serverless-container deployment
 #
 # The only resources billed: one t4g.micro EC2 instance + its EBS volume.
 
@@ -89,7 +89,6 @@ jobs:
             --exclude='*.pyc' \
             --exclude='.pytest_cache' \
             --exclude='uploads' \
-            --exclude='azure_db_dump_*.sql' \
             --exclude='*.pem' \
             --exclude='.env' \
             -e "ssh -i ~/.ssh/ec2_key -o StrictHostKeyChecking=no" \

@@ -84,7 +84,7 @@ def reset_bot_singleton(monkeypatch):
     # not the concern of these tests, and would otherwise hit the real
     # database. Player-not-found is already a handled, valid case (falls
     # back to showing the raw player_id). Patching the repository method
-    # directly is enough now - unlike the old Firestore-backed
+    # directly is enough now - unlike the old document-backed
     # BaseRepository, the Postgres one never eagerly connects in
     # __init__, so there's no client factory that needs patching too.
 

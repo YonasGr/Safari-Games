@@ -1,8 +1,7 @@
 #!/bin/bash
-# Quick Start Script for Ethio Bingo
-# Sets up a local Python environment. Persistence is Cloud Firestore, so
-# there is no local database or cache to install - you just need a
-# Firebase project and service-account key (see README.md).
+# Quick Start Script for Safari Games
+# Sets up a local Python environment. Persistence is PostgreSQL; use a
+# development database URL in .env or run the unit tests.
 
 set -e
 
@@ -13,14 +12,12 @@ echo ""
 # --- .env file ---------------------------------------------------------
 if [ ! -f .env ]; then
     echo "📝 Creating .env file from template..."
-    cp .env.example .env
+    cp env.example .env
     echo "✅ .env created. Edit it with your configuration before continuing:"
     echo "   - TELEGRAM_BOT_TOKEN      (from @BotFather)"
-    echo "   - FIREBASE_PROJECT_ID     (Firebase console -> Project settings)"
-    echo "   - FIREBASE_CREDENTIALS_FILE or FIREBASE_CREDENTIALS_BASE64"
+    echo "   - DATABASE_URL            (development PostgreSQL connection string)"
     echo "   - PUBLIC_BASE_URL         (your deployed URL, or an ngrok tunnel)"
     echo ""
-    echo "See README.md 'Firebase setup' for step-by-step instructions."
     echo ""
 fi
 
@@ -49,28 +46,6 @@ echo "📥 Installing dependencies..."
 pip install -q --upgrade pip
 pip install -q -r requirements.txt
 echo "✅ Dependencies installed"
-
-# --- Firebase credentials sanity check -----------------------------------
-if grep -q "^FIREBASE_PROJECT_ID=your-firebase-project-id" .env 2>/dev/null; then
-    echo "⚠️  FIREBASE_PROJECT_ID still has its placeholder value in .env"
-fi
-
-FIREBASE_CREDENTIALS_FILE=$(grep -E "^[[:space:]]*FIREBASE_CREDENTIALS_FILE=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
-FIREBASE_CREDENTIALS_BASE64=$(grep -E "^[[:space:]]*FIREBASE_CREDENTIALS_BASE64=" .env 2>/dev/null | tail -n1 | cut -d= -f2- | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^"//; s/"$//')
-
-if [ -n "$FIREBASE_CREDENTIALS_FILE" ]; then
-    if [ -f "$FIREBASE_CREDENTIALS_FILE" ]; then
-        echo "✅ Found Firebase credentials file: $FIREBASE_CREDENTIALS_FILE"
-    else
-        echo "⚠️  FIREBASE_CREDENTIALS_FILE is set but file not found: $FIREBASE_CREDENTIALS_FILE"
-    fi
-elif [ -n "$FIREBASE_CREDENTIALS_BASE64" ]; then
-    echo "✅ FIREBASE_CREDENTIALS_BASE64 is set in .env"
-else
-    echo "⚠️  Firebase credentials are not configured in .env."
-    echo "   Set FIREBASE_CREDENTIALS_FILE to a JSON key path, or"
-    echo "   set FIREBASE_CREDENTIALS_BASE64 to the base64-encoded key."
-fi
 
 echo ""
 echo "What would you like to do?"

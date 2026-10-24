@@ -825,7 +825,7 @@ function startPolling() {
   clearTimeout(state.pollTimer);
   // WebSocket delivery is the normal real-time path; this is the safety
   // net for a dropped/zombied Telegram socket (see connectWebSocket's
-  // heartbeat). Now that the API and DB are co-located on Azure UAE North,
+  // heartbeat). Now that the API and database run on the production host,
   // each poll is fast and cheap - we can run a tighter cadence without
   // straining the DB. During "running" every 2s is the upper bound on
   // auto-bingo latency for players with a dead socket; lobby/idle uses 5s.

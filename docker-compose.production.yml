@@ -5,9 +5,8 @@
 #   - bot:    the Telegram long-polling bot process
 #   - caddy:  Caddy reverse proxy for automatic HTTPS on safari.yonasgr.me
 #
-# There is NO local `db` service here. The database is managed externally
-# (Azure Database for PostgreSQL or equivalent). DATABASE_URL in the .env
-# file (or environment) points directly at that hosted Postgres instance.
+# There is NO local `db` service here. The database is AWS RDS PostgreSQL.
+# DATABASE_URL in the server's .env points directly at the RDS endpoint.
 #
 # Deployment (GitHub Actions sets IMAGE_TAG before calling this):
 #   docker compose -f docker-compose.production.yml up -d --build

@@ -1,7 +1,7 @@
 """
 Tests for `_reshape_winners` / `_room_summary` in src.api.main -
-backward-compat handling for any room rows created before the Supabase
-migration, back when a winner's grid had to be stored flattened (Firestore
+backward-compat handling for legacy room rows, when a winner's grid
+was stored flattened (document-store
 disallows an array directly containing another array). New rows store the
 grid as a normal nested 5x5 array directly, so this only matters for old
 data. Pure function, no database access needed.
