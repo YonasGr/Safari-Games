@@ -1,4 +1,4 @@
-"""Shared helpers for Postgres (Supabase)-backed repositories."""
+"""Shared helpers for AWS RDS PostgreSQL-backed repositories."""
 import re
 from typing import Any, Optional
 
@@ -41,7 +41,7 @@ class BaseRepository:
     async def _update_fields(self, table: str, id_column: str, id_value: str, fields: dict) -> None:
         """Builds and runs `UPDATE <table> SET a = $2, b = $3, ... WHERE
         <id_column> = $1` for an arbitrary dict of {column: value} - the
-        Postgres equivalent of Firestore's partial-field `.update()`.
+        Postgres helper for partial-field updates.
         Field NAMES are validated against a strict identifier pattern
         (they're always literal dict keys from our own code, never raw
         user input, but this is cheap defense in depth since Postgres

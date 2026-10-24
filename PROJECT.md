@@ -2,7 +2,7 @@
 
 ## Architecture
 The repository hosts a high-concurrency multi-game gaming and betting platform built for Telegram Mini Apps and Web clients.
-- **Backend**: FastAPI (Python 3.11), Uvicorn ASGI server, `python-telegram-bot` 20.x, `asyncpg` async PostgreSQL connection pool (Supabase / Azure / AWS RDS).
+- **Backend**: FastAPI (Python 3.11), Uvicorn ASGI server, `python-telegram-bot` 22.x, `asyncpg` async PostgreSQL connection pool to AWS RDS.
 - **Core Games**:
   1. *Ethio Bingo*: 75-ball multiplayer Bingo across 3 concurrent tracks (`real_10`, `real_50`, `bonus`), deterministic 5x5 cartela generation, 30s lobby timer, real-time ball caller, auto-daub & server auto-claim fallback, proportional real/bonus prize pool splitting.
   2. *Fruit Reels Slots*: 3x3 reel matrix, 5 paylines, 8 nautical/treasure symbols, Wilds (45x jackpot), partial shell matches, 30k-trial simulation RTP engine, presets (`standard`, `conservative`, `high_margin`), 24h loss-limit guard.
@@ -44,6 +44,6 @@ The repository hosts a high-concurrency multi-game gaming and betting platform b
 - Reference Docs:
   - `API_REFERENCE.md`, `DEPLOYMENT.md`, `ETHIO_BINGO_GUIDE.md`, `SAFRIC_BINGO_GUIDE.md`
   - `PRODUCT.md`, `DESIGN.md`, `GAME_SYSTEM_ANALYSIS.md`, `FRUIT_REELS_RTP_GUIDE.md`
-  - `FRUIT_REELS_TEST_DATA_CLEANUP.md`, `MIGRATING_TO_SUPABASE.md`, `AZURE_STORAGE_SETUP.md`
-  - `SECURITY_AUDIT.md`, `INCIDENT_RESPONSE.md`, `IMPECCABLE_AUDIT.md`, `PROJECT_SUMMARY.md`, `CONTRIBUTING.md`
+  - `FRUIT_REELS_TEST_DATA_CLEANUP.md`, `docs/archive/README.md`
+  - `SECURITY_AUDIT.md`, `INCIDENT_RESPONSE.md`, `IMPECCABLE_AUDIT.md`, `docs/archive/PROJECT_SUMMARY.md`, `CONTRIBUTING.md`
   - `aviator-bot/ReadMe.md`, `slot-game/readme.md`

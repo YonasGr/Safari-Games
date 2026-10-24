@@ -5,7 +5,7 @@ Tests for the identity-resolution helpers in src.api.main:
 - `_require_player_identity`: player-scoped endpoint protection - a
   `tg_<id>` player_id must be backed by matching, verified initData.
 
-These are pure functions (no Firestore access), so they're tested
+These are pure functions (no database access), so they're tested
 directly without any fakes/mocks.
 """
 import hashlib

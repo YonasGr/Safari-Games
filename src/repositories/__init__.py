@@ -1,4 +1,4 @@
-"""Postgres (Supabase) repository layer.
+"""Postgres repository layer.
 
 Each repository encapsulates all reads/writes for one table, so the rest
 of the app (API routes, bot handlers) never talks to the database

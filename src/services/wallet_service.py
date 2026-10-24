@@ -87,7 +87,7 @@ class WalletService:
 
     async def _limits(self):
         """Runtime-configurable limits, falling back to .env defaults if
-        the admin has never touched settings yet (or Firestore isn't
+        the admin has never touched settings yet (or the settings store isn't
         reachable, e.g. in unit tests using fakes)."""
         try:
             return await self.settings_repo.get_or_create()

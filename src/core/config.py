@@ -1,10 +1,4 @@
-"""
-Application configuration.
-
-All configuration is provided via environment variables (or a local .env
-file when developing). See `.env.example` for the full list of variables
-and README.md for a guided setup (Telegram bot token + Supabase project).
-"""
+"""Application configuration for the AWS/RDS deployment."""
 from functools import lru_cache
 from typing import Optional
 
@@ -22,7 +16,7 @@ class Settings(BaseSettings):
     # telegram_bot.py's on_startup), but setting it explicitly avoids
     # that extra call.
     telegram_bot_username: str = ""
-    # Public HTTPS URL where this app is reachable (Render/Railway/Fly/etc).
+    # Public HTTPS URL where this app is reachable through Caddy on EC2.
     # Used to build the Telegram Mini App link and (optionally) the webhook.
     public_base_url: Optional[str] = None
     # If set, the bot runs with a webhook instead of long-polling.
@@ -38,12 +32,9 @@ class Settings(BaseSettings):
     # user-visible cause other than "reopen the app". Default: 6 hours.
     telegram_init_data_max_age_seconds: int = 6 * 60 * 60
 
-    # --- Database (any standard Postgres) -------------------------------
-    # Any standard Postgres connection string works here - Supabase,
-    # Azure Database for PostgreSQL, self-hosted, etc. See
-    # MIGRATING_TO_SUPABASE.md for the Supabase-specific walkthrough.
-    # If connecting through a transaction-mode PgBouncer pooler (e.g.
-    # Supabase's pooler, host contains "pooler.supabase.com", port 6543),
+    # --- Database (AWS RDS PostgreSQL) -----------------------------------
+    # DATABASE_URL points directly at the production RDS PostgreSQL endpoint.
+    # Direct RDS connections use port 5432 with SSL.
     # leave db_use_prepared_statements=False (the default) - see the note
     # on that setting below.
     # Example: postgresql://user:PASSWORD@your-db-host:5432/dbname
@@ -60,17 +51,8 @@ class Settings(BaseSettings):
     # Seconds a query may run before asyncpg gives up and raises - without
     # this, one hung query can tie up a pool connection indefinitely.
     db_command_timeout_seconds: float = 15.0
-    # asyncpg's server-side prepared statement cache. Left off by default
-    # because Supabase's recommended connection pooler runs PgBouncer in
-    # transaction mode, which doesn't support server-side prepared
-    # statements at all - if left on, every query would fail against that
-    # pooler. If you're connecting directly to Postgres (no PgBouncer in
-    # front) - which is the normal setup for Azure Database for
-    # PostgreSQL, most self-hosted setups, and Supabase's non-pooled
-    # "direct connection" string - turning this on is safe and saves a
-    # small amount of repeat-query overhead. When in doubt, leave it off;
-    # it costs very little either way.
-    db_use_prepared_statements: bool = False
+    # Direct RDS connections support asyncpg's prepared statement cache.
+    db_use_prepared_statements: bool = True
 
     # --- Application -----------------------------------------------------
     secret_key: str
@@ -83,8 +65,8 @@ class Settings(BaseSettings):
     auto_mark_enabled: bool = False  # players mark their own cards; the bot never auto-marks
     game_stake_amount: int = 10  # ETB cost to join one round
     free_credit_amount: int = 50  # ETB granted once to first-time players (bonus balance, not withdrawable)
-    referral_bonus_amount: int = 20  # ETB credited to a referrer's bonus balance per successful referral (fallback if Firestore settings unreachable)
-    max_referrals_per_user: int = 3  # bonus-earning cap per referrer (fallback if Firestore settings unreachable)
+    referral_bonus_amount: int = 20  # ETB credited per successful referral
+    max_referrals_per_user: int = 3  # bonus-earning cap per referrer
     # A single player is enough - one caller machine can run a round for
     # any number of players, exactly like a physical bingo hall.
     min_players_to_start: int = 1
@@ -126,10 +108,6 @@ class Settings(BaseSettings):
     @property
     def payment_method_list(self) -> list[str]:
         return [m.strip() for m in self.payment_methods.split(",") if m.strip()]
-
-    # --- Azure Storage -------------------------------------------------
-    azure_storage_connection_string: Optional[str] = None
-    azure_storage_container_name: str = "screenshots"
 
     # --- Server --------------------------------------------------------
     host: str = "0.0.0.0"

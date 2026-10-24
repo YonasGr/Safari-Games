@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Safric Bingo - Main Entry Point
+Safari Games - Main Entry Point
 
-Runs the Telegram bot and/or the FastAPI server. Persistence is Cloud
-Firestore (see src/core/firebase.py) - there is no local database to
-initialize before starting.
+Runs the Telegram bot and/or the FastAPI server. Persistence is AWS RDS
+PostgreSQL, accessed through the async repository layer.
 
 Usage:
     python main.py            # run bot + API together
