@@ -52,6 +52,7 @@ __all__ = [
 async def lifespan(app: FastAPI):
     if os.environ.get("MOCK_DB") != "1":
         await init_db()
+        await manager.start()
         try:
             await get_admin_service().ensure_super_admin_bootstrapped()
         except Exception:  # noqa: BLE001
@@ -64,6 +65,7 @@ async def lifespan(app: FastAPI):
     logger.info("Safric Bingo API starting up")
     yield
     if os.environ.get("MOCK_DB") != "1":
+        await manager.stop()
         await close_db()
     logger.info("Safric Bingo API shutting down")
 
