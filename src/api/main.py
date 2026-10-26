@@ -39,6 +39,16 @@ from src.api.routers import admin, auth, aviator, bingo, keno, slots, wallet
 
 logger = logging.getLogger(__name__)
 
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def track_background_task(coro):
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
+
 # Re-exports for test backward-compatibility
 __all__ = [
     "_require_player_identity",
@@ -61,9 +71,13 @@ async def lifespan(app: FastAPI):
             await resume_active_room_if_needed()
         except Exception:  # noqa: BLE001
             logger.exception("Failed to resume the active room after restart")
-        asyncio.create_task(aviator_round_task())
+        track_background_task(aviator_round_task())
     logger.info("Safric Bingo API starting up")
     yield
+    for task in list(_BACKGROUND_TASKS):
+        task.cancel()
+    if _BACKGROUND_TASKS:
+        await asyncio.gather(*_BACKGROUND_TASKS, return_exceptions=True)
     if os.environ.get("MOCK_DB") != "1":
         await manager.stop()
         await close_db()
@@ -81,7 +95,7 @@ async def resume_active_room_if_needed():
             logger.info("Resuming auto-draw loop for room %s (%s) after restart", room.id, track)
             if room.id not in _active_draw_loops:
                 _active_draw_loops.add(room.id)
-                asyncio.create_task(auto_draw_task(room.id))
+                track_background_task(auto_draw_task(room.id))
         elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
             started_at = room.countdown_started_at
             if started_at.tzinfo is None:
@@ -94,7 +108,7 @@ async def resume_active_room_if_needed():
             )
             if room.id not in _active_lobby_timers:
                 _active_lobby_timers.add(room.id)
-                asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
+                track_background_task(lobby_countdown_task(room.id, initial_wait=remaining))
 
 
 app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
@@ -279,7 +293,7 @@ async def _run_lobby_countdown_task(room_id: str, initial_wait: float | None = N
     })
     if room_id not in _active_draw_loops:
         _active_draw_loops.add(room_id)
-        asyncio.create_task(auto_draw_task(room_id))
+        track_background_task(auto_draw_task(room_id))
 
 
 async def auto_draw_task(room_id: str):
