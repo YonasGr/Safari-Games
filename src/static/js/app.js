@@ -38,6 +38,8 @@ const state = {
   countdownRemaining: null,
   pollTimer: null,
   wsHeartbeatTimer: null,
+  wsReconnectTimer: null,
+  wsReconnectAttempt: 0,
   claimedCardIds: new Set(),
   claimingCardIds: new Set(),
   isLeavingResults: false,
@@ -561,6 +563,9 @@ async function switchToTrackSelect() {
   state.track = null;
   state.room = null;
   updateRoomHeader(null);
+  clearTimeout(state.wsReconnectTimer);
+  state.wsReconnectTimer = null;
+  state.wsReconnectAttempt = 0;
   state.ws?.close();
   state.ws = null;
   showView("track-select-view");
@@ -845,6 +850,8 @@ function startPolling() {
 function connectWebSocket() {
   if (!state.room) return;
   if (state.ws && state.ws._roomId === state.room.id && state.ws.readyState === WebSocket.OPEN) return;
+  clearTimeout(state.wsReconnectTimer);
+  state.wsReconnectTimer = null;
   state.ws?.close();
   clearInterval(state.wsHeartbeatTimer);
 
@@ -859,6 +866,12 @@ function connectWebSocket() {
   ws._lastMessageAt = Date.now();
   state.ws = ws;
 
+  ws.onopen = () => {
+    state.wsReconnectAttempt = 0;
+    // LISTEN/NOTIFY is not durable. Always replace local state with the
+    // authoritative room snapshot after reconnecting.
+    refreshCurrentRoom().catch(() => {});
+  };
   ws.onmessage = (evt) => {
     ws._lastMessageAt = Date.now();
     try {
@@ -867,7 +880,13 @@ function connectWebSocket() {
   };
   ws.onclose = () => {
     clearInterval(state.wsHeartbeatTimer);
-    if (state.ws === ws) setTimeout(() => connectWebSocket(), 2000);
+    if (state.ws !== ws || !state.room) return;
+    const delay = Math.min(30000, 1000 * (2 ** state.wsReconnectAttempt));
+    state.wsReconnectAttempt = Math.min(state.wsReconnectAttempt + 1, 5);
+    state.wsReconnectTimer = setTimeout(() => {
+      state.wsReconnectTimer = null;
+      connectWebSocket();
+    }, delay);
   };
   ws.onerror = () => ws.close();
 

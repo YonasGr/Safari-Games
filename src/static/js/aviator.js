@@ -15,6 +15,9 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 const API = "";
+let socket = null;
+let socketReconnectTimer = null;
+let socketReconnectAttempt = 0;
 
 function getPlayerId() {
   const user = tg?.initDataUnsafe?.user;
@@ -832,11 +835,28 @@ function showCashoutBanner(mult, payout) {
 // WebSocket
 // ---------------------------------------------------------------------------
 function connectSocket() {
+  clearTimeout(socketReconnectTimer);
+  socketReconnectTimer = null;
+  socket?.close();
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const ws = new WebSocket(`${proto}//${location.host}/ws/aviator`);
+  socket = ws;
 
-  ws.onopen = () => refreshState();
-  ws.onclose = () => setTimeout(connectSocket, 1500);
+  ws.onopen = () => {
+    socketReconnectAttempt = 0;
+    // LISTEN/NOTIFY is not durable. Rehydrate all round and bet state after
+    // every reconnect instead of assuming no events were missed.
+    refreshState();
+  };
+  ws.onclose = () => {
+    if (socket !== ws) return;
+    const delay = Math.min(30000, 1000 * (2 ** socketReconnectAttempt));
+    socketReconnectAttempt = Math.min(socketReconnectAttempt + 1, 5);
+    socketReconnectTimer = setTimeout(() => {
+      socketReconnectTimer = null;
+      connectSocket();
+    }, delay);
+  };
   ws.onerror = () => ws.close();
 
   ws.onmessage = (event) => {
@@ -924,6 +944,12 @@ function connectSocket() {
     }
   };
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return;
+  refreshState();
+  if (!socket || socket.readyState !== WebSocket.OPEN) connectSocket();
+});
 
 // Fallback state poller
 setInterval(() => {
