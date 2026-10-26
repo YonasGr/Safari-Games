@@ -3,15 +3,19 @@ Shared API dependencies, singletons, auth helpers, and connection manager.
 """
 import asyncio
 import base64
+import json
 import logging
+import os
 import re
 import uuid
 from pathlib import Path
 from typing import Dict, Optional, Set
 
+import asyncpg
 from fastapi import HTTPException, Request, WebSocket
 
 from src.core.admin_auth import verify_admin_session
+from src.core.config import settings
 from src.core.telegram_auth import extract_telegram_id
 from src.repositories import LinkCodeRepository, PlayerRepository
 from src.services import (
@@ -33,6 +37,55 @@ logger = logging.getLogger(__name__)
 class ConnectionManager:
     def __init__(self):
         self.active_connections: Dict[str, Set[WebSocket]] = {}
+        self._worker_id = uuid.uuid4().hex
+        self._listener_task: asyncio.Task | None = None
+        self._listener_connection: asyncpg.Connection | None = None
+
+    async def start(self):
+        if os.environ.get("MOCK_DB") == "1" or self._listener_task is not None:
+            return
+        self._listener_task = asyncio.create_task(self._listen_for_events())
+
+    async def stop(self):
+        if self._listener_task is None:
+            return
+        self._listener_task.cancel()
+        try:
+            await self._listener_task
+        except asyncio.CancelledError:
+            pass
+        self._listener_task = None
+        self._listener_connection = None
+
+    async def _listen_for_events(self):
+        while True:
+            connection = None
+            try:
+                connection = await asyncpg.connect(settings.database_url)
+                self._listener_connection = connection
+                await connection.add_listener("safric_websocket_events", self._on_notification)
+                await asyncio.Future()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("WebSocket event listener failed; retrying")
+                await asyncio.sleep(2)
+            finally:
+                self._listener_connection = None
+                if connection is not None:
+                    await connection.close()
+
+    def _on_notification(self, connection, pid, channel, payload):
+        try:
+            event = json.loads(payload)
+            if event.get("origin") == self._worker_id:
+                return
+            room_id = event["room_id"]
+            message = event["message"]
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Ignoring malformed WebSocket event notification")
+            return
+        asyncio.create_task(self._broadcast_local(room_id, message))
 
     async def connect(self, websocket: WebSocket, room_id: str):
         await websocket.accept()
@@ -45,6 +98,23 @@ class ConnectionManager:
                 del self.active_connections[room_id]
 
     async def broadcast(self, room_id: str, message: dict):
+        await self._broadcast_local(room_id, message)
+        if self._listener_connection is None:
+            return
+        payload = json.dumps({
+            "origin": self._worker_id,
+            "room_id": room_id,
+            "message": message,
+        }, separators=(",", ":"))
+        try:
+            await self._listener_connection.execute(
+                "SELECT pg_notify('safric_websocket_events', $1)",
+                payload,
+            )
+        except Exception:
+            logger.exception("Failed to publish cross-worker WebSocket event")
+
+    async def _broadcast_local(self, room_id: str, message: dict):
         connections = tuple(self.active_connections.get(room_id, set()))
 
         async def send(connection: WebSocket) -> WebSocket | None:

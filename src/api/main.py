@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from src.core.config import settings
-from src.core.db import close_db, init_db
+from src.core.db import advisory_task_lock, close_db, init_db
 from src.services import InvalidStateError, RoomNotFoundError, RoomService
 from src.api.dependencies import (
     RECENT_WINNER_DEPRIORITIZE_SECONDS,
@@ -39,6 +39,16 @@ from src.api.routers import admin, auth, aviator, bingo, keno, slots, wallet
 
 logger = logging.getLogger(__name__)
 
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
+
+
+def track_background_task(coro):
+    task = asyncio.create_task(coro)
+    _BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_BACKGROUND_TASKS.discard)
+    return task
+
+
 # Re-exports for test backward-compatibility
 __all__ = [
     "_require_player_identity",
@@ -52,6 +62,7 @@ __all__ = [
 async def lifespan(app: FastAPI):
     if os.environ.get("MOCK_DB") != "1":
         await init_db()
+        await manager.start()
         try:
             await get_admin_service().ensure_super_admin_bootstrapped()
         except Exception:  # noqa: BLE001
@@ -60,10 +71,15 @@ async def lifespan(app: FastAPI):
             await resume_active_room_if_needed()
         except Exception:  # noqa: BLE001
             logger.exception("Failed to resume the active room after restart")
-        asyncio.create_task(aviator_round_task())
+        track_background_task(aviator_round_task())
     logger.info("Safric Bingo API starting up")
     yield
+    for task in list(_BACKGROUND_TASKS):
+        task.cancel()
+    if _BACKGROUND_TASKS:
+        await asyncio.gather(*_BACKGROUND_TASKS, return_exceptions=True)
     if os.environ.get("MOCK_DB") != "1":
+        await manager.stop()
         await close_db()
     logger.info("Safric Bingo API shutting down")
 
@@ -79,7 +95,7 @@ async def resume_active_room_if_needed():
             logger.info("Resuming auto-draw loop for room %s (%s) after restart", room.id, track)
             if room.id not in _active_draw_loops:
                 _active_draw_loops.add(room.id)
-                asyncio.create_task(auto_draw_task(room.id))
+                track_background_task(auto_draw_task(room.id))
         elif room.state == "waiting" and room.taken_cartelas and room.countdown_started_at:
             started_at = room.countdown_started_at
             if started_at.tzinfo is None:
@@ -92,7 +108,7 @@ async def resume_active_room_if_needed():
             )
             if room.id not in _active_lobby_timers:
                 _active_lobby_timers.add(room.id)
-                asyncio.create_task(lobby_countdown_task(room.id, initial_wait=remaining))
+                track_background_task(lobby_countdown_task(room.id, initial_wait=remaining))
 
 
 app = FastAPI(title="Safric Bingo API", version="4.0.0", lifespan=lifespan)
@@ -216,6 +232,14 @@ app.include_router(slots.router)
 # ---------------------------------------------------------------------------
 
 async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
+    async with advisory_task_lock(f"bingo:lobby:{room_id}") as owns_task:
+        if not owns_task:
+            _active_lobby_timers.discard(room_id)
+            return
+        await _run_lobby_countdown_task(room_id, initial_wait)
+
+
+async def _run_lobby_countdown_task(room_id: str, initial_wait: float | None = None):
     try:
         room = await get_room_service().get_room(room_id)
     except RoomNotFoundError:
@@ -269,10 +293,18 @@ async def lobby_countdown_task(room_id: str, initial_wait: float | None = None):
     })
     if room_id not in _active_draw_loops:
         _active_draw_loops.add(room_id)
-        asyncio.create_task(auto_draw_task(room_id))
+        track_background_task(auto_draw_task(room_id))
 
 
 async def auto_draw_task(room_id: str):
+    async with advisory_task_lock(f"bingo:draw:{room_id}") as owns_task:
+        if not owns_task:
+            _active_draw_loops.discard(room_id)
+            return
+        await _run_auto_draw_task(room_id)
+
+
+async def _run_auto_draw_task(room_id: str):
     from src.repositories.player_repository import PlayerRepository as _PR
     try:
         while True:
@@ -390,6 +422,14 @@ _AVIATOR_TICK_SECONDS = 0.1
 
 
 async def aviator_round_task():
+    async with advisory_task_lock("aviator:round-loop") as owns_task:
+        if not owns_task:
+            logger.info("Aviator round loop is owned by another API worker")
+            return
+        await _run_aviator_round_task()
+
+
+async def _run_aviator_round_task():
     svc = get_aviator_service()
 
     while True:
