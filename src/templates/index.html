@@ -41,6 +41,26 @@
 
     <!-- The game selection hub itself -->
     <div id="game-select-view" class="view">
+      <section class="hub-hero" aria-labelledby="hub-hero-title">
+        <div class="hub-hero-orbit hub-hero-orbit-one" aria-hidden="true"></div>
+        <div class="hub-hero-orbit hub-hero-orbit-two" aria-hidden="true"></div>
+        <div class="hub-hero-copy">
+          <span class="hub-live-kicker"><span class="hub-live-dot" aria-hidden="true"></span> Live on Safari Games</span>
+          <h1 id="hub-hero-title">Your next<br><em>great game</em> starts here.</h1>
+          <p>Jump into quick rounds, live rooms, and instant spins built for your next few minutes.</p>
+          <div class="hub-hero-proof" aria-label="Platform status">
+            <span><strong>4</strong> live games</span>
+            <span class="hub-proof-divider" aria-hidden="true"></span>
+            <span><strong>24/7</strong> play</span>
+          </div>
+        </div>
+        <div class="hub-hero-token" aria-hidden="true">
+          <span class="hub-token-ring"></span>
+          <img src="/static/img/aviator.png" alt="">
+          <span class="hub-token-spark hub-token-spark-one"></span>
+          <span class="hub-token-spark hub-token-spark-two"></span>
+        </div>
+      </section>
       <section class="wallet-summary" aria-label="Wallet summary">
         <button id="balance-btn" class="wallet-balance" title="Tap for transaction history" aria-label="Balance. Tap for transaction history">
           <span class="balance-label">Available balance</span>
@@ -57,7 +77,7 @@
         </div>
       </section>
       <div class="game-list-heading">
-        <div><h1>Choose a game</h1><p>Quick access to every Safari game.</p></div>
+        <div><h2>Choose your arena</h2><p>Fresh rounds are waiting for you.</p></div>
         <span class="games-available"><span aria-hidden="true"></span>4 available</span>
       </div>
       <div class="game-card-list">
