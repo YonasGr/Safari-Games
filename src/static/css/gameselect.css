@@ -133,3 +133,61 @@ body { background: var(--hub-bg); }
   .wallet-summary { padding: 1.1rem 1.2rem; }
 }
 @media (prefers-reduced-motion: reduce) { .header-profile-btn, .wallet-action, .game-card, .support-fab { transition: none; } }
+
+/* Lobby refresh: a focused, high energy arcade home while preserving the
+   existing controls and game launch hooks. */
+:root {
+  --hub-bg: #080d13;
+  --hub-surface: #111a22;
+  --hub-ink: #f4f8f5;
+  --hub-muted: #a3b1ae;
+  --hub-border: rgba(190, 224, 208, .12);
+  --hub-green: #65e6a5;
+  --hub-green-dark: #102d25;
+  --hub-green-soft: rgba(101, 230, 165, .13);
+}
+body { background: radial-gradient(ellipse at 50% -15%, #1a4437 0, #0c1719 36%, #080d13 72%); }
+#top-bar { background: rgba(8, 13, 19, .88); backdrop-filter: blur(18px); border-bottom: 1px solid var(--hub-border); }
+#top-bar::after { height: 1px; opacity: .75; }
+#view-container { max-width: 920px; background: transparent; }
+#game-select-view { padding: 1rem 1.05rem 2rem; }
+#game-select-view.active { animation: lobbyReveal .65s cubic-bezier(.16,1,.3,1) both; }
+@keyframes lobbyReveal { from { opacity:0; transform: translateY(16px) scale(.99); } to { opacity:1; transform:none; } }
+.wallet-summary { position: relative; overflow: hidden; min-height: 112px; padding: 1.15rem 1.25rem; border: 1px solid rgba(120,235,175,.22); border-radius: 22px; background: linear-gradient(120deg, rgba(27,91,64,.96), rgba(16,45,37,.96) 58%, rgba(16,35,34,.96)); box-shadow: 0 16px 42px rgba(0,0,0,.23), inset 0 1px rgba(255,255,255,.08); }
+.wallet-summary::after { content:""; position:absolute; width:210px; height:210px; right:-55px; top:-120px; border-radius:50%; background:rgba(106,255,177,.13); filter:blur(2px); pointer-events:none; }
+.wallet-balance, .wallet-quick-actions { position:relative; z-index:1; }
+.wallet-amount strong { font-size:1.8rem; }
+.wallet-action { border-radius:12px; min-width:68px; min-height:62px; }
+.game-list-heading { padding: 2rem .15rem .9rem; }
+.game-list-heading h1 { color:var(--hub-ink); font-size:clamp(1.55rem,5vw,2rem); letter-spacing:-.045em; }
+.game-list-heading p { color:var(--hub-muted); font-size:.82rem; }
+.games-available { padding:.45rem .7rem; border:1px solid var(--hub-border); border-radius:999px; background:rgba(255,255,255,.04); color:#d4e2dc; }
+.games-available > span { box-shadow:0 0 12px #54f5a3; animation:livePulse 2s ease-in-out infinite; }
+@keyframes livePulse { 50% { box-shadow:0 0 2px #54f5a3; opacity:.55; } }
+.game-card-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.85rem; }
+.game-card { isolation:isolate; overflow:hidden; display:flex; flex-direction:column; align-items:stretch; justify-content:flex-end; gap:0; min-height:248px; padding:0; border:1px solid rgba(255,255,255,.1); border-radius:20px; background:#111a22; box-shadow:0 12px 26px rgba(0,0,0,.2); transition:transform .35s cubic-bezier(.16,1,.3,1), border-color .3s, box-shadow .35s; }
+.game-card::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,transparent 28%,rgba(7,12,17,.12) 43%,rgba(7,12,17,.96) 100%); }
+.game-card::after { content:""; position:absolute; inset:0; z-index:-2; background:radial-gradient(ellipse at 50% 10%,rgba(101,230,165,.2),transparent 65%); }
+.game-card:hover:not([disabled]) { transform:translateY(-5px); border-color:rgba(101,230,165,.48); box-shadow:0 20px 38px rgba(0,0,0,.34),0 0 24px rgba(101,230,165,.08); }
+.game-card-art { position:absolute; inset:0 0 52px; width:100%; height:auto; overflow:hidden; }
+.game-card-art-img { display:block; width:100%; height:100%; object-fit:cover; border-radius:0; opacity:.88; transition:transform .65s cubic-bezier(.16,1,.3,1),opacity .3s; }
+.game-card:hover .game-card-art-img { transform:scale(1.07); opacity:1; }
+.game-card-copy { position:relative; z-index:1; padding:0 1rem; }
+.game-card-name { color:#fff; font-size:1.04rem; }
+.game-card-description { color:#b2c0bc; font-size:.72rem; }
+.game-card-action { position:relative; z-index:1; align-self:flex-start; margin:.75rem 1rem 1rem; padding:.48rem .8rem; color:#07130d; background:linear-gradient(100deg,#75f2b2,#b1f3c4); font-size:.72rem; box-shadow:0 4px 15px rgba(101,230,165,.18); transition:gap .25s, transform .25s; }
+.game-card:hover .game-card-action { gap:.5rem; transform:translateX(2px); }
+.game-card-badge { background:rgba(101,230,165,.16); color:#9bf3c0; }
+.game-card-coming-soon { background:linear-gradient(145deg,#17192c,#251526); border-style:solid; }
+.coming-soon-art { inset:0 0 52px; width:100%; height:auto; border-radius:0; background:radial-gradient(ellipse at 50% 35%,#644178,#201a30 70%); }
+.coming-soon-emoji { animation:floatPrize 3s ease-in-out infinite; }
+@keyframes floatPrize { 50% { transform:translateY(-7px) rotate(-4deg); } }
+.hub-tabbar { position:sticky; background:rgba(9,15,20,.92); backdrop-filter:blur(20px); border-top:1px solid rgba(190,224,208,.14); color:#91a29d; }
+.hub-tab-btn { min-height:66px; transition:color .2s,transform .2s; }
+.hub-tab-btn.active { color:#76edb0; }
+.hub-tab-btn.active .hub-tab-icon { filter:drop-shadow(0 0 8px rgba(101,230,165,.4)); }
+.support-fab { background:#174b38; color:#8bf0b8; box-shadow:0 8px 25px rgba(0,0,0,.35),0 0 0 1px rgba(101,230,165,.24); }
+@media (max-width:560px) { .game-card-list { gap:.65rem; } .game-card { min-height:208px; border-radius:16px; } .game-card-copy { padding-inline:.75rem; } .game-card-action { margin:.65rem .75rem .8rem; } .game-card-name { font-size:.93rem; } .game-card-description { font-size:.66rem; } .wallet-summary { border-radius:18px; } }
+@media (max-width:360px) { .game-card { min-height:184px; } .game-card-action { padding:.4rem .58rem; } }
+@media (min-width:760px) { #game-select-view { padding:1.5rem 1.75rem 2.5rem; } .game-card { min-height:290px; border-radius:24px; } .game-card-art { inset-block-end:58px; } .game-card-action { margin-bottom:1.1rem; } }
+@media (prefers-reduced-motion:reduce) { #game-select-view.active { animation:none; } .games-available > span,.coming-soon-emoji { animation:none; } .game-card,.game-card-art-img,.game-card-action { transition:none; } }
