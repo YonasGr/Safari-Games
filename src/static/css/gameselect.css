@@ -191,3 +191,38 @@ body { background: radial-gradient(ellipse at 50% -15%, #1a4437 0, #0c1719 36%, 
 @media (max-width:360px) { .game-card { min-height:184px; } .game-card-action { padding:.4rem .58rem; } }
 @media (min-width:760px) { #game-select-view { padding:1.5rem 1.75rem 2.5rem; } .game-card { min-height:290px; border-radius:24px; } .game-card-art { inset-block-end:58px; } .game-card-action { margin-bottom:1.1rem; } }
 @media (prefers-reduced-motion:reduce) { #game-select-view.active { animation:none; } .games-available > span,.coming-soon-emoji { animation:none; } .game-card,.game-card-art-img,.game-card-action { transition:none; } }
+
+/* Shared deposit and withdrawal experience */
+.modal { align-items:flex-end; background:rgba(2,7,11,.76); backdrop-filter:blur(9px); }
+.payment-modal { width:min(100%,560px); max-height:min(92dvh,900px); padding:1.4rem 1.2rem calc(1.4rem + env(safe-area-inset-bottom)); border:1px solid rgba(173,228,198,.16); border-bottom:0; border-radius:26px 26px 0 0; background:linear-gradient(155deg,#16221f 0%,#10181c 42%,#0b1117 100%); color:#f4f8f5; box-shadow:0 -18px 60px rgba(0,0,0,.48),inset 0 1px rgba(255,255,255,.06); scrollbar-color:rgba(101,230,165,.35) transparent; }
+.payment-modal::before { content:""; position:absolute; top:.55rem; left:50%; width:38px; height:4px; border-radius:9px; background:rgba(255,255,255,.2); transform:translateX(-50%); }
+.payment-modal h3 { padding:.55rem 2.6rem .35rem 0; color:#f5fff9; font-size:1.35rem; letter-spacing:-.035em; }
+.payment-modal > .muted.small { margin:.2rem 0 1.1rem; color:#a8b9b1; font-size:.78rem; line-height:1.55; }
+.payment-modal .modal-close { top:1rem; right:1rem; width:38px; height:38px; border-color:rgba(255,255,255,.1); background:rgba(255,255,255,.07); color:#d9e6df; }
+.payment-modal .payment-step { gap:.65rem; margin:1.2rem 0 .55rem; }
+.payment-modal .payment-step-badge { width:27px; height:27px; color:#072015; background:#74ebb0; box-shadow:0 0 17px rgba(101,230,165,.18); }
+.payment-modal .payment-step-label { color:#e7f1eb; font-size:.82rem; }
+.payment-modal .field-label { margin:.8rem 0 .4rem; color:#aebdb6; font-size:.74rem; letter-spacing:.015em; }
+.payment-modal input,.payment-modal textarea { border:1px solid rgba(194,222,207,.15); border-radius:13px; background:#0b1217; color:#f3f7f5; font-size:.94rem; }
+.payment-modal input:focus,.payment-modal textarea:focus { border-color:#65e6a5; background:#0c1517; box-shadow:0 0 0 3px rgba(101,230,165,.13); }
+.payment-modal input::placeholder,.payment-modal textarea::placeholder { color:#71827b; opacity:1; }
+.payment-modal .method-list { gap:.55rem; }
+.payment-modal .method-card,.payment-modal .method-btn { min-height:54px; border:1px solid rgba(194,222,207,.14); border-radius:14px; background:rgba(255,255,255,.045); color:#eaf3ee; transition:transform .22s,border-color .22s,background .22s,box-shadow .22s; }
+.payment-modal .method-card:hover,.payment-modal .method-btn:hover { transform:translateY(-2px); border-color:rgba(101,230,165,.45); }
+.payment-modal .method-card.selected,.payment-modal .method-btn.selected { border-color:#65e6a5; background:rgba(101,230,165,.12); color:#b8f8d1; box-shadow:0 0 0 2px rgba(101,230,165,.09),0 8px 20px rgba(0,0,0,.16); }
+.payment-modal .method-card-logo.placeholder { background:#14231c; }
+.payment-modal .method-card-check { background:#65e6a5; color:#082015; }
+.payment-modal .account-info-box { border-color:rgba(101,230,165,.28); border-radius:15px; background:rgba(101,230,165,.075); color:#e3f4ea; }
+.payment-modal .copyable { border-color:rgba(101,230,165,.24); background:rgba(101,230,165,.1); }
+.payment-modal .file-drop { overflow:hidden; border:1px dashed rgba(101,230,165,.38); border-radius:15px; background:rgba(101,230,165,.045); transition:background .2s,border-color .2s,transform .2s; }
+.payment-modal .file-drop:hover { border-color:#65e6a5; background:rgba(101,230,165,.09); transform:translateY(-1px); }
+.payment-modal .file-drop-hint { color:#c7ded1; }
+.payment-modal .warning-text { border-color:rgba(255,184,95,.2); border-radius:13px; background:rgba(255,184,95,.07); color:#e5c99c; }
+.payment-modal .primary-btn { border-radius:14px; background:linear-gradient(100deg,#58d99a,#9becb4); color:#082015; box-shadow:0 8px 22px rgba(70,219,145,.18); }
+.payment-modal .primary-btn:hover { filter:brightness(1.07); box-shadow:0 10px 28px rgba(70,219,145,.25); }
+.payment-modal .secondary-btn { border:1px solid rgba(101,230,165,.18); border-radius:13px; background:rgba(101,230,165,.1); color:#a8f0c5; }
+.payment-modal .muted.small.center-text { margin-top:.8rem; color:#86968f; line-height:1.5; }
+.payment-modal #deposit-limits,.payment-modal #withdraw-limits { color:#8fa49a; line-height:1.5; }
+@media (min-width:620px) { .modal { align-items:center; padding:1.5rem; } .payment-modal { max-height:min(88dvh,900px); padding:1.7rem 1.6rem 1.5rem; border:1px solid rgba(173,228,198,.16); border-radius:26px; animation:paymentEnter .3s cubic-bezier(.16,1,.3,1); } .payment-modal::before { display:none; } }
+@keyframes paymentEnter { from { opacity:0; transform:translateY(14px) scale(.985); } to { opacity:1; transform:none; } }
+@media (prefers-reduced-motion:reduce) { .payment-modal .method-card,.payment-modal .method-btn,.payment-modal .file-drop { transition:none; } .payment-modal { animation:none; } }
