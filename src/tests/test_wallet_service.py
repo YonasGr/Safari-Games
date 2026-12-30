@@ -55,6 +55,12 @@ class FakeTransactionRepository:
         for k, v in fields.items():
             setattr(self.transactions[transaction_id], k, v)
 
+    async def claim_pending(self, transaction_id, fields):
+        if self.transactions[transaction_id].status != "pending":
+            return False
+        await self.update(transaction_id, fields)
+        return True
+
     async def list_pending_topups(self):
         return [t for t in self.transactions.values() if t.type == "top_up_pending" and t.status == "pending"]
 

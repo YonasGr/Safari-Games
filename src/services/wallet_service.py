@@ -80,10 +80,20 @@ class WalletService:
         wallet_repo: Optional[WalletRepository] = None,
         transaction_repo: Optional[TransactionRepository] = None,
         settings_repo: Optional[SettingsRepository] = None,
+        promo_service=None,
     ):
         self.wallet_repo = wallet_repo or WalletRepository()
         self.transaction_repo = transaction_repo or TransactionRepository()
         self.settings_repo = settings_repo or SettingsRepository()
+        self._promo_service = promo_service
+
+    @property
+    def promo_service(self):
+        if self._promo_service is None:
+            from src.services.promo_service import PromoService
+
+            self._promo_service = PromoService()
+        return self._promo_service
 
     async def _limits(self):
         """Runtime-configurable limits, falling back to .env defaults if
@@ -292,27 +302,38 @@ class WalletService:
             return txn  # already resolved, avoid double-crediting
         wallet = await self.get_or_create_wallet(txn.player_id)
         is_first_ever_deposit = wallet.lifetime_deposited == 0
+        # Claim the deposit atomically BEFORE crediting: the bot and the web
+        # panel can approve the same request at the same moment.
+        if not await self.transaction_repo.claim_pending(
+            transaction_id,
+            {"type": "top_up_approved", "status": "completed", "admin_id": admin_id, "resolved_at": utcnow()},
+        ):
+            return await self.transaction_repo.get(transaction_id)
         new_balance = wallet.balance + txn.amount
         # IMPORTANT: won_balance is NOT touched here - deposited money is
         # playable but never withdrawable on its own (see request_withdrawal).
         new_lifetime = wallet.lifetime_deposited + txn.amount
-        await self.wallet_repo.update(
-            txn.player_id, {"balance": new_balance, "lifetime_deposited": new_lifetime}
-        )
-        await self.transaction_repo.update(
-            transaction_id,
-            {
-                "type": "top_up_approved",
-                "status": "completed",
-                "balance_after": new_balance,
-                "admin_id": admin_id,
-                "resolved_at": utcnow(),
-            },
-        )
+        try:
+            await self.wallet_repo.update(
+                txn.player_id, {"balance": new_balance, "lifetime_deposited": new_lifetime}
+            )
+        except Exception:
+            await self.transaction_repo.update(
+                transaction_id, {"type": "top_up_pending", "status": "pending", "resolved_at": None}
+            )
+            raise
+        await self.transaction_repo.update(transaction_id, {"balance_after": new_balance})
         txn.type = "top_up_approved"
         txn.status = "completed"
         txn.balance_after = new_balance
         await self._sync_notification(txn, "✅", "Deposit approved", admin_id, source, f"{txn.amount} ETB credited.")
+        # Limited-time deposit bonus. Best-effort: it must never undo an
+        # approval. The caller sends the player's message (notify_bonus)
+        # so it arrives after the approval message.
+        try:
+            txn.bonus_grant = await self.promo_service.grant_deposit_bonus(txn.id, txn.player_id, txn.amount)
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to grant deposit bonus for transaction %s", txn.id)
         # Fruit Slots' welcome bonus (first deposit only) - deliberately a
         # completely separate ledger from this wallet's own bonus_balance
         # (see SlotsService/slots_wallets). A failure here must never
@@ -346,7 +367,7 @@ class WalletService:
             raise TransactionNotFoundError(transaction_id)
         if txn.status != "pending":
             return txn
-        await self.transaction_repo.update(
+        if not await self.transaction_repo.claim_pending(
             transaction_id,
             {
                 "type": "top_up_rejected",
@@ -355,7 +376,8 @@ class WalletService:
                 "note": note,
                 "resolved_at": utcnow(),
             },
-        )
+        ):
+            return await self.transaction_repo.get(transaction_id)
         txn.type = "top_up_rejected"
         txn.status = "rejected"
         await self._sync_notification(txn, "❌", "Deposit rejected", admin_id, source, note or "")

@@ -35,7 +35,9 @@ from src.api.dependencies import (
     manager,
     set_current_aviator_round,
 )
-from src.api.routers import admin, auth, aviator, bingo, keno, slots, wallet
+from src.api.routers import admin, auth, aviator, bingo, keno, promotions, slots, wallet
+from src.repositories.promo_repository import PromoRepository
+from src.services.promo_service import winner_posting_task
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,7 @@ __all__ = [
 async def lifespan(app: FastAPI):
     if os.environ.get("MOCK_DB") != "1":
         await init_db()
+        await PromoRepository().ensure_schema()
         await manager.start()
         try:
             await get_admin_service().ensure_super_admin_bootstrapped()
@@ -72,6 +75,7 @@ async def lifespan(app: FastAPI):
         except Exception:  # noqa: BLE001
             logger.exception("Failed to resume the active room after restart")
         track_background_task(aviator_round_task())
+        track_background_task(winner_posting_task())
     logger.info("Safric Bingo API starting up")
     yield
     for task in list(_BACKGROUND_TASKS):
@@ -148,7 +152,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return JSONResponse(status_code=500, content={"detail": detail})
 
 
-APP_VERSION = "14"
+APP_VERSION = "15"
 
 
 class CacheStaticFiles(StaticFiles):
@@ -220,6 +224,7 @@ async def aviator_app(request: Request):
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(promotions.router)
 app.include_router(wallet.router)
 app.include_router(aviator.router)
 app.include_router(bingo.router)

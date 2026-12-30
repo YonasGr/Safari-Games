@@ -2542,3 +2542,13 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
   .slots-spin-grid-mini { grid-template-columns: repeat(3, 22px); grid-template-rows: repeat(3, 22px); }
   .slots-spin-grid-mini-img { width: 22px; height: 22px; }
 }
+
+/* Promotions */
+#tab-promotions > .work-panel { margin-top: 1rem; }
+.promo-queue { max-height: 22rem; overflow-y: auto; margin: 1rem 0; }
+.promo-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 1px solid var(--line); font-size: 0.8rem; }
+.promo-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.promo-row small { display: block; color: var(--ink-600); }
+.promo-errors { margin: 0; color: var(--red-600); font-size: 0.75rem; white-space: pre-line; }
+.promo-errors:empty { display: none; }
+.promo-preview { margin: 0; padding: 0.8rem; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.82rem; white-space: pre-wrap; }

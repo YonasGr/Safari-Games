@@ -37,7 +37,9 @@ from telegram.ext import (
 from src.core.config import settings
 from src.models.schemas import Player
 from src.repositories import LinkCodeRepository, PlayerRepository
+from src.repositories.promo_repository import PromoRepository
 from src.services.admin_service import AdminService
+from src.bot.winner_commands import WinnerCommands
 from src.services.broadcast_service import BroadcastService, BroadcastValidationError
 from src.services.sms_parser import extract_verification_url
 from src.services.wallet_service import DuplicateTransactionError, InvalidAmountError, TransactionNotFoundError, WalletService
@@ -127,6 +129,13 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler(["cancelbroadcast", "cancel_broadcast", "stopbroadcast"], self.cancel_broadcast_command))
         self.app.add_handler(MessageHandler(filters.Caption() & filters.Regex(r"^/broadcast"), self.broadcast_caption_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
+        self.winners = WinnerCommands(self._is_admin)
+        for command, handler in (
+            ("addwinnerlist", self.winners.add_list), ("winnerqueue", self.winners.queue),
+            ("pausewinners", self.winners.pause), ("resumewinners", self.winners.resume),
+            ("clearwinners", self.winners.clear), ("cancel", self.winners.cancel),
+        ):
+            self.app.add_handler(CommandHandler(command, handler))
 
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
         self.app.add_handler(MessageHandler(filters.PHOTO, self.photo_received))
@@ -211,6 +220,11 @@ class EthioBingoBot:
             return
         buttons = [{"text": button_parts[i], "url": button_parts[i + 1]} for i in range(0, len(button_parts), 2)]
 
+        slot = PromoRepository()
+        if not await slot.claim_broadcast_slot():
+            await update.message.reply_text("⏳ Another broadcast is sending. Try again when it finishes.")
+            return
+
         cancel_markup = InlineKeyboardMarkup([[InlineKeyboardButton("⛔ Stop Broadcast", callback_data="cancel_broadcast")]])
         status_msg = await update.message.reply_text("⏳ Starting broadcast...", reply_markup=cancel_markup)
 
@@ -245,8 +259,10 @@ class EthioBingoBot:
                         f"✅ Broadcast complete\nDelivered: {result.delivered}/{result.attempted}\nUnavailable chats: {result.failed}"
                     )
             except BroadcastValidationError as e:
+                await slot.release_broadcast_slot()
                 await status_msg.edit_text(f"⚠️ {e}")
             except Exception as e:
+                await slot.release_broadcast_slot()
                 await status_msg.edit_text(f"❌ Broadcast failed: {e}")
 
         asyncio.create_task(run_background_broadcast())
@@ -525,6 +541,8 @@ class EthioBingoBot:
     async def text_received(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
         """Routes free-text input depending on what we're waiting on - e.g.
         a custom top-up amount, or the legal name during a withdrawal."""
+        if await self.winners.take_pending_text(update, context):
+            return
         user = update.effective_user
         player = await self.players.get_by_telegram_id(str(user.id))
         if not player:
@@ -908,6 +926,8 @@ class EthioBingoBot:
                     )
             except Exception:  # noqa: BLE001
                 logger.exception("Failed to notify player %s of top-up decision", player.telegram_id)
+        if approve and txn.bonus_grant:
+            await self.wallets.promo_service.notify_bonus(txn.bonus_grant)
 
     async def _handle_withdrawal_decision(self, query, context, approve: bool):
         admin_user = query.from_user
@@ -1108,6 +1128,10 @@ Good luck! 🍀
                 "• `/broadcast Your update | Open app | https://example.com`\n"
                 "• Reply to a photo with either command to send it with the announcement.\n"
                 "You can add up to three label + URL button pairs.\n"
+                "\n*Winner announcements:*\n"
+                "• /addwinnerlist - queue a list of winners\n"
+                "• /winnerqueue - see who is waiting\n"
+                "• /pausewinners, /resumewinners, /clearwinners\n"
             )
         await message.reply_text(help_text, parse_mode="Markdown")
 
@@ -1323,6 +1347,10 @@ Good luck! 🍀
         await self.app.initialize()
         await self.app.start()
         offset = None
+        try:
+            await PromoRepository().ensure_schema()
+        except Exception:  # noqa: BLE001
+            logger.exception("Failed to prepare promotion tables")
 
         try:
             # Make the persistent Menu Button (bottom-left icon) open the

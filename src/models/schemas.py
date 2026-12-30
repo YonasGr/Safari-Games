@@ -224,6 +224,8 @@ class Transaction(BaseModel):
     notification_is_photo: bool = False
     created_at: datetime = Field(default_factory=utcnow)
     resolved_at: Optional[datetime] = None
+    # Not stored: set by approve_topup so the caller can message the player.
+    bonus_grant: Optional[dict] = Field(default=None, exclude=True)
 
 
 class PaymentMethod(BaseModel):

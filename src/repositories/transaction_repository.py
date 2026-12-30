@@ -39,6 +39,16 @@ class TransactionRepository(BaseRepository):
     async def update(self, transaction_id: str, fields: dict) -> None:
         await self._update_fields("transactions", "id", transaction_id, fields)
 
+    async def claim_pending(self, transaction_id: str, fields: dict) -> bool:
+        """Applies `fields` only if the transaction is still pending, so
+        exactly one of two concurrent decisions wins."""
+        set_clause = ", ".join(f"{key} = ${i + 2}" for i, key in enumerate(fields))
+        result = await self._execute(
+            f"UPDATE transactions SET {set_clause} WHERE id = $1 AND status = 'pending'",
+            transaction_id, *fields.values(),
+        )
+        return result.endswith(" 1")
+
     async def set_notification_ref(
         self, transaction_id: str, chat_id: str, message_id: int, is_photo: bool
     ) -> None:

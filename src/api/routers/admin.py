@@ -387,9 +387,12 @@ async def admin_deposits_history(status: Optional[str] = None, limit: int = 200,
 @router.post("/deposits/{transaction_id}/approve")
 async def admin_approve_deposit(transaction_id: str, admin_id: str = Depends(require_admin_dep)):
     try:
-        txn = await get_wallet_service().approve_topup(transaction_id, admin_id)
+        wallets = get_wallet_service()
+        txn = await wallets.approve_topup(transaction_id, admin_id)
     except TransactionNotFoundError:
         raise HTTPException(status_code=404, detail="Transaction not found")
+    if txn.bonus_grant:
+        await wallets.promo_service.notify_bonus(txn.bonus_grant)
     return {"status": txn.status}
 
 

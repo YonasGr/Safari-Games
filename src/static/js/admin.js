@@ -24,7 +24,7 @@ const TAB_TITLES = {
   dashboard: "Dashboard", deposits: "Deposits", withdrawals: "Withdrawals",
   economy: "Economy", games: "Games History", users: "User Directory",
   referrals: "Referrals", broadcast: "Broadcast", payments: "Payment Methods",
-  admins: "Admins", settings: "System Settings",
+  admins: "Admins", settings: "System Settings", promotions: "Promotions",
 };
 const TAB_CONTEXT = {
   dashboard: "Live operations and platform health",
@@ -35,6 +35,7 @@ const TAB_CONTEXT = {
   users: "Search players and manage account access",
   referrals: "Invitation performance and bonus distribution",
   broadcast: "Compose and monitor Telegram announcements",
+  promotions: "Winner announcements and deposit bonus days",
   payments: "Deposit and withdrawal provider configuration",
   admins: "Administrative roles and access control",
   settings: "Game availability, economy, timing, and paytables",
@@ -187,6 +188,7 @@ const LOADERS = {
   referrals: loadReferrals,
   payments: loadPaymentMethods,
   broadcast: loadBroadcastStatus,
+  promotions: () => loadPromotions(),
   admins: () => Promise.all([loadAdmins(), loadSuperAdminPanel()]),
   settings: () => Promise.allSettled([loadSettings(), loadSlotsSettings(), loadKenoSettings(), loadAviatorSettings()]),
 };
