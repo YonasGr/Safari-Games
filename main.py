@@ -11,6 +11,7 @@ Usage:
     python main.py api        # run only the FastAPI server
 """
 import logging
+logging.getLogger("httpx").setLevel(logging.WARNING)
 import sys
 from multiprocessing import Process
 
