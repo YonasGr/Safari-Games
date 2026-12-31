@@ -1,4 +1,4 @@
--- Winner announcement queue and deposit bonus. Also applied automatically at startup.
+-- Promotion tables. Also applied automatically at startup.
 CREATE TABLE IF NOT EXISTS promo_settings (
     id TEXT PRIMARY KEY,
     winner_interval_minutes INTEGER NOT NULL DEFAULT 10,
@@ -48,3 +48,31 @@ CREATE TABLE IF NOT EXISTS deposit_bonuses (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS deposit_bonuses_campaign_idx ON deposit_bonuses (campaign_id, player_id);
+ALTER TABLE promo_settings
+    ADD COLUMN IF NOT EXISTS ref_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS ref_amount INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_min_deposit INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_cap INTEGER NOT NULL DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS ref_budget INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_wallet TEXT NOT NULL DEFAULT 'main',
+    ADD COLUMN IF NOT EXISTS ref_template TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS ref_custom_message TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS ref_campaign_id TEXT,
+    ADD COLUMN IF NOT EXISTS ref_live_since TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS ref_live_amount INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_min_deposit INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_cap INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_wallet TEXT;
+CREATE TABLE IF NOT EXISTS promo_images (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    content BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS referral_promo_payouts (
+    referral_id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL,
+    referrer_id TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS referral_promo_payouts_idx ON referral_promo_payouts (campaign_id, referrer_id);

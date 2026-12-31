@@ -854,6 +854,42 @@
               </div>
             </form>
           </div>
+          <div class="work-panel">
+            <div class="panel-heading"><div><h3>Referral promotion</h3><p id="ref-status" aria-live="polite"></p></div></div>
+            <form id="ref-form" class="admin-form">
+              <div class="toggle-stack">
+                <div class="toggle-row">
+                  <div><strong>Referral promotion on</strong><span>Replaces the normal referral bonus while live</span></div>
+                  <label class="toggle-switch"><input type="checkbox" id="ref-enabled"><span class="toggle-track"><span class="toggle-thumb"></span></span></label>
+                </div>
+              </div>
+              <div class="button-pair">
+                <div class="field"><label for="ref-amount">ETB per invited friend</label><input id="ref-amount" type="number" min="0" required></div>
+                <div class="field"><label for="ref-deposit">Friend must deposit, ETB (0 = registering is enough)</label><input id="ref-deposit" type="number" min="0" required></div>
+                <div class="field"><label for="ref-cap">Most friends paid per player (0 = no limit)</label><input id="ref-cap" type="number" min="0" required></div>
+                <div class="field"><label for="ref-budget">Total budget, ETB (0 = no limit)</label><input id="ref-budget" type="number" min="0" required></div>
+                <div class="field"><label for="ref-wallet">Credit to</label><select id="ref-wallet"><option value="main">Main balance (real-money rooms)</option><option value="bonus">Bonus balance (bonus room only)</option></select></div>
+              </div>
+              <div class="field"><label for="ref-message">Your own message (optional)</label><textarea id="ref-message" rows="2" maxlength="300"></textarea></div>
+              <div class="field">
+                <label for="ref-template">Announcement template</label>
+                <textarea id="ref-template" rows="8" maxlength="1000"></textarea>
+                <p class="field-help">Use {amount}, {friend_rule}, {custom_message} and {terms}.</p>
+              </div>
+              <div class="field">
+                <label for="ref-image-input">Picture (PNG or JPEG, up to 5 MB)</label>
+                <img id="ref-image" class="promo-image" alt="Referral announcement picture">
+                <input id="ref-image-input" type="file" accept="image/png,image/jpeg">
+                <button id="ref-image-reset" type="button" class="secondary-btn">Use the default picture</button>
+              </div>
+              <div class="field"><label>Saved message preview</label><pre id="ref-preview" class="promo-preview"></pre></div>
+              <div id="ref-actions" class="monitor-actions-row">
+                <button type="submit" class="secondary-btn">Save promotion</button>
+                <button id="ref-post" type="button" class="primary-btn">Save and post to all players</button>
+              </div>
+            </form>
+          </div>
+
         </section>
 
         <section id="tab-payments" class="tab-panel">

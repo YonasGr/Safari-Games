@@ -2552,3 +2552,4 @@ textarea { min-height: 105px; padding: 0.85rem 0.95rem; resize: vertical; }
 .promo-errors { margin: 0; color: var(--red-600); font-size: 0.75rem; white-space: pre-line; }
 .promo-errors:empty { display: none; }
 .promo-preview { margin: 0; padding: 0.8rem; background: var(--surface-alt); border: 1px solid var(--line); border-radius: 8px; font: inherit; font-size: 0.82rem; white-space: pre-wrap; }
+.promo-image { display: block; width: 100%; max-width: 26rem; border-radius: 10px; margin-bottom: 0.6rem; }

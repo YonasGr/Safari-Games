@@ -14,6 +14,11 @@
     "bonus-wallet": "bonus_wallet", "bonus-message": "bonus_custom_message",
     "bonus-template": "bonus_template",
   };
+  const REF_INPUTS = {
+    "ref-enabled": "ref_enabled", "ref-amount": "ref_amount", "ref-deposit": "ref_min_deposit",
+    "ref-cap": "ref_cap", "ref-budget": "ref_budget", "ref-wallet": "ref_wallet",
+    "ref-message": "ref_custom_message", "ref-template": "ref_template",
+  };
   // Fields the admin has typed in; a background refresh must not overwrite them.
   const dirty = new Set();
 
@@ -75,12 +80,34 @@
     el("bonus-form").querySelectorAll("input, select, textarea").forEach((i) => { i.disabled = !state.isSuperAdmin; });
   }
 
+  let imageVersion = Date.now();
+
+  function renderReferral(data) {
+    const s = data.settings;
+    let status = "Off.";
+    if (s.ref_enabled && !s.ref_campaign_id) status = "On, but not started. It starts when you post it.";
+    if (s.ref_enabled && s.ref_campaign_id) {
+      const changed = [["ref_live_amount", "ref_amount"], ["ref_live_min_deposit", "ref_min_deposit"],
+        ["ref_live_cap", "ref_cap"], ["ref_live_wallet", "ref_wallet"]].some(([a, b]) => s[a] !== s[b]);
+      status = `Live: ${money(s.ref_live_amount)} per friend. ${data.referral_totals.count} paid, ` +
+        `${money(data.referral_totals.total)} in total.` + (changed ? " Saved changes apply after you post again." : "");
+    }
+    el("ref-status").textContent = status;
+    el("ref-preview").textContent = data.referral_preview;
+    el("ref-image").src = `${BASE}/referral/image?v=${imageVersion}`;
+    el("ref-image-reset").classList.toggle("hidden", !data.referral_custom_image);
+    el("ref-actions").classList.toggle("hidden", !state.isSuperAdmin);
+    el("ref-form").querySelectorAll("input, select, textarea, #ref-image-reset").forEach((i) => { i.disabled = !state.isSuperAdmin; });
+  }
+
   window.loadPromotions = async function loadPromotions() {
     const data = await api(BASE);
     fill(WINNER_INPUTS, data.settings);
     fill(BONUS_INPUTS, data.settings);
     renderQueue(data);
     renderBonus(data);
+    fill(REF_INPUTS, data.settings);
+    renderReferral(data);
   };
 
   async function act(button, work, done) {
@@ -103,7 +130,7 @@
   const saveBonus = async () => { await send("/bonus", "PUT", read(BONUS_INPUTS)); clean(BONUS_INPUTS); };
 
   el("tab-promotions").addEventListener("input", (e) => {
-    if (e.target.id in WINNER_INPUTS || e.target.id in BONUS_INPUTS) dirty.add(e.target.id);
+    if (e.target.id in WINNER_INPUTS || e.target.id in BONUS_INPUTS || e.target.id in REF_INPUTS) dirty.add(e.target.id);
   });
 
   el("winner-list-form").addEventListener("submit", async (e) => {
@@ -161,6 +188,28 @@
     e.preventDefault();
     act(e.submitter, saveBonus, "Bonus saved");
   });
+
+  const saveReferral = async () => { await send("/referral", "PUT", read(REF_INPUTS)); clean(REF_INPUTS); };
+  el("ref-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    act(e.submitter, saveReferral, "Promotion saved");
+  });
+  twoTap(el("ref-post"), "Tap again to send to everyone",
+    (b) => act(b, async () => { await saveReferral(); await send("/referral/post", "POST"); }, "Referral promotion is live and being sent"));
+  el("ref-image-input").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) return toast("The image must be 5 MB or smaller", "error");
+    const reader = new FileReader();
+    reader.onload = () => act(null, async () => {
+      await send("/referral/image", "POST", { data: reader.result });
+      imageVersion = Date.now();
+      e.target.value = "";
+    }, "Picture saved");
+    reader.readAsDataURL(file);
+  });
+  el("ref-image-reset").addEventListener("click", (e) =>
+    act(e.target, async () => { await send("/referral/image", "DELETE"); imageVersion = Date.now(); }, "Default picture restored"));
 
   // Keep the queue current while the tab is open.
   setInterval(() => {

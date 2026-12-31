@@ -5,6 +5,7 @@ from typing import Optional
 from src.repositories.base import BaseRepository
 from src.services.promo_rules import (
     DEFAULT_BONUS_TEMPLATE,
+    DEFAULT_REFERRAL_TEMPLATE,
     DEFAULT_WINNER_TEMPLATE,
     Winner,
     bonus_amount,
@@ -60,12 +61,42 @@ CREATE TABLE IF NOT EXISTS deposit_bonuses (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS deposit_bonuses_campaign_idx ON deposit_bonuses (campaign_id, player_id);
+ALTER TABLE promo_settings
+    ADD COLUMN IF NOT EXISTS ref_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS ref_amount INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_min_deposit INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_cap INTEGER NOT NULL DEFAULT 10,
+    ADD COLUMN IF NOT EXISTS ref_budget INTEGER NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS ref_wallet TEXT NOT NULL DEFAULT 'main',
+    ADD COLUMN IF NOT EXISTS ref_template TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS ref_custom_message TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS ref_campaign_id TEXT,
+    ADD COLUMN IF NOT EXISTS ref_live_since TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS ref_live_amount INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_min_deposit INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_cap INTEGER,
+    ADD COLUMN IF NOT EXISTS ref_live_wallet TEXT;
+CREATE TABLE IF NOT EXISTS promo_images (
+    id TEXT PRIMARY KEY,
+    filename TEXT NOT NULL,
+    content BYTEA NOT NULL
+);
+CREATE TABLE IF NOT EXISTS referral_promo_payouts (
+    referral_id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL,
+    referrer_id TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS referral_promo_payouts_idx ON referral_promo_payouts (campaign_id, referrer_id);
 """
 
 _EDITABLE = {
     "winner_interval_minutes", "winner_paused", "winner_template",
     "bonus_enabled", "bonus_min_deposit", "bonus_type", "bonus_value", "bonus_cap",
     "bonus_wallet", "bonus_once_per_player", "bonus_template", "bonus_custom_message",
+    "ref_enabled", "ref_amount", "ref_min_deposit", "ref_cap", "ref_budget", "ref_wallet",
+    "ref_template", "ref_custom_message",
 }
 _WALLET_COLUMNS = {"bonus": "bonus_balance", "main": "balance"}
 
@@ -82,6 +113,7 @@ class PromoRepository(BaseRepository):
         row = await self._fetchrow("SELECT * FROM promo_settings WHERE id = 'global'")
         row["winner_template"] = row["winner_template"] or DEFAULT_WINNER_TEMPLATE
         row["bonus_template"] = row["bonus_template"] or DEFAULT_BONUS_TEMPLATE
+        row["ref_template"] = row["ref_template"] or DEFAULT_REFERRAL_TEMPLATE
         return row
 
     async def update_settings(self, fields: dict) -> dict:
@@ -90,6 +122,10 @@ class PromoRepository(BaseRepository):
         if fields.get("bonus_enabled") is False:
             await self._execute(
                 "UPDATE promo_settings SET live_campaign_id = NULL, live_since = NULL WHERE id = 'global'"
+            )
+        if fields.get("ref_enabled") is False:
+            await self._execute(
+                "UPDATE promo_settings SET ref_campaign_id = NULL, ref_live_since = NULL WHERE id = 'global'"
             )
         return await self.get_settings()
 
@@ -250,4 +286,85 @@ class PromoRepository(BaseRepository):
         return await self._fetchrow(
             "SELECT COUNT(*) AS count, COALESCE(SUM(b.amount), 0) AS total FROM deposit_bonuses b, "
             "promo_settings s WHERE s.id = 'global' AND b.campaign_id = s.live_campaign_id"
+        )
+
+    # -- referral promotion -------------------------------------------
+    async def activate_referral_offer(self) -> None:
+        await self._execute(
+            """
+            UPDATE promo_settings SET
+                ref_campaign_id = COALESCE(ref_campaign_id, $1),
+                ref_live_since = COALESCE(ref_live_since, now()),
+                ref_live_amount = ref_amount, ref_live_min_deposit = ref_min_deposit,
+                ref_live_cap = ref_cap, ref_live_wallet = ref_wallet
+            WHERE id = 'global' AND ref_enabled
+            """,
+            uuid.uuid4().hex,
+        )
+
+    async def get_image(self) -> Optional[dict]:
+        return await self._fetchrow("SELECT filename, content FROM promo_images WHERE id = 'referral'")
+
+    async def set_image(self, filename: str, content: bytes) -> None:
+        await self._execute(
+            "INSERT INTO promo_images (id, filename, content) VALUES ('referral', $1, $2) "
+            "ON CONFLICT (id) DO UPDATE SET filename = $1, content = $2",
+            filename, content,
+        )
+
+    async def reset_image(self) -> None:
+        await self._execute("DELETE FROM promo_images WHERE id = 'referral'")
+
+    async def pending_referrer(self, referred_id: str) -> Optional[str]:
+        return await self._fetchval(
+            "SELECT referrer_id FROM referrals WHERE referred_id = $1 AND NOT awarded", referred_id
+        )
+
+    async def pay_referral(self, referred_id: str, deposit: Optional[int]) -> tuple[str, Optional[dict]]:
+        """("paid", grant), ("wait", None) while the friend still has to
+        deposit, or ("normal", None) when the promotion does not apply.
+        `deposit` is None at registration time."""
+        pool = await self._pool()
+        async with pool.acquire() as conn, conn.transaction():
+            # FOR UPDATE: payouts queue up, so the total budget can't be overrun.
+            s = await conn.fetchrow("SELECT * FROM promo_settings WHERE id = 'global' FOR UPDATE")
+            if not s or not s["ref_enabled"] or not s["ref_campaign_id"]:
+                return "normal", None
+            r = await conn.fetchrow("SELECT * FROM referrals WHERE referred_id = $1 FOR UPDATE", referred_id)
+            if not r or r["awarded"] or r["created_at"] < s["ref_live_since"]:
+                return "normal", None
+            need = s["ref_live_min_deposit"]
+            if need > 0 and (deposit is None or deposit < need):
+                return "wait", None
+            campaign, amount, referrer = s["ref_campaign_id"], s["ref_live_amount"], r["referrer_id"]
+            mine = await conn.fetchval(
+                "SELECT COUNT(*) FROM referral_promo_payouts WHERE campaign_id = $1 AND referrer_id = $2",
+                campaign, referrer)
+            total = await conn.fetchval(
+                "SELECT COALESCE(SUM(amount), 0) FROM referral_promo_payouts WHERE campaign_id = $1", campaign)
+            if (s["ref_live_cap"] and mine >= s["ref_live_cap"]) or (s["ref_budget"] and total + amount > s["ref_budget"]):
+                return "normal", None
+            column = _WALLET_COLUMNS[s["ref_live_wallet"]]
+            balance = await conn.fetchval(
+                f"UPDATE wallets SET {column} = {column} + $2, updated_at = now() "
+                f"WHERE player_id = $1 RETURNING {column}", referrer, amount)
+            if balance is None:
+                return "normal", None
+            await conn.execute(
+                "INSERT INTO referral_promo_payouts (referral_id, campaign_id, referrer_id, amount) "
+                "VALUES ($1, $2, $3, $4)", r["id"], campaign, referrer, amount)
+            await conn.execute(
+                "UPDATE referrals SET awarded = TRUE, bonus_amount = $2, awarded_at = now() WHERE id = $1",
+                r["id"], amount)
+            await conn.execute(
+                "INSERT INTO transactions (id, player_id, type, amount, balance_after, status, note) "
+                "VALUES ($1, $2, 'referral_bonus', $3, $4, 'completed', $5)",
+                uuid.uuid4().hex, referrer, amount, balance, f"Referral promotion: {referred_id}")
+        return "paid", {"referrer_id": referrer, "amount": amount, "new_balance": balance,
+                        "wallet": s["ref_live_wallet"]}
+
+    async def referral_totals(self) -> dict:
+        return await self._fetchrow(
+            "SELECT COUNT(*) AS count, COALESCE(SUM(p.amount), 0) AS total FROM referral_promo_payouts p, "
+            "promo_settings s WHERE s.id = 'global' AND p.campaign_id = s.ref_campaign_id"
         )

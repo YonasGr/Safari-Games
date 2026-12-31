@@ -24,6 +24,7 @@ How it works end-to-end:
    same fair RNG for every player regardless of how their stake was
    funded.
 """
+import logging
 from typing import Dict, Optional
 
 from src.models.schemas import Player, Referral, SystemSettings
@@ -31,6 +32,8 @@ from src.repositories.player_repository import PlayerRepository
 from src.repositories.referral_repository import ReferralRepository
 from src.repositories.settings_repository import SettingsRepository
 from src.services.wallet_service import WalletService
+
+logger = logging.getLogger(__name__)
 
 
 class ReferralService:
@@ -40,7 +43,9 @@ class ReferralService:
         player_repo: Optional[PlayerRepository] = None,
         wallet_service: Optional[WalletService] = None,
         settings_repo: Optional[SettingsRepository] = None,
+        promo_service=None,
     ):
+        self._promo = promo_service
         self.referrals = referral_repo or ReferralRepository()
         self.players = player_repo or PlayerRepository()
         self.wallets = wallet_service or WalletService()
@@ -106,6 +111,21 @@ class ReferralService:
         referrer = await self.players.get_by_id(referral.referrer_id)
         if not referrer:
             return None
+
+        # A live referral promotion replaces the normal bonus and its cap.
+        try:
+            if self._promo is None:
+                from src.services.promo_service import PromoService
+
+                self._promo = PromoService()
+            status, grant = await self._promo.pay_referral(referred_player.id)
+        except Exception:  # noqa: BLE001
+            logger.exception("Referral promotion check failed for %s", referred_player.id)
+            status, grant = "normal", None
+        if status == "wait":
+            return None
+        if status == "paid":
+            return {"referrer": referrer, "bonus_amount": grant["amount"], "promo": grant}
 
         cap, bonus_amount = await self._cap_and_bonus()
         if referrer.referral_count >= cap:

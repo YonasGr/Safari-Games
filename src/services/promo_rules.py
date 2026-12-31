@@ -117,3 +117,20 @@ def bonus_terms(wallet: str) -> str:
     if wallet == "main":
         return "ቦነሱ ለመጫወት ነው፤ በቀጥታ ወጪ ማድረግ አይቻልም።"
     return "ቦነሱ በቦነስ ክፍል ለመጫወት ብቻ ነው፤ ወጪ ማድረግ አይቻልም።"
+
+
+DEFAULT_REFERRAL_TEMPLATE = (
+    "🤝 ጓደኞችዎን ይጋብዙ፣ ይሸለሙ! 🤝\n\n"
+    "ለሚጋብዙት እያንዳንዱ ጓደኛ {amount} ብር ያገኛሉ!\n"
+    "{friend_rule}\n\n"
+    "{custom_message}\n\n"
+    "👉 የግል መጋበዣ ሊንክዎን ለማግኘት /referral ይላኩ።\n"
+    "ℹ️ {terms}"
+)
+REFERRAL_FIELDS = ("amount", "friend_rule", "custom_message", "terms")
+
+
+def friend_rule(min_deposit: int) -> str:
+    if min_deposit > 0:
+        return f"ጓደኛዎ ተመዝግቦ {min_deposit:,} ብር እና ከዚያ በላይ ሲያስገባ ሽልማቱ ይከፈልዎታል።"
+    return "ጓደኛዎ ስልክ ቁጥሩን አጋርቶ ሲመዘገብ ሽልማቱ ይከፈልዎታል።"

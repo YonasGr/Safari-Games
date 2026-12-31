@@ -39,6 +39,7 @@ from src.models.schemas import Player
 from src.repositories import LinkCodeRepository, PlayerRepository
 from src.repositories.promo_repository import PromoRepository
 from src.services.admin_service import AdminService
+from src.bot.admin_commands import AdminCommands
 from src.bot.winner_commands import WinnerCommands
 from src.services.broadcast_service import BroadcastService, BroadcastValidationError
 from src.services.sms_parser import extract_verification_url
@@ -129,6 +130,7 @@ class EthioBingoBot:
         self.app.add_handler(CommandHandler(["cancelbroadcast", "cancel_broadcast", "stopbroadcast"], self.cancel_broadcast_command))
         self.app.add_handler(MessageHandler(filters.Caption() & filters.Regex(r"^/broadcast"), self.broadcast_caption_command))
         self.app.add_handler(CommandHandler("link", self.link_command))
+        self.app.add_handler(CommandHandler("referral", self.referral_command))
         self.winners = WinnerCommands(self._is_admin)
         for command, handler in (
             ("addwinnerlist", self.winners.add_list), ("winnerqueue", self.winners.queue),
@@ -137,6 +139,7 @@ class EthioBingoBot:
         ):
             self.app.add_handler(CommandHandler(command, handler))
 
+        AdminCommands(self._is_admin, self.admin_service).register(self.app)
         self.app.add_handler(MessageHandler(filters.CONTACT, self.contact_received))
         self.app.add_handler(MessageHandler(filters.PHOTO, self.photo_received))
         self.app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, self.text_received))
@@ -521,7 +524,9 @@ class EthioBingoBot:
         except Exception:  # noqa: BLE001
             logger.exception("Failed to process referral award for player %s", player.id)
             award = None
-        if award:
+        if award and award.get("promo"):
+            await self.wallets.promo_service.notify_referral(award["promo"])
+        elif award:
             referrer = award["referrer"]
             try:
                 await context.bot.send_message(
@@ -1030,6 +1035,16 @@ class EthioBingoBot:
             )
             return
 
+        promo_note = ""
+        try:
+            promo = await self.wallets.promo_service.repo.get_settings()
+            if promo["ref_enabled"] and promo["ref_campaign_id"]:
+                promo_note = (f"\n\n🔥 *Promotion:* {promo['ref_live_amount']} ETB per new friend"
+                              + (f" who deposits {promo['ref_live_min_deposit']}+ ETB" if promo["ref_live_min_deposit"] else "")
+                              + ". It replaces the normal bonus while it runs.")
+        except Exception:  # noqa: BLE001
+            logger.exception("Could not read the referral promotion")
+
         text = (
             f"🤝 *Your Referral Link*\n\n"
             f"Share this link with friends - when they register and complete sign-up, "
@@ -1042,6 +1057,7 @@ class EthioBingoBot:
             f"• Bonus per referral: *{stats['bonus_per_referral']} ETB*\n\n"
             f"_Note: Referral bonus is added to your bonus balance "
             "(playable but not directly withdrawable)._"
+            f"{promo_note}"
         )
 
         import urllib.parse
@@ -1128,6 +1144,7 @@ Good luck! 🍀
                 "• `/broadcast Your update | Open app | https://example.com`\n"
                 "• Reply to a photo with either command to send it with the announcement.\n"
                 "You can add up to three label + URL button pairs.\n"
+                "\n• /cheatsheet - every admin command\n"
                 "\n*Winner announcements:*\n"
                 "• /addwinnerlist - queue a list of winners\n"
                 "• /winnerqueue - see who is waiting\n"

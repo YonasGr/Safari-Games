@@ -66,3 +66,26 @@ async def test_bonus_is_requested_once_and_never_for_a_lost_claim():
     await wallets.approve_topup(txn.id, "b")
     assert approved.bonus_grant == {"amount": 50}
     assert promo.calls == [txn.id]
+
+
+def test_every_admin_command_is_documented():
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    source = (root / "src/bot/admin_commands.py").read_text()
+    names = re.findall(r'"(\w+)"', source.split("for name in (")[1].split("):")[0])
+    guide = (root / "docs/ADMIN_COMMANDS.md").read_text()
+    assert len(names) >= 25
+    assert [n for n in names if f"/{n}" not in guide] == []
+
+
+def test_command_values_keep_their_type():
+    from src.bot.admin_commands import parse_value
+
+    assert parse_value("on", False) is True
+    assert parse_value("50", 10) == 50
+    with pytest.raises(ValueError):
+        parse_value("-1", 10)
+    with pytest.raises(ValueError):
+        parse_value("yes", True)
